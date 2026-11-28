@@ -5,7 +5,8 @@ This file starts at 2026-11-27 23:33. Earlier history is in `docs/foundation/AI_
 
 ## Unreleased (pushed to main, not deployed or published)
 
-- Commit after `3d2216e` (see `git log`): batched dataset loader for the standards engine; documentation: CHANGELOG, `docs/ops/MIGRATIONS_RUNBOOK.md`, `docs/foundation/STANDARDS_ENGINE.md`, `DESIGN_DECISIONS.md`, `KNOWN_BLOCKED.md`, dataset v3 and its change note under `docs/foundation/standards/`, update of `AI_PROJECT_STATE.md`.
+- `f09400e` Batched dataset loader for the standards engine; documentation: CHANGELOG, `docs/ops/MIGRATIONS_RUNBOOK.md`, `docs/foundation/STANDARDS_ENGINE.md`, `DESIGN_DECISIONS.md`, `KNOWN_BLOCKED.md`, dataset v3 and its change note, update of `AI_PROJECT_STATE.md`.
+- Next push (this batch): GET `/api/standards/policies` accepts `limit` and `offset` (max 200) and returns `total` when paged. StandardsPanel loads the policy catalog 20 rows at a time (button "عرض المزيد") and, after a profile save, reloads only the profile. Live timings after the push are NOT MEASURED yet.
 
 - 15:14 `3d2216e` Accounting standards engine, steps A and B. Migration 087. Frameworks, per-company framework and country with history, append-only policy catalog with valid_from and valid_to, dataset loader, `/api/standards/*`, StandardsPanel on the company settings screen. No posting path reads it yet. See `docs/foundation/STANDARDS_ENGINE.md`.
 - 14:05 `c3ec22b` Fewer queries on stock issue and group ship (measured live: ship 70.1 s to 11.2 s, 467 to 61 queries; stock issue document 68 s to 9.7 s).

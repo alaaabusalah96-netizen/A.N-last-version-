@@ -22,6 +22,8 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
   const [current, setCurrent] = useState<Profile | null>(null);
   const [history, setHistory] = useState<Profile[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
+  const [total, setTotal] = useState(0);
+  const PAGE = 20;
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [fw, setFw] = useState('');
@@ -33,21 +35,29 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
   const btnCls = 'px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-50';
   const q = encodeURIComponent(companyId);
 
-  const load = useCallback(async () => {
+  // The profile and the framework list load first. The catalog is paged (20 rows at a time) so the screen does not wait for all rows.
+  const loadProfile = useCallback(async () => {
     if (!companyId) return;
     setError(null);
     try {
-      const [f, p, l] = await Promise.all([call('/api/standards/frameworks'), call(`/api/standards/profile?companyId=${q}`), call('/api/standards/policies')]);
-      setFws(f.frameworks || []); setCurrent(p.current); setHistory(p.history || []); setPolicies(l.policies || []);
+      const [f, p] = await Promise.all([call('/api/standards/frameworks'), call(`/api/standards/profile?companyId=${q}`)]);
+      setFws(f.frameworks || []); setCurrent(p.current); setHistory(p.history || []);
     } catch (e: any) { setError(e.message); }
   }, [companyId, q]);
+  const loadCatalog = useCallback(async (offset: number) => {
+    try {
+      const l = await call(`/api/standards/policies?limit=${PAGE}&offset=${offset}`);
+      setPolicies((prev) => (offset === 0 ? (l.policies || []) : [...prev, ...(l.policies || [])])); setTotal(l.total ?? (l.policies || []).length);
+    } catch (e: any) { setError(e.message); }
+  }, []);
+  const load = useCallback(async () => { await Promise.all([loadProfile(), loadCatalog(0)]); }, [loadProfile, loadCatalog]);
   useEffect(() => { load(); }, [load]);
 
   const saveProfile = async () => {
     setError(null); setNote(null);
     try {
       await call('/api/standards/profile', 'PUT', { companyId, frameworkCode: fw, countryCode: country, validFrom: from, note: pNote });
-      setNote('تم حفظ الإطار المحاسبي. السجل السابق يبقى كما هو.'); setFrom(''); setPNote(''); await load();
+      setNote('تم حفظ الإطار المحاسبي. السجل السابق يبقى كما هو.'); setFrom(''); setPNote(''); await loadProfile();
     } catch (e: any) { setError(e.message); }
   };
   const savePolicy = async () => {
@@ -57,7 +67,7 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
         policyKey: pol.policyKey, frameworkCode: pol.frameworkCode, countryCode: pol.countryCode || null, standardRef: pol.standardRef, validFrom: pol.validFrom,
         sourceReference: pol.sourceReference || null, sourceVerified: pol.verified, status: pol.verified && pol.sourceReference ? 'ACTIVE' : 'DRAFT',
       });
-      setNote('تم إضافة إصدار السياسة.'); await load();
+      setNote('تم إضافة إصدار السياسة.'); await loadCatalog(0);
     } catch (e: any) { setError(e.message); }
   };
 
@@ -96,6 +106,10 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
           ))}
         </tbody>
       </table>
+      <div className="text-xs text-slate-400 flex items-center gap-3" data-testid="std-policy-count">
+        <span>المعروض {policies.length} من {total}</span>
+        {policies.length < total && <button onClick={() => loadCatalog(policies.length)} className={btnCls} data-testid="std-policy-more">عرض المزيد</button>}
+      </div>
       {isPlatformAdmin && (
         <div className="flex flex-wrap gap-2 items-end" data-testid="std-policy-form">
           <input value={pol.policyKey} onChange={(e) => setPol({ ...pol, policyKey: e.target.value })} placeholder="مفتاح السياسة" className={inputCls} data-testid="std-pol-key" />

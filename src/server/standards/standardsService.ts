@@ -94,12 +94,25 @@ export class StandardsService {
     });
   }
 
-  async listPolicies(filter: { policyKey?: string; frameworkCode?: string } = {}): Promise<Policy[]> {
+  /** Total number of policy rows for the same filter (for paging on the screen). */
+  async countPolicies(filter: { policyKey?: string; frameworkCode?: string } = {}): Promise<number> {
     const e = await this.exec();
     const w: string[] = []; const p: any[] = [];
     if (filter.policyKey) { p.push(filter.policyKey); w.push(`policy_key = $${p.length}`); }
     if (filter.frameworkCode) { p.push(filter.frameworkCode); w.push(`framework_code = $${p.length}`); }
-    const r = await e.query<Policy>(`SELECT ${POLICY_COLS} FROM accounting_policies ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY policy_key, framework_code, country_code NULLS FIRST, version DESC`, p);
+    const r = await e.query<{ n: string }>(`SELECT count(*)::text as n FROM accounting_policies ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`, p);
+    return Number(r.rows[0]?.n || 0);
+  }
+
+  async listPolicies(filter: { policyKey?: string; frameworkCode?: string; limit?: number; offset?: number } = {}): Promise<Policy[]> {
+    const e = await this.exec();
+    const w: string[] = []; const p: any[] = [];
+    if (filter.policyKey) { p.push(filter.policyKey); w.push(`policy_key = $${p.length}`); }
+    if (filter.frameworkCode) { p.push(filter.frameworkCode); w.push(`framework_code = $${p.length}`); }
+    const limit = Number.isInteger(filter.limit) && (filter.limit as number) > 0 ? Math.min(filter.limit as number, 200) : null;
+    const offset = Number.isInteger(filter.offset) && (filter.offset as number) > 0 ? (filter.offset as number) : 0;
+    const lim = limit ? ` LIMIT ${limit} OFFSET ${offset}` : '';
+    const r = await e.query<Policy>(`SELECT ${POLICY_COLS} FROM accounting_policies ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY policy_key, framework_code, country_code NULLS FIRST, version DESC${lim}`, p);
     return r.rows;
   }
 

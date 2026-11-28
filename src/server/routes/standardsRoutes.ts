@@ -46,7 +46,14 @@ standardsRoutes.put('/profile', requireAuth, wrap(async (req: AuthenticatedReque
 
 // GET /api/standards/policies?policyKey=&frameworkCode=
 standardsRoutes.get('/policies', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
-  return res.status(200).json({ status: 'ok', policies: await defaultStandardsService.listPolicies({ policyKey: req.query.policyKey as string, frameworkCode: req.query.frameworkCode as string }) });
+  const filter = { policyKey: req.query.policyKey as string, frameworkCode: req.query.frameworkCode as string };
+  const lim = Number(req.query.limit); const off = Number(req.query.offset);
+  const paged = Number.isInteger(lim) && lim > 0;
+  const [policies, total] = await Promise.all([
+    defaultStandardsService.listPolicies({ ...filter, limit: paged ? lim : undefined, offset: Number.isInteger(off) && off > 0 ? off : 0 }),
+    paged ? defaultStandardsService.countPolicies(filter) : Promise.resolve(undefined),
+  ]);
+  return res.status(200).json({ status: 'ok', policies, ...(total !== undefined ? { total } : {}) });
 }));
 
 // POST /api/standards/policies: platform admin appends a policy version

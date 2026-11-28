@@ -95,6 +95,8 @@ async function main() {
   const dupRow = { id: dk + ' DUP', framework: 'EAS', jurisdiction: 'EG', title: 'dup', effective_from: '', source_url: 'https://example.org/d', verification_status: 'NOT_VERIFIED' } as any;
   const dp = await svc.loadDataset(PA, [dupRow, dupRow, { ...dupRow, id: dk + ' ENOPE', framework: 'NOPE' }]);
   check('dataset batch: duplicate id and unknown framework are rejected, the valid row is stored', dp.draft === 1 && dp.rejected.length === 2);
+  const pg1 = await svc.listPolicies({ limit: 5, offset: 0 }); const pg2 = await svc.listPolicies({ limit: 5, offset: 5 }); const tot = await svc.countPolicies();
+  check('catalog paging: limit/offset return distinct pages and total is the full count', pg1.length === 5 && pg2.length === 5 && !pg1.some((a) => pg2.some((b) => b.id === a.id)) && tot >= 10 && (await svc.listPolicies()).length === tot);
   const slugC = `standard.${(dk + ' C').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
   const pc = (await svc.listPolicies({ policyKey: slugC }))[0];
   check('dataset: OPENED with a conditional date stays DRAFT with no valid_from', pc.status === 'DRAFT' && pc.validFrom === null && pc.sourceVerified === false);

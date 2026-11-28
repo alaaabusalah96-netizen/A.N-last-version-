@@ -37,3 +37,7 @@ Post the new rows with a new `datasetVersion` and a note to `POST /api/standards
 
 ## Not done yet
 Design steps C1 to C6 (finance costs and income tax split, comparatives, notes, fixed assets with revaluation and OCI, leases IFRS 16, deferred tax IAS 12), and any use of a policy by posting or reports.
+
+## Policy catalog paging
+
+`GET /api/standards/policies?limit=N&offset=M` returns a page (limit max 200) plus `total`. Without `limit` the full list is returned as before. The screen asks for 20 rows per page. Reason: loading all 74 rows on the live DB took 3.8 s on screen open.

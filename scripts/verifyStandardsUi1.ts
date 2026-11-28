@@ -16,4 +16,5 @@ check('SU6 routes mounted at /api/standards', app.includes("'/api/standards'") &
 check('SU7 profile routes check company permissions (read/write)', routes.includes('COMPANY_SETTINGS_READ') && routes.includes('COMPANY_SETTINGS_WRITE'));
 check('SU8 policy creation restricted by service to platform admin', read('src/server/standards/standardsService.ts').includes("actor.role !== 'platform_admin'"));
 check('SU9 legal in-force date shown separately with its label', panel.includes('std-legal-date') && panel.includes('ليس تاريخ تطبيق المعيار'));
+check('SU10 catalog is paged with a show-more button and the profile reloads alone after save', panel.includes('std-policy-more') && panel.includes('await loadProfile()'));
 process.exit(failed ? 1 : 0);
