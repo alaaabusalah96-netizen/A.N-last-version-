@@ -161,6 +161,15 @@ export class StandardsService {
     if (actor.role !== 'platform_admin') throw new ForbiddenError('تحميل بيانات المعايير متاح لمدير المنصة فقط');
     const out = { active: 0, draft: 0, unchanged: 0, rejected: [] as Array<{ index: number; id: string; reason: string }> };
     const e = await this.exec();
+    // Batched: one read for the frameworks and one for the latest stored version of every key, then one multi-row insert for new keys.
+    // (A per-row loop cost about 8 queries per row; at 144 ms per live query a 74-row load took 76 s.)
+    const fwRows = (await e.query<any>(`SELECT code, kind, country_code as "countryCode" FROM accounting_frameworks WHERE is_active`)).rows;
+    const fwByCode = new Map<string, any>(fwRows.map((f: any) => [f.code, f]));
+    const keys = rows.map((r) => `standard.${String(r?.id || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`);
+    const latestAll = (await e.query<any>(`SELECT DISTINCT ON (policy_key, framework_code, country_code) policy_key as "pk", framework_code as "fw", country_code as "cc", value, source_reference as "sr", to_char(valid_from,'YYYY-MM-DD') as vf, status
+      FROM accounting_policies WHERE policy_key = ANY($1::text[]) ORDER BY policy_key, framework_code, country_code, version DESC`, [keys])).rows;
+    const latestMap = new Map<string, any>(latestAll.map((l: any) => [`${l.pk}|${l.fw}|${l.cc ?? ''}`, l]));
+    const toInsert: Array<{ key: string; framework: string; country: string | null; id: string; exact: string | null; value: any; status: PolicyStatus; url: string; verified: boolean }> = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i] || ({} as DatasetRow);
       try {
@@ -183,14 +192,40 @@ export class StandardsService {
           ...(r.legal_in_force_date && isIsoDate(r.legal_in_force_date) ? { legalInForceDate: r.legal_in_force_date, legalInForceSource: r.legal_in_force_source ?? null } : {}),
         };
         const key = `standard.${slug}`;
-        const latest = (await e.query<any>(`SELECT value, source_reference as "sr", to_char(valid_from,'YYYY-MM-DD') as vf, status FROM accounting_policies
-          WHERE policy_key = $1 AND framework_code = $2 AND country_code IS NOT DISTINCT FROM $3 ORDER BY version DESC LIMIT 1`, [key, framework, country])).rows[0];
+        const latest = latestMap.get(`${key}|${framework}|${country ?? ''}`);
         const status: PolicyStatus = verified ? 'ACTIVE' : 'DRAFT';
         if (latest && stable(latest.value) === stable(value) && (latest.sr || '') === url && (latest.vf || null) === exact && latest.status === status) { out.unchanged++; continue; }
         if (latest && latest.status === 'SUPERSEDED') { out.unchanged++; continue; }
+        if (!latest) {
+          // New key: same rules as createPolicyVersion, inserted later in one statement.
+          if (!KEY.test(key)) throw new ValidationError('مفتاح السياسة غير صالح');
+          const fw = fwByCode.get(framework);
+          if (!fw) throw new ValidationError('الإطار المحاسبي غير معرّف أو غير نشط');
+          if (fw.kind === 'country' && country && country !== fw.countryCode) throw new ValidationError('الدولة لا تطابق الإطار المحاسبي');
+          if (toInsert.some((t) => t.key === key && t.framework === framework && t.country === country)) throw new ValidationError('معرّف مكرر داخل نفس الملف');
+          toInsert.push({ key, framework, country, id, exact, value, status, url, verified });
+          continue;
+        }
         const p = await this.createPolicyVersion(actor, { policyKey: key, frameworkCode: framework, countryCode: country, standardRef: id, validFrom: exact, value, status, sourceReference: url || null, sourceVerified: verified });
         if (p.status === 'ACTIVE') out.active++; else out.draft++;
       } catch (err: any) { out.rejected.push({ index: i, id: String(r?.id ?? ''), reason: String(err?.message || err) }); }
+    }
+    if (toInsert.length) {
+      try {
+        await e.withTransaction(async (tx: DbExecutor) => {
+          const params: any[] = []; const vals: string[] = [];
+          toInsert.forEach((t, n) => {
+            const o = n * 10;
+            vals.push(`($${o + 1},$${o + 2},$${o + 3},$${o + 4},1,$${o + 5}::date,$${o + 6}::jsonb,$${o + 7},$${o + 8},$${o + 9},$${o + 10})`);
+            params.push(t.key, t.framework, t.country, t.id, t.exact, JSON.stringify(t.value), t.status, t.url || null, t.verified, actor.id);
+          });
+          await tx.query(`INSERT INTO accounting_policies (policy_key, framework_code, country_code, standard_ref, version, valid_from, value, status, source_reference, source_verified, created_by) VALUES ${vals.join(',')}`, params);
+        });
+        for (const t of toInsert) { if (t.status === 'ACTIVE') out.active++; else out.draft++; }
+      } catch (err: any) {
+        // The batch is one transaction: if it fails nothing was written, so report every row as rejected with the reason.
+        for (const t of toInsert) out.rejected.push({ index: -1, id: t.id, reason: String(err?.message || err) });
+      }
     }
     try {
       await defaultAuditService.record(

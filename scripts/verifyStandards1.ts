@@ -92,6 +92,9 @@ async function main() {
   const slugL = `standard.${(dk + ' L').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
   const pl = (await svc.listPolicies({ policyKey: slugL }))[0];
   check('dataset: legal in-force date kept separate; standard stays DRAFT with no valid_from', lg.draft === 1 && pl.status === 'DRAFT' && pl.validFrom === null && (pl.value as any).legalInForceDate === '2023-03-07' && (pl.value as any).legalInForceSource === 'Decree 883/2023');
+  const dupRow = { id: dk + ' DUP', framework: 'EAS', jurisdiction: 'EG', title: 'dup', effective_from: '', source_url: 'https://example.org/d', verification_status: 'NOT_VERIFIED' } as any;
+  const dp = await svc.loadDataset(PA, [dupRow, dupRow, { ...dupRow, id: dk + ' ENOPE', framework: 'NOPE' }]);
+  check('dataset batch: duplicate id and unknown framework are rejected, the valid row is stored', dp.draft === 1 && dp.rejected.length === 2);
   const slugC = `standard.${(dk + ' C').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
   const pc = (await svc.listPolicies({ policyKey: slugC }))[0];
   check('dataset: OPENED with a conditional date stays DRAFT with no valid_from', pc.status === 'DRAFT' && pc.validFrom === null && pc.sourceVerified === false);

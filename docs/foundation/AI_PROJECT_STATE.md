@@ -516,3 +516,15 @@
 - **حظر Firebase**: مؤكد ومفروض قطعيًا (`FORBIDDEN`).
 - **بدء P05**: تم البدء رسمياً في النواة المحاسبية (Accounting Core Slice). باقي الوحدات الخارجية متوقفة.
 - **P05_STARTED**: `YES` (Accounting Core slice only).
+
+---
+
+## 5. تحديث 2026-11-28 (يُلحق ولا يعدّل ما قبله)
+القسم "Current Operational Posture" أعلاه قديم. الوضع الحالي بحسب `git log` ومجلد `database/migrations/`:
+- الهجرات حتى 087 مطبقة على قاعدة الاختبار الحية (086 يوم 2026-11-28، 087 الساعة 17:22).
+- Business modules: المخزون، المشتريات، المبيعات، الخزينة والعهد، الأسطول، مجموعات الشركات موجودة (راجع `CHANGELOG.md`).
+- **085** `company_groups`: مجموعات الشركات (catalog على مستوى المنصة). Rollback في رأس الملف.
+- **086** `group_transfers`: تحويلات مخزون بين شركات المجموعة بالتكلفة، قيدان (مرسل ومستلم). Rollback في رأس الملف.
+- **087** `accounting_standards_engine`: إطارات ومعايير بتواريخ سريان. التفاصيل في `docs/foundation/STANDARDS_ENGINE.md`.
+- آخر commit: `3d2216e` (CI success). السرعة: `c3ec22b`.
+- القرارات وأسبابها: `docs/foundation/DESIGN_DECISIONS.md`. المحجوب المعروف: `docs/foundation/KNOWN_BLOCKED.md`. تشغيل الهجرات والتراجع: `docs/ops/MIGRATIONS_RUNBOOK.md`.

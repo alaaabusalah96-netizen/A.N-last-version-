@@ -1,0 +1,23 @@
+# CHANGELOG
+
+Source of truth for each entry: `git log` of https://github.com/alaaabusalah96-netizen/A.N-last-version- (main). Times are Cairo time (EET), 2026-11-28 unless noted.
+This file starts at 2026-11-27 23:33. Earlier history is in `docs/foundation/AI_PROJECT_STATE.md` and the per-task `AN-*_RESULTS.md` files.
+
+## Unreleased (pushed to main, not deployed or published)
+
+- Commit after `3d2216e` (see `git log`): batched dataset loader for the standards engine; documentation: CHANGELOG, `docs/ops/MIGRATIONS_RUNBOOK.md`, `docs/foundation/STANDARDS_ENGINE.md`, `DESIGN_DECISIONS.md`, `KNOWN_BLOCKED.md`, dataset v3 and its change note under `docs/foundation/standards/`, update of `AI_PROJECT_STATE.md`.
+
+- 15:14 `3d2216e` Accounting standards engine, steps A and B. Migration 087. Frameworks, per-company framework and country with history, append-only policy catalog with valid_from and valid_to, dataset loader, `/api/standards/*`, StandardsPanel on the company settings screen. No posting path reads it yet. See `docs/foundation/STANDARDS_ENGINE.md`.
+- 14:05 `c3ec22b` Fewer queries on stock issue and group ship (measured live: ship 70.1 s to 11.2 s, 467 to 61 queries; stock issue document 68 s to 9.7 s).
+- 12:59 `947c5bc` Intercompany stock transfers inside one group (migration 086).
+- 12:09 `d566381` Company groups (migration 085).
+- 11:20 `2858684` Optional expiry date on stock receipts (migration 084).
+- 10:25 `385d2b4` Cost center on stock issues (migration 083).
+- 09:29 `b738d14` Physical stocktake (migration 082).
+- 08:51 `6cfb1c8`, 07:55 `12106d8`, 06:13 `2dcae52`, 23:33 (Nov 27) `90b8493` Performance work: batch DB operations, bulk GRN processing, cache lookups.
+- 05:26 to 04:08 `0846e20`, `bd83aec`, `ffc0452`, `05e2812`, `f785045` Fleet record editing, sales query optimisation, sales returns panel.
+- 03:38 `1872adc` Multi-line fleet expenses (migration 081).
+- 02:51 to 00:09 `d605ddc`, `52d0250`, `c3e2013`, `5df295f`, `440dddf`, `4ff982b`, `6f53dd9` Multi-invoice supplier payments (migration 080) and sales collections (migration 079), payment and collection line components.
+- 23:51 (Nov 27) `f4f4862` Voucher line counts exposed (migration 078).
+
+Not every commit above was described line by line; see `git show <sha>` for the exact change. Entries listed here are taken from the commit subjects.

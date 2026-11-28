@@ -1,0 +1,31 @@
+# Migrations runbook (apply and roll back)
+
+Facts below come from `scripts/migrate.ts`, the migration files in `database/migrations/` and the live runs on 2026-11-28 (086 and 087).
+
+## Rules in force
+- Additive only on a live database: new tables, new nullable columns. No drops or renames of existing objects.
+- Apply only after CI is green on the pushed commit.
+- Every new migration from 078 to 087 carries a `Rollback:` line in its header. Older migrations do not (11 of 87 files contain the word "rollback"; the check was `grep -il rollback database/migrations/*.sql`).
+- Test data created on a live test database is voided, not deleted.
+
+## Apply
+1. Get the owner connection string from the secret store. Never print it, log it or put it in a file in the repo.
+2. From the repo root:
+   `env -u DATABASE_URL DATABASE_SSL_CA_FILE=<ca file> MIGRATION_DATABASE_URL="<owner url>" NODE_ENV=test npx tsx scripts/migrate.ts`
+3. Expected output: `[SKIP] ... (already applied)` for old files, `[APPLYING]` then `[SUCCESS]` for the new one, then `Migration completed successfully. Executed: N new migration(s).`
+4. Delete any temporary file that held the connection string.
+
+## Verify after applying
+- Trial balance and journal counts before and after (the new tables must not change them).
+- The new screen or endpoint with a real login.
+
+## Roll back (per migration, copy from the file header)
+- 087: `DROP TABLE accounting_policies, company_accounting_profiles, accounting_frameworks; DROP FUNCTION accounting_append_only_guard();` then delete the 087 row from `schema_migrations`.
+- 086: `DROP TABLE group_transfer_lines, group_transfers, company_intercompany_accounts;` (then delete its row from `schema_migrations`).
+- 085: `DROP TABLE company_group_users, company_group_members, company_groups;` (then delete its row from `schema_migrations`).
+- 078 to 083: see the `Rollback:` line in each file header.
+- 084: `ALTER TABLE inv_stock_movements DROP COLUMN expiry_date;` then delete the 084 row from `schema_migrations`.
+Rolling back drops the data in those tables. Take a backup first (`docs/ops/BACKUP.md`).
+
+## First run on a clean database
+See `docs/ops/FIRST_RUN.md`.
