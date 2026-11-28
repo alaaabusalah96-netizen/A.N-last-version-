@@ -12,6 +12,7 @@ import { defaultYearCloseService } from '../accounting/yearCloseService.js';
 import { defaultOperationalReportsService } from '../accounting/operationalReportsService.js';
 import { buildReservedRoleResolver } from '../accounting/reservedRoleAccounts.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
+import { defaultComparativeReportsService } from '../accounting/comparativeReportsService.js';
 import { defaultPlCategoryService } from '../accounting/plCategoryService.js';
 import { GL_EVENT_CATALOG } from '../accounting/glEventCatalog.js';
 
@@ -416,6 +417,32 @@ accountingRoutes.get(
       fromDate: (req.query.fromDate as string) || undefined,
       toDate: (req.query.toDate as string) || undefined,
     });
+    return res.status(200).json({ status: 'ok', report });
+  })
+);
+
+// GET /api/accounting/reports/income-statement-comparative?companyId=&fromDate=&toDate=[&compareFromDate=&compareToDate=]
+accountingRoutes.get(
+  '/reports/income-statement-comparative',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const companyId = (req.query.companyId as string) || '';
+    await assertPermissionForCompanyQueryOrBody(req.user!, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
+    const q = req.query as Record<string, string | undefined>;
+    const report = await defaultComparativeReportsService.incomeStatement(companyId, { fromDate: q.fromDate, toDate: q.toDate, compareFromDate: q.compareFromDate, compareToDate: q.compareToDate });
+    return res.status(200).json({ status: 'ok', report });
+  })
+);
+
+// GET /api/accounting/reports/balance-sheet-comparative?companyId=&asOfDate=[&compareAsOfDate=]
+accountingRoutes.get(
+  '/reports/balance-sheet-comparative',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const companyId = (req.query.companyId as string) || '';
+    await assertPermissionForCompanyQueryOrBody(req.user!, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
+    const q = req.query as Record<string, string | undefined>;
+    const report = await defaultComparativeReportsService.balanceSheet(companyId, { asOfDate: q.asOfDate, compareAsOfDate: q.compareAsOfDate });
     return res.status(200).json({ status: 'ok', report });
   })
 );

@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 336
+- **Total Mounted Endpoints**: 338
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 315
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 317
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -33,8 +33,10 @@
 | `/api/accounting` | `POST` | `/api/accounting/periods/:id/reopen` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_POST` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/pl-categories` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/balance-sheet` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
+| `/api/accounting` | `GET` | `/api/accounting/reports/balance-sheet-comparative` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/general-ledger` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/income-statement` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
+| `/api/accounting` | `GET` | `/api/accounting/reports/income-statement-comparative` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/ops-ar-ap-aging` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/ops-cash-summary` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/trial-balance` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |

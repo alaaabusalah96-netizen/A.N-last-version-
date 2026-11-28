@@ -136,6 +136,8 @@
     "test:fixed-assets-5": "tsx scripts/verifyFixedAssets5.ts",
     "test:income-categories-1": "tsx scripts/verifyIncomeCategories1.ts",
     "test:income-categories-ui-1": "tsx scripts/verifyIncomeCategoriesUi1.ts",
+    "test:comparative-reports-1": "tsx scripts/verifyComparativeReports1.ts",
+    "test:comparative-reports-ui-1": "tsx scripts/verifyComparativeReportsUi1.ts",
     "test:ui-no-tech-text-1": "tsx scripts/verifyUiNoTechText1.ts",
     "test:fixed-assets-ui-1": "tsx scripts/verifyFixedAssetsUi1.ts",
     "test:standards-ui-1": "tsx scripts/verifyStandardsUi1.ts",

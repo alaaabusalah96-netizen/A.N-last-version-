@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FileText, RefreshCw, AlertCircle, Calendar, ArrowLeftRight, PieChart, Landmark, Download, Wallet, Clock } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { PlCategoriesPanel } from './PlCategoriesPanel.js';
+import { ComparativeView } from './ComparativeView.js';
 import {
   buildGeneralLedgerCsv,
   buildIncomeStatementCsv,
@@ -33,6 +34,11 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
   const [asOfDate, setAsOfDate] = useState<string>('');
+  const [compare, setCompare] = useState(false);
+  const [cmpFrom, setCmpFrom] = useState('');
+  const [cmpTo, setCmpTo] = useState('');
+  const [cmpAsOf, setCmpAsOf] = useState('');
+  const [compareData, setCompareData] = useState<any | null>(null);
 
   // Report data states
   const [glData, setGlData] = useState<any | null>(null);
@@ -98,6 +104,13 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
         }
         const body = await res.json();
         setIncomeData(body.report);
+        if (compare) {
+          const cp = new URLSearchParams({ companyId, fromDate, toDate, ...(cmpFrom ? { compareFromDate: cmpFrom } : {}), ...(cmpTo ? { compareToDate: cmpTo } : {}) });
+          const cr = await apiFetch(`/api/accounting/reports/income-statement-comparative?${cp.toString()}`);
+          const cb = await cr.json();
+          if (!cr.ok) throw new Error(cb.message || cb.error || 'فشل تحميل المقارنة');
+          setCompareData(cb.report);
+        } else setCompareData(null);
       } else if (reportType === 'balance') {
         const params = new URLSearchParams({
           companyId,
@@ -110,6 +123,13 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
         }
         const body = await res.json();
         setBalanceData(body.report);
+        if (compare) {
+          const cp = new URLSearchParams({ companyId, asOfDate, ...(cmpAsOf ? { compareAsOfDate: cmpAsOf } : {}) });
+          const cr = await apiFetch(`/api/accounting/reports/balance-sheet-comparative?${cp.toString()}`);
+          const cb = await cr.json();
+          if (!cr.ok) throw new Error(cb.message || cb.error || 'فشل تحميل المقارنة');
+          setCompareData(cb.report);
+        } else setCompareData(null);
       } else if (reportType === 'ops-cash') {
         const res = await apiFetch(`/api/accounting/reports/ops-cash-summary?companyId=${companyId}`);
         if (!res.ok) {
@@ -298,6 +318,14 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
             </div>
           )}
 
+          {(reportType === 'income' || reportType === 'balance') && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-slate-300 flex items-center gap-2"><input type="checkbox" aria-label="مقارنة بفترة سابقة" checked={compare} onChange={(e) => setCompare(e.target.checked)} />مقارنة بفترة سابقة (الافتراضي: الفترة السابقة مباشرة)</label>
+              {compare && reportType === 'income' && (<div className="flex gap-2"><input type="date" aria-label="بداية فترة المقارنة" value={cmpFrom} onChange={(e) => setCmpFrom(e.target.value)} className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-2 py-1" /><input type="date" aria-label="نهاية فترة المقارنة" value={cmpTo} onChange={(e) => setCmpTo(e.target.value)} className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-2 py-1" /></div>)}
+              {compare && reportType === 'balance' && (<input type="date" aria-label="تاريخ المقارنة" value={cmpAsOf} onChange={(e) => setCmpAsOf(e.target.value)} className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-2 py-1" />)}
+            </div>
+          )}
+
           <div className="flex gap-2">
             <button
               onClick={loadReport}
@@ -456,6 +484,9 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
               <PlCategoriesPanel companyId={companyId} canEdit={canClassify} onChanged={() => void 0} />
             </div>
           )}
+
+          {reportType === 'income' && compare && <ComparativeView kind="income" data={compareData} />}
+          {reportType === 'balance' && compare && <ComparativeView kind="balance" data={compareData} />}
 
           {reportType === 'balance' && balanceData && (
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col gap-6">

@@ -1,3 +1,6 @@
+## C2 comparative statements (no migration)
+- Income statement and balance sheet can be shown with a prior period side by side (current, prior, change per account). Prior defaults to the same number of whole calendar months before, or the same number of days before, or one year earlier for the balance sheet; the user can enter the prior dates. Figures come from the same report functions as the single-period statements. Notes (C3) not included.
+
 ## Fixed assets hardening (no migration)
 - Impairment: for an asset that has started depreciating, depreciation must be posted through the month of the test date before a loss is booked (carrying amount to the test date, IAS 36).
 - Disposal: a gain can post only to a revenue/gain account and a loss only to an expense/loss account.
