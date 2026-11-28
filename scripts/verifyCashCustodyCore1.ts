@@ -239,7 +239,7 @@ async function run() {
       );
     }
     const cashAccountA = accountsA.find((a) => a.code === '1100')!; // asset, postable
-    const receivableAccountA = accountsA.find((a) => a.code === '1200')!; // asset, postable
+    const receivableAccountA = await accountService.createAccount(compA.id, { code: '1450', nameAr: 'مخزون البضاعة', accountType: 'asset', isPostable: true }, userA.id); // inventory account (receivables are not allowed there)
     const liabilityAccountA = accountsA.find((a) => a.code === '2100')!; // liability, postable
     const revenueAccountA = accountsA.find((a) => a.code === '4100')!; // revenue, postable
     const headerAssetAccountA = accountsA.find((a) => a.code === '1000')!; // asset, NOT postable

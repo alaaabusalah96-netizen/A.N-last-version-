@@ -1,3 +1,6 @@
+## Stock account guard (no migration)
+- Defect from the ERP tester (company TSA-RBAC01): a manual stock receipt posted DR 1100 Cash / CR 5100 expenses because the company's inventory account setting pointed at the cash account. Saving the inventory account now rejects cash/bank accounts (by name, by code 1100, or when a cash box or bank account is linked) and accounts used for another role. Every stock posting re-checks both sides, so an old wrong setting refuses the receipt instead of posting to cash. Old wrong entries are reversed by a reversing entry, never deleted.
+
 ## C2 comparative statements (no migration)
 - Income statement and balance sheet can be shown with a prior period side by side (current, prior, change per account). Prior defaults to the same number of whole calendar months before, or the same number of days before, or one year earlier for the balance sheet; the user can enter the prior dates. Figures come from the same report functions as the single-period statements. Notes (C3) not included.
 

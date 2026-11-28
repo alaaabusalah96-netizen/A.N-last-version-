@@ -1,4 +1,5 @@
 import { defaultStockRepository, StockRepository } from './stockRepository.js';
+import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { defaultWarehouseRepository, WarehouseRepository } from './warehouseRepository.js';
 import { defaultItemRepository, ItemRepository } from './itemRepository.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
@@ -195,6 +196,11 @@ export class StockService {
     if (!contraAcc || !contraAcc.isActive || !contraAcc.isPostable) {
       throw new ValidationError('حساب تسويات المخزون / المصروف المقابل غير نشط أو غير صالح للترحيل');
     }
+
+    const invProblem = await stockAccountProblem(companyId, invAcc, 'حساب المخزون', tx);
+    if (invProblem) throw new ValidationError(invProblem);
+    const contraProblem = await stockAccountProblem(companyId, contraAcc, 'الحساب المقابل لحركة المخزون', tx);
+    if (contraProblem) throw new ValidationError(contraProblem);
 
     return { inventoryAccountId: invAcc.id, contraAccountId: contraAcc.id };
   }

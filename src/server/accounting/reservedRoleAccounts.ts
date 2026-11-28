@@ -61,3 +61,35 @@ export function reservedRoleMessage(account: AccountLike, role: string, target: 
   const targetAr = target === 'bank' ? 'حساب بنكي' : 'صندوق نقدي';
   return `الحساب ${account.code} (${account.nameAr || ''}) مخصص في النظام كحساب ${role}، ولا يصلح أن يكون ${targetAr}. اختر حساب نقدية أو بنك غير مخصص لدور آخر.`;
 }
+
+const CASH_LIKE_NAME = /(نقد|صندوق|خزين|بنك|بنوك|cash|bank)/i;
+
+/**
+ * Why an account cannot carry stock value (or be the opposite side of a stock posting): it is cash or bank
+ * (by name, by code 1100, or because a cash box / bank account is linked to it), or the system uses it for a
+ * different role (customers, custody, suppliers, VAT...). Returns an Arabic reason, or null when it is fine.
+ */
+export async function stockAccountProblem(
+  companyId: string,
+  account: AccountLike,
+  label: string,
+  executor: any
+): Promise<string | null> {
+  const resolve = await buildReservedRoleResolver(companyId, executor);
+  const role = resolve(account);
+  const name = account.nameAr || '';
+  const linked = await executor.query(
+    `SELECT 1 FROM cash_registers WHERE company_id = $1 AND gl_account_id = $2
+     UNION ALL SELECT 1 FROM fin_bank_accounts WHERE company_id = $1 AND gl_account_id = $2 LIMIT 1`,
+    [companyId, account.id]
+  );
+  const cashLike = account.code === '1100' || CASH_LIKE_NAME.test(name) || (linked.rows?.length ?? 0) > 0;
+  if (cashLike) {
+    return `${label}: الحساب ${account.code} (${name}) حساب نقدية أو بنك، ولا يصلح لقيود المخزون. اختر حساب مخزون أو حساب تسويات مخصصاً.`;
+  }
+  const nameSaysInventory = /(مخزون|بضاعة)/.test(name);
+  if (role && role !== 'المخزون' && role !== 'تسويات المخزون' && !nameSaysInventory) {
+    return `${label}: الحساب ${account.code} (${name}) مخصص في النظام كحساب ${role}، ولا يصلح لقيود المخزون. اختر حساباً آخر.`;
+  }
+  return null;
+}

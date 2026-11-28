@@ -189,6 +189,7 @@ const scripts = [
   'scripts/verifyIncomeCategoriesUi1.ts',
   'scripts/verifyComparativeReports1.ts',
   'scripts/verifyComparativeReportsUi1.ts',
+  'scripts/verifyStockAccountGuard1.ts',
   'scripts/verifyUiNoTechText1.ts',
   'scripts/verifyFixedAssetsUi1.ts',
   'scripts/verifyStandardsUi1.ts',

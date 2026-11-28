@@ -4,6 +4,7 @@ import { UpsertCompanySettingsInput } from './companySettingsTypes.js';
 import { defaultAuditService } from '../audit/auditService.js';
 import { ValidationError } from '../http/errors.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
+import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { CompanySettings } from './companySettingsTypes.js';
 
 export class CompanySettingsService {
@@ -117,6 +118,10 @@ export class CompanySettingsService {
           if (!account.isPostable) throw new ValidationError(`${rule.label} يجب أن يكون حساباً فرعياً قابلاً للترحيل (الحساب ${account.code} حساب رئيسي)`);
           if (!rule.types.includes(account.accountType)) {
             throw new ValidationError(`${rule.label} يجب أن يكون من نوع ${rule.types.join('/')} وليس ${account.accountType}`);
+          }
+          if (rule.key === 'inventoryAccountId') {
+            const problem = await stockAccountProblem(companyId, account, rule.label, tx);
+            if (problem) throw new ValidationError(problem);
           }
         }
       }

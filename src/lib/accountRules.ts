@@ -32,6 +32,9 @@ const DEFAULT_FIELD_RULES: Record<string, AccountRoleFieldRule> = {
     labelAr: 'حساب المخزون',
     allowedTypes: ['asset'],
     requirePostable: true,
+    // Cash, bank and customer accounts can never hold stock value (the server refuses them too).
+    excludeCodes: ['1100', '1200'],
+    excludeNamePattern: /(نقد|صندوق|خزين|بنك|بنوك|عملاء|مدينون|ذمم مدينة)/,
   },
   cogs_account_id: {
     field: 'cogs_account_id',
