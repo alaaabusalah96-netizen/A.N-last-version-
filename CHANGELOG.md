@@ -1,3 +1,8 @@
+## Fixed assets hardening (no migration)
+- Impairment: for an asset that has started depreciating, depreciation must be posted through the month of the test date before a loss is booked (carrying amount to the test date, IAS 36).
+- Disposal: a gain can post only to a revenue/gain account and a loss only to an expense/loss account.
+- Test fix: verifyCostCenterIssue1 CC-8 takes "today" from the database (the report compares created_at in the database time zone; the test used UTC and failed between 00:00 and 02:00 Cairo).
+
 ## C1 (migration 094)
 - Income statement: the company classifies income and expense accounts into operating, investing, financing and income taxes from the screen (IFRS 18 categories, read on ifrs.org; Egypt adoption not verified). The statement shows operating profit, profit before financing and income taxes, financing, taxes and how many accounts are unclassified. No defaults, no change to any posted amount. Discontinued operations not built.
 

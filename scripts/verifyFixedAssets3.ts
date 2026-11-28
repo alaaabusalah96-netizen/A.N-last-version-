@@ -45,6 +45,8 @@ async function main() {
   await check('FD-12 disposing the same asset twice refused', !!(await rejects(() => d(A.id))));
   const b = await d(B.id, { disposalType: 'scrap', proceeds: 0, proceedsAccountId: undefined, gainLossAccountId: acc.loss });
   await check('FD-13 scrap: carrying 3000 (6000 less accumulated 3000), loss 3000', b.carryingAmount === 3000 && b.gainLoss === -3000, JSON.stringify(b));
+  await check('FD-19 a loss posted to a revenue account is refused (loss only to an expense account)', !!(await rejects(() => d(Cc.id, { proceeds: 500, gainLossAccountId: acc.gl }))));
+  await check('FD-20 a gain posted to an expense account is refused (gain only to a revenue/gain account)', !!(await rejects(() => d(Cc.id, { proceeds: 5000, gainLossAccountId: acc.loss }))));
   const c = await d(Cc.id, { proceeds: 900, gainLossAccountId: undefined });
   await check('FD-14 sale exactly at carrying amount needs no gain/loss account', c.gainLoss === 0, JSON.stringify(c));
   const next = await svc.preview(cid, '2026-04-30');

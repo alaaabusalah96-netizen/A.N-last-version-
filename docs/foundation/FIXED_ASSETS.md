@@ -46,3 +46,7 @@ See MIGRATIONS_RUNBOOK.md, 089.
 - Entry: debit the company's impairment expense account, credit the class accumulated depreciation account. The asset carries `impaired` separately from accumulated depreciation; carrying amount = cost - accumulated depreciation - impaired. Disposal uses both.
 - A review (new remaining life, residual value, method) is saved in the same transaction and applies from a month with no posted depreciation, so later months depreciate the revised carrying amount.
 - NOT BUILT: reversal of an impairment loss (the paragraphs were not retrieved), cash-generating units and goodwill, revalued assets, EAS impairment text (not verified).
+
+## Hardening (after C4a-4)
+- Impairment requires posted depreciation through the test month for an asset that has started depreciating. Earlier live test data (LT-002 impairment dated 2026-12-01) was booked before this rule.
+- Disposal gain goes only to a revenue/gain account, loss only to an expense/loss account (IAS 16: gain or loss is recognised in profit or loss).

@@ -217,6 +217,9 @@ export class FixedAssetService {
       if (date < a.acquisitionDate) throw new ValidationError('تاريخ الاختبار لا يسبق تاريخ الاقتناء');
       const last = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d;
       if (last && date < last) throw new ValidationError('تاريخ الاختبار يسبق إهلاكاً مرحَّلاً لهذا الأصل. القيمة الدفترية تُحتسب بعد آخر إهلاك مرحَّل');
+      const testMonthEnd = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).toISOString().slice(0, 10);
+      const depStarted = monthIndex({ inServiceDate: a.inServiceDate, startConvention: a.startConvention }, testMonthEnd) >= 0;
+      if (depStarted && (!last || last < testMonthEnd)) throw new ValidationError('رحّل إهلاك شهر تاريخ الاختبار أولاً. القيمة الدفترية تُحتسب بعد الإهلاك حتى تاريخ الاختبار (IAS 36)');
       const carrying = c2(a.cost - a.accumulated - a.impaired);
       if (recoverable >= carrying) throw new ValidationError(`لا توجد خسارة اضمحلال: المبلغ القابل للاسترداد ${recoverable.toFixed(2)} لا يقل عن القيمة الدفترية ${carrying.toFixed(2)}`);
       const loss = c2(carrying - recoverable);
@@ -325,7 +328,7 @@ export class FixedAssetService {
       const gainLoss = c2(proceeds - carrying);
       let glAcc: string | null = null;
       if (gainLoss !== 0) {
-        await this.checkAccount(companyId, input.gainLossAccountId, ['revenue', 'expense'], 'حساب أرباح وخسائر الاستبعاد', tx); glAcc = input.gainLossAccountId;
+        await this.checkAccount(companyId, input.gainLossAccountId, gainLoss > 0 ? ['revenue'] : ['expense'], gainLoss > 0 ? 'حساب ربح الاستبعاد (حساب إيراد/ربح)' : 'حساب خسارة الاستبعاد (حساب مصروف/خسارة)', tx); glAcc = input.gainLossAccountId;
       }
       const jl: any[] = [];
       if (accumulated > 0) jl.push({ accountId: a.accumAccountId, debit: accumulated, credit: 0, lineMemo: 'إقفال مجمع إهلاك الأصل المستبعد' });

@@ -69,7 +69,8 @@ async function main() {
   await check('CC-6 filter by cost center', f1.rows.length === 1 && f1.rows[0].itemId === b);
   const f2 = await defaultCostCenterIssueReportService.report(cid, { itemId: a });
   await check('CC-7 filter by item', f2.rows.length === 1 && f2.rows[0].costCenterId === cc1.id);
-  const today = new Date().toISOString().slice(0, 10);
+  // The report compares created_at with dates in the database session time zone, so "today" must come from the database, not from UTC.
+  const today = (await (await getDefaultExecutor())!.query<{ d: string }>(`SELECT to_char(current_date,'YYYY-MM-DD') AS d`)).rows[0].d;
   const f3 = await defaultCostCenterIssueReportService.report(cid, { from: today, to: today });
   await check('CC-8 period containing today returns all', f3.rows.length === 2);
   const f4 = await defaultCostCenterIssueReportService.report(cid, { from: '2000-01-01', to: '2000-12-31' });

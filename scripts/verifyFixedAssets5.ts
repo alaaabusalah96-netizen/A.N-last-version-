@@ -46,6 +46,9 @@ async function main() {
   for (const pe of ['2026-04-30', '2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31', '2026-09-30']) await svc.postRun(cid, pe, actor, true);
   const fin = (await svc.listAssets(cid)).find((x: any) => x.id === A.id)!;
   await check('FI-10 asset reaches zero carrying amount exactly at the end of the revised life and becomes fully depreciated', fin.status === 'fully_depreciated' && Math.round((fin.cost - fin.accumulated - fin.impaired) * 100) === 0, JSON.stringify([fin.status, fin.accumulated, fin.impaired]));
+  const E = await mk('E', { acquisitionDate: '2026-10-01', inServiceDate: '2026-10-01' });
+  const early = await rejects(() => svc.recordImpairment(cid, E.id, { ...base, testDate: '2026-10-31', effectiveMonth: '2026-11-01', recoverableAmount: 6000 }, actor, true));
+  await check('FI-16 test month depreciation not posted for an asset that has started depreciating: refused', !!early, early || '');
   const lst = await svc.listImpairments(cid);
   await check('FI-11 impairment listed with basis and loss', lst.length === 1 && lst[0].loss === 3000 && lst[0].basis.length > 0);
   const ro = await rejects(() => withTenantTransaction(cid, async (tx) => { await tx.query(`DELETE FROM fixed_asset_impairments`); }));
