@@ -7,7 +7,7 @@ import { wrap } from '../http/asyncHandler.js';
 import { isUuid } from '../http/validators.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../http/errors.js';
 import { requirePlatformAdmin } from '../rbac/requirePlatformAdmin.js';
-import { defaultStandardsService } from '../standards/standardsService.js';
+import { defaultStandardsService, ELECTION_KEYS } from '../standards/standardsService.js';
 
 export const standardsRoutes = Router();
 
@@ -43,6 +43,23 @@ standardsRoutes.put('/profile', requireAuth, wrap(async (req: AuthenticatedReque
   const profile = await defaultStandardsService.setProfile(companyId, { frameworkCode, countryCode, validFrom, note }, req.user!.id);
   return res.status(200).json({ status: 'ok', profile });
 }));
+
+// GET /api/standards/elections?companyId=: allowed choices plus the company's election history
+standardsRoutes.get('/elections', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req);
+  await assertPermission(req.user, PERMISSIONS.COMPANY_SETTINGS_READ, companyId);
+  return res.status(200).json({ status: 'ok', keys: ELECTION_KEYS, elections: await defaultStandardsService.listElections(companyId) });
+}));
+
+// PUT /api/standards/elections: append a company election effective from a date
+standardsRoutes.put('/elections', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req);
+  await assertPermission(req.user, PERMISSIONS.COMPANY_SETTINGS_WRITE, companyId);
+  const { electionKey, electionValue, validFrom, note } = req.body || {};
+  const election = await defaultStandardsService.setElection(companyId, { electionKey, electionValue, validFrom, note }, req.user!.id);
+  return res.status(200).json({ status: 'ok', election });
+}));
+
 
 // GET /api/standards/policies?policyKey=&frameworkCode=
 standardsRoutes.get('/policies', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {

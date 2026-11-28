@@ -36,6 +36,8 @@ interface JournalEntry {
   orgUnitId?: string | null;
   orgUnitCode?: string | null;
   orgUnitNameAr?: string | null;
+  frameworkCode?: string | null;
+  countryCode?: string | null;
   lines?: JournalLine[];
 }
 
@@ -513,6 +515,10 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                 <div>
                   <span className="text-slate-500 block">التاريخ:</span>
                   <span className="font-semibold text-slate-200">{selectedEntry.entryDate}</span>
+                </div>
+                <div data-testid="journal-framework">
+                  <span className="text-slate-500 block">الإطار المحاسبي وقت القيد:</span>
+                  <span className="font-semibold text-slate-200">{selectedEntry.frameworkCode ? `${selectedEntry.frameworkCode} (${selectedEntry.countryCode || ''})` : 'غير محدد'}</span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">الحالة:</span>

@@ -4,6 +4,8 @@ import { apiFetch } from '../../lib/apiClient.js';
 interface Props { companyId: string; canWrite: boolean; isPlatformAdmin: boolean }
 interface Framework { code: string; nameAr: string; nameEn: string; kind: string; countryCode: string | null }
 interface Profile { id: string; frameworkCode: string; countryCode: string; validFrom: string; note: string | null }
+interface ElKey { standardRef: string; labelAr: string; values: Record<string, string> }
+interface Election { id: string; electionKey: string; electionValue: string; validFrom: string; standardRef: string; note: string | null }
 interface Policy { id: string; policyKey: string; frameworkCode: string; countryCode: string | null; standardRef: string; version: number; validFrom: string | null; validTo: string | null; status: string; sourceReference: string | null; sourceVerified: boolean; value?: { title?: string | null; verificationStatus?: string | null; legalInForceDate?: string | null; legalInForceSource?: string | null } }
 
 const VERIF_AR: Record<string, string> = { OPENED: 'تم فتح المصدر الرسمي', OFFICIAL_URL_EXCERPT_ONLY: 'رابط رسمي (مقتطف فقط)', SECONDARY_ONLY: 'مصدر ثانوي فقط', NOT_VERIFIED: 'غير موثق' };
@@ -23,6 +25,9 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
   const [history, setHistory] = useState<Profile[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [total, setTotal] = useState(0);
+  const [elKeys, setElKeys] = useState<Record<string, ElKey>>({});
+  const [elections, setElections] = useState<Election[]>([]);
+  const [el, setEl] = useState({ key: '', value: '', from: '', note: '' });
   const PAGE = 20;
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -50,7 +55,11 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
       setPolicies((prev) => (offset === 0 ? (l.policies || []) : [...prev, ...(l.policies || [])])); setTotal(l.total ?? (l.policies || []).length);
     } catch (e: any) { setError(e.message); }
   }, []);
-  const load = useCallback(async () => { await Promise.all([loadProfile(), loadCatalog(0)]); }, [loadProfile, loadCatalog]);
+  const loadElections = useCallback(async () => {
+    if (!companyId) return;
+    try { const r = await call(`/api/standards/elections?companyId=${q}`); setElKeys(r.keys || {}); setElections(r.elections || []); } catch (e: any) { setError(e.message); }
+  }, [companyId, q]);
+  const load = useCallback(async () => { await Promise.all([loadProfile(), loadCatalog(0), loadElections()]); }, [loadProfile, loadCatalog, loadElections]);
   useEffect(() => { load(); }, [load]);
 
   const saveProfile = async () => {
@@ -58,6 +67,13 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
     try {
       await call('/api/standards/profile', 'PUT', { companyId, frameworkCode: fw, countryCode: country, validFrom: from, note: pNote });
       setNote('تم حفظ الإطار المحاسبي. السجل السابق يبقى كما هو.'); setFrom(''); setPNote(''); await loadProfile();
+    } catch (e: any) { setError(e.message); }
+  };
+  const saveElection = async () => {
+    setError(null); setNote(null);
+    try {
+      await call('/api/standards/elections', 'PUT', { companyId, electionKey: el.key, electionValue: el.value, validFrom: el.from, note: el.note });
+      setNote('تم حفظ الاختيار المحاسبي. السجل السابق يبقى كما هو.'); setEl({ key: '', value: '', from: '', note: '' }); await loadElections();
     } catch (e: any) { setError(e.message); }
   };
   const savePolicy = async () => {
@@ -95,6 +111,30 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
       <table className="w-full text-xs text-slate-300" data-testid="std-history">
         <thead><tr className="text-slate-500"><th className="text-right">من تاريخ</th><th className="text-right">الإطار</th><th className="text-right">الدولة</th><th className="text-right">ملاحظة</th></tr></thead>
         <tbody>{history.map((h) => <tr key={h.id} data-testid="std-history-row"><td>{h.validFrom}</td><td>{h.frameworkCode}</td><td>{h.countryCode}</td><td>{h.note || ''}</td></tr>)}</tbody>
+      </table>
+      <h4 className="text-sm font-bold text-white">اختيارات المعالجة المحاسبية (حيث يسمح المعيار بأكثر من معالجة)</h4>
+      <p className="text-xs text-slate-400">الاختيار للشركة بتاريخ سريان. بدون اختيار يستمر النظام على سلوكه الحالي.</p>
+      {canWrite && (
+        <div className="flex flex-wrap gap-2 items-end" data-testid="std-election-form">
+          <select value={el.key} onChange={(e) => setEl({ ...el, key: e.target.value, value: '' })} className={inputCls} data-testid="std-el-key">
+            <option value="">الاختيار</option>
+            {Object.entries(elKeys).map(([k, d]) => <option key={k} value={k}>{d.labelAr} ({d.standardRef})</option>)}
+          </select>
+          <select value={el.value} onChange={(e) => setEl({ ...el, value: e.target.value })} className={inputCls} data-testid="std-el-value">
+            <option value="">القيمة</option>
+            {Object.entries(elKeys[el.key]?.values || {}).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <input type="date" value={el.from} onChange={(e) => setEl({ ...el, from: e.target.value })} className={inputCls} data-testid="std-el-from" />
+          <input value={el.note} onChange={(e) => setEl({ ...el, note: e.target.value })} placeholder="ملاحظة" className={inputCls} />
+          <button onClick={saveElection} disabled={!el.key || !el.value || !el.from} className={btnCls} data-testid="std-el-save">حفظ الاختيار</button>
+        </div>
+      )}
+      <table className="w-full text-xs text-slate-300" data-testid="std-elections">
+        <thead><tr className="text-slate-500"><th className="text-right">من تاريخ</th><th className="text-right">الاختيار</th><th className="text-right">القيمة</th><th className="text-right">المعيار</th><th className="text-right">ملاحظة</th></tr></thead>
+        <tbody>
+          {elections.length === 0 && <tr><td colSpan={5} className="text-slate-500">لم تُسجَّل اختيارات بعد</td></tr>}
+          {elections.map((x) => <tr key={x.id} data-testid="std-election-row"><td>{x.validFrom}</td><td>{elKeys[x.electionKey]?.labelAr || x.electionKey}</td><td>{elKeys[x.electionKey]?.values[x.electionValue] || x.electionValue}</td><td>{x.standardRef}</td><td>{x.note || ''}</td></tr>)}
+        </tbody>
       </table>
       <h4 className="text-sm font-bold text-white">كتالوج السياسات (إصدارات بتواريخ سريان)</h4>
       <table className="w-full text-xs text-slate-300" data-testid="std-policies">

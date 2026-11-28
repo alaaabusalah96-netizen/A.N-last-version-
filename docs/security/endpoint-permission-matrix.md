@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 317
+- **Total Mounted Endpoints**: 319
 - **Mounted Route Modules Parsed**: 21
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 296
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 298
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -321,6 +321,8 @@
 | `/api/sales` | `GET` | `/api/sales/returns/:id` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/returns/:id/post` | `true` | `PERMISSIONS.SALES_POST` | `src/server/routes/salesRoutes.ts` |
 | `/api/standards` | `POST` | `/api/standards/dataset` | `true` | `requirePlatformAdmin` | `src/server/routes/standardsRoutes.ts` |
+| `/api/standards` | `GET` | `/api/standards/elections` | `true` | `PERMISSIONS.COMPANY_SETTINGS_READ` | `src/server/routes/standardsRoutes.ts` |
+| `/api/standards` | `PUT` | `/api/standards/elections` | `true` | `PERMISSIONS.COMPANY_SETTINGS_WRITE` | `src/server/routes/standardsRoutes.ts` |
 | `/api/standards` | `GET` | `/api/standards/frameworks` | `true` | `AUTH_SELF_SERVICE (requireAuth only)` | `src/server/routes/standardsRoutes.ts` |
 | `/api/standards` | `GET` | `/api/standards/policies` | `true` | `AUTH_SELF_SERVICE (requireAuth only)` | `src/server/routes/standardsRoutes.ts` |
 | `/api/standards` | `POST` | `/api/standards/policies` | `true` | `requirePlatformAdmin` | `src/server/routes/standardsRoutes.ts` |

@@ -37,6 +37,20 @@ const POLICY_COLS = `id, policy_key as "policyKey", framework_code as "framework
   version, to_char(valid_from,'YYYY-MM-DD') as "validFrom", to_char(valid_to,'YYYY-MM-DD') as "validTo", value, status,
   source_reference as "sourceReference", source_verified as "sourceVerified", created_at as "createdAt"`;
 
+
+/**
+ * Treatments a standard allows the entity to choose between. The company picks; nothing here is a rate or a date.
+ * The list of keys and values is a code decision: every value below is a method the cited standard permits.
+ * No election for a key = the system keeps its current behaviour and says so.
+ */
+export const ELECTION_KEYS: Record<string, { standardRef: string; labelAr: string; values: Record<string, string> }> = {
+  'ppe.measurement_model': { standardRef: 'IAS 16', labelAr: 'نموذج قياس الأصول الثابتة بعد الاعتراف', values: { cost: 'نموذج التكلفة', revaluation: 'نموذج إعادة التقييم' } },
+  'ppe.depreciation_method': { standardRef: 'IAS 16', labelAr: 'طريقة الإهلاك الافتراضية', values: { straight_line: 'القسط الثابت', declining_balance: 'القسط المتناقص', units_of_production: 'وحدات الإنتاج' } },
+  'inventory.cost_formula': { standardRef: 'IAS 2', labelAr: 'معادلة تكلفة المخزون', values: { weighted_average: 'المتوسط المرجح', fifo: 'الوارد أولاً صادر أولاً' } },
+};
+export interface Election { id: string; electionKey: string; electionValue: string; validFrom: string; standardRef: string; note: string | null; createdAt: string }
+export type ElectionResult = { status: 'ELECTED'; election: Election } | { status: 'NOT_ELECTED'; electionKey: string };
+
 /**
  * Accounting standards engine, step A+B. Decision data only: nothing here posts or changes a journal.
  * Policies are platform-level and append-only. Only ACTIVE policies with a verified source resolve; a DRAFT never drives anything.
@@ -92,6 +106,44 @@ export class StandardsService {
         { executor: tx });
       return r.rows[0];
     });
+  }
+
+  async listElections(companyId: string): Promise<Election[]> {
+    return withTenantTransaction(companyId, async (ex) => (await ex.query<Election>(
+      `SELECT id, election_key as "electionKey", election_value as "electionValue", to_char(valid_from,'YYYY-MM-DD') as "validFrom",
+              standard_ref as "standardRef", note, created_at as "createdAt"
+       FROM company_policy_elections WHERE company_id = $1 ORDER BY election_key, valid_from DESC`, [companyId])).rows);
+  }
+
+  async setElection(companyId: string, input: { electionKey: string; electionValue: string; validFrom: string; note?: string }, actorId: string): Promise<Election> {
+    const def = ELECTION_KEYS[input.electionKey];
+    if (!def) throw new ValidationError('مفتاح الاختيار غير معرّف');
+    if (!Object.prototype.hasOwnProperty.call(def.values, input.electionValue)) throw new ValidationError('القيمة غير مسموحة لهذا الاختيار حسب ' + def.standardRef);
+    if (!isIsoDate(input.validFrom)) throw new ValidationError('تاريخ البدء يجب أن يكون بصيغة YYYY-MM-DD');
+    return withTenantTransaction(companyId, async (tx) => {
+      const dup = await tx.query(`SELECT 1 FROM company_policy_elections WHERE company_id = $1 AND election_key = $2 AND valid_from = $3::date`, [companyId, input.electionKey, input.validFrom]);
+      if (dup.rows.length) throw new ValidationError('يوجد اختيار بنفس تاريخ البدء. السجل لا يُعدَّل، اختر تاريخًا لاحقًا');
+      const r = await tx.query<Election>(
+        `INSERT INTO company_policy_elections (company_id, election_key, election_value, valid_from, standard_ref, note, created_by)
+         VALUES ($1,$2,$3,$4::date,$5,$6,$7)
+         RETURNING id, election_key as "electionKey", election_value as "electionValue", to_char(valid_from,'YYYY-MM-DD') as "validFrom", standard_ref as "standardRef", note, created_at as "createdAt"`,
+        [companyId, input.electionKey, input.electionValue, input.validFrom, def.standardRef, input.note?.trim() || null, actorId]);
+      await defaultAuditService.record(
+        { actorUserId: actorId, companyId, action: 'ACCOUNTING_ELECTION_SET', entityType: 'company_policy_elections', entityId: r.rows[0].id, metadata: { electionKey: input.electionKey, electionValue: input.electionValue, validFrom: input.validFrom } },
+        { executor: tx });
+      return r.rows[0];
+    });
+  }
+
+  /** The company's election for a key on a date, or NOT_ELECTED (callers then keep current behaviour). */
+  async resolveElection(companyId: string, electionKey: string, date: string, ex?: DbExecutor): Promise<ElectionResult> {
+    const run = async (x: DbExecutor): Promise<ElectionResult> => {
+      const r = (await x.query<Election>(
+        `SELECT id, election_key as "electionKey", election_value as "electionValue", to_char(valid_from,'YYYY-MM-DD') as "validFrom", standard_ref as "standardRef", note, created_at as "createdAt"
+         FROM company_policy_elections WHERE company_id = $1 AND election_key = $2 AND valid_from <= $3::date ORDER BY valid_from DESC LIMIT 1`, [companyId, electionKey, date])).rows[0];
+      return r ? { status: 'ELECTED', election: r } : { status: 'NOT_ELECTED', electionKey };
+    };
+    return ex ? run(ex) : withTenantTransaction(companyId, run);
   }
 
   /** Total number of policy rows for the same filter (for paging on the screen). */

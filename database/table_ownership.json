@@ -528,5 +528,10 @@
     "table": "company_accounting_profiles",
     "scope": "tenant",
     "reason": "Per-company accounting framework and country by effective date, append-only history"
+  },
+  {
+    "table": "company_policy_elections",
+    "scope": "tenant",
+    "reason": "Per-company choice between treatments a standard allows, by effective date, append-only history"
   }
 ]

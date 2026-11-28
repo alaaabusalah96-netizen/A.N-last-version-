@@ -526,5 +526,6 @@
 - **085** `company_groups`: مجموعات الشركات (catalog على مستوى المنصة). Rollback في رأس الملف.
 - **086** `group_transfers`: تحويلات مخزون بين شركات المجموعة بالتكلفة، قيدان (مرسل ومستلم). Rollback في رأس الملف.
 - **087** `accounting_standards_engine`: إطارات ومعايير بتواريخ سريان. التفاصيل في `docs/foundation/STANDARDS_ENGINE.md`.
-- آخر commit: `3d2216e` (CI success). السرعة: `c3ec22b`.
+- **088** `standards_applied_to_journals`: القيد يسجل الإطار المحاسبي السارى بتاريخه + جدول اختيارات الشركة بين المعالجات التى يسمح بها المعيار. Rollback في رأس الملف. حالة التطبيق على قاعدة الاختبار الحية: تُسجَّل في CHANGELOG بعد التنفيذ.
+- آخر commit مفحوص CI: `4e22f18` (success). السرعة: `c3ec22b`.
 - القرارات وأسبابها: `docs/foundation/DESIGN_DECISIONS.md`. المحجوب المعروف: `docs/foundation/KNOWN_BLOCKED.md`. تشغيل الهجرات والتراجع: `docs/ops/MIGRATIONS_RUNBOOK.md`.

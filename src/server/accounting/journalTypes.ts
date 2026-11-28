@@ -26,6 +26,9 @@ export interface JournalEntry {
   orgUnitId?: string | null;
   orgUnitCode?: string | null;
   orgUnitNameAr?: string | null;
+  /** Accounting framework in force on the entry date, recorded at creation (null when the company had no profile). */
+  frameworkCode?: string | null;
+  countryCode?: string | null;
   createdBy?: string | null;
   createdAt: string;
   lines?: JournalLine[];

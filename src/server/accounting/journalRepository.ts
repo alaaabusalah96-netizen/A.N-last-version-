@@ -73,8 +73,13 @@ export class JournalRepository {
   ): Promise<JournalEntry> {
     const run = async (executor: DbExecutor) => {
       const entrySql = `
-        INSERT INTO journal_entries (company_id, entry_date, memo, status, created_by, org_unit_id, created_at)
-        VALUES ($1, $2, $3, 'draft', $4, $5, NOW())
+        INSERT INTO journal_entries (company_id, entry_date, memo, status, created_by, org_unit_id, created_at, framework_code, country_code, profile_id)
+        SELECT $1, $2::date, $3, 'draft', $4, $5, NOW(), p.framework_code, p.country_code, p.id
+        FROM (SELECT 1) one
+        LEFT JOIN LATERAL (
+          SELECT id, framework_code, country_code FROM company_accounting_profiles
+          WHERE company_id = $1 AND valid_from <= $2::date ORDER BY valid_from DESC LIMIT 1
+        ) p ON true
         RETURNING 
           id, 
           company_id as "companyId", 
@@ -87,6 +92,8 @@ export class JournalRepository {
           posted_by as "postedBy",
           reversed_by_entry_id as "reversedByEntryId",
           org_unit_id as "orgUnitId",
+          framework_code as "frameworkCode",
+          country_code as "countryCode",
           created_by as "createdBy", 
           created_at as "createdAt"
       `;
@@ -163,6 +170,8 @@ export class JournalRepository {
           e.org_unit_id as "orgUnitId",
           o.code as "orgUnitCode",
           o.name_ar as "orgUnitNameAr",
+          e.framework_code as "frameworkCode",
+          e.country_code as "countryCode",
           e.created_by as "createdBy", 
           e.created_at as "createdAt"
         FROM journal_entries e
@@ -246,6 +255,8 @@ export class JournalRepository {
           e.org_unit_id as "orgUnitId",
           o.code as "orgUnitCode",
           o.name_ar as "orgUnitNameAr",
+          e.framework_code as "frameworkCode",
+          e.country_code as "countryCode",
           e.created_by as "createdBy", 
           e.created_at as "createdAt"
         FROM journal_entries e

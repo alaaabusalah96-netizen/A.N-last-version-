@@ -17,4 +17,6 @@ check('SU7 profile routes check company permissions (read/write)', routes.includ
 check('SU8 policy creation restricted by service to platform admin', read('src/server/standards/standardsService.ts').includes("actor.role !== 'platform_admin'"));
 check('SU9 legal in-force date shown separately with its label', panel.includes('std-legal-date') && panel.includes('ليس تاريخ تطبيق المعيار'));
 check('SU10 catalog is paged with a show-more button and the profile reloads alone after save', panel.includes('std-policy-more') && panel.includes('await loadProfile()'));
+check('SU11 elections section: form gated by canWrite, ids for the persona flow, read-only table', ['std-el-key', 'std-el-value', 'std-el-from', 'std-el-save', 'std-election-row', '/api/standards/elections'].every((x) => panel.includes(x)));
+check('SU12 journal detail shows the framework recorded on the entry', read('src/components/accounting/JournalWorkspace.tsx').includes('journal-framework'));
 process.exit(failed ? 1 : 0);

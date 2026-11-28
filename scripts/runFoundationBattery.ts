@@ -179,6 +179,7 @@ const scripts = [
   'scripts/verifyCompanyGroups1.ts',
   'scripts/verifyGroupTransfers1.ts',
   'scripts/verifyStandards1.ts',
+  'scripts/verifyStandards2.ts',
   'scripts/verifyStandardsUi1.ts',
   'scripts/verifyPurchPo1.ts',
   'scripts/verifyPurchGrnPoLink1.ts',

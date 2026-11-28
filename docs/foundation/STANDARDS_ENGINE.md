@@ -41,3 +41,10 @@ Design steps C1 to C6 (finance costs and income tax split, comparatives, notes, 
 ## Policy catalog paging
 
 `GET /api/standards/policies?limit=N&offset=M` returns a page (limit max 200) plus `total`. Without `limit` the full list is returned as before. The screen asks for 20 rows per page. Reason: loading all 74 rows on the live DB took 3.8 s on screen open.
+
+## M0: framework recorded on journals, company elections (migration 088)
+
+- `journal_entries.framework_code`, `country_code`, `profile_id`: set when a draft is created, from the company profile in force on the entry date (one lateral lookup inside the INSERT). Entries created before 088 stay NULL. A later profile change never rewrites an entry. Source: `src/server/accounting/journalRepository.ts` (`createDraft`).
+- `company_policy_elections`: the company's choice where a standard allows more than one treatment, by `valid_from`, append-only with RLS. Allowed keys and values live in `ELECTION_KEYS` in `standardsService.ts`: `ppe.measurement_model` (IAS 16: cost, revaluation), `ppe.depreciation_method` (IAS 16: straight_line, declining_balance, units_of_production), `inventory.cost_formula` (IAS 2: weighted_average, fifo; LIFO is not allowed). `resolveElection` returns `NOT_ELECTED` when nothing was chosen, and callers then keep the current behaviour.
+- Nothing posts differently yet. Later phases (fixed assets, reports by framework) read these elections.
+- Rollback: see the header of `database/migrations/088_standards_applied_to_journals.sql`.
