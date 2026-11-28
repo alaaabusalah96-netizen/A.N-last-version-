@@ -149,9 +149,18 @@ export class FixedAssetService {
 
   async preview(companyId: string, periodEnd: string) {
     return withTenantTransaction(companyId, async (tx) => {
+      validDate(periodEnd, 'نهاية الفترة');
+      if (!isMonthEnd(periodEnd)) throw new ValidationError('نهاية الفترة يجب أن تكون آخر يوم في الشهر');
+      const posted = (await tx.query<{ id: string; total: number }>(`SELECT id, total_amount::float8 as total FROM fixed_asset_depr_runs WHERE period_end = $1::date`, [periodEnd])).rows[0];
+      if (posted) {
+        // A month already posted shows what was posted, never a new calculation on top of it.
+        const lines = (await tx.query<any>(
+          `SELECT l.asset_id as "assetId", a.asset_no as "assetNo", a.class_id as "classId", l.amount::float8 as amount, l.accumulated_after::float8 as "accumulatedAfter"
+             FROM fixed_asset_depr_lines l JOIN fixed_assets a ON a.id = l.asset_id WHERE l.run_id = $1 ORDER BY a.asset_no`, [posted.id])).rows;
+        return { periodEnd, alreadyPosted: true, total: posted.total, lines };
+      }
       const lines = await this.compute(companyId, periodEnd, tx);
-      const posted = (await tx.query(`SELECT 1 FROM fixed_asset_depr_runs WHERE period_end = $1::date`, [periodEnd])).rows.length > 0;
-      return { periodEnd, alreadyPosted: posted, total: c2(lines.reduce((s, l) => s + l.amount, 0)), lines };
+      return { periodEnd, alreadyPosted: false, total: c2(lines.reduce((s, l) => s + l.amount, 0)), lines };
     });
   }
 

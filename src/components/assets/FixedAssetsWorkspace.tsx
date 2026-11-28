@@ -46,10 +46,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const q = `companyId=${encodeURIComponent(companyId)}`;
     setErr('');
     try {
-      const [c, a, r] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`)]);
-      setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []);
-      const ac = await call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] }));
-      setAccounts(ac.accounts || []);
+      const [c, a, r, ac] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
+        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] }))]);
+      setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []); setAccounts(ac.accounts || []);
     } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التحميل'); }
   }, [companyId]);
   useEffect(() => { setPreview(null); void load(); }, [load]);

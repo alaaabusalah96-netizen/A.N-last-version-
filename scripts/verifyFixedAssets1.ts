@@ -93,6 +93,8 @@ async function main() {
   await check('FA-31 posted amounts equal the pure schedule month by month', JSON.stringify(sched.map((s) => s.amount)) === JSON.stringify(posted3));
   const st = (await svc.listAssets(A.cid)).filter((a: any) => a.status === 'fully_depreciated').length;
   await check('FA-32 fully depreciated assets are closed (4 of 4 incl. ELEC)', st === 4, String(st));
+  const pvp = await svc.preview(A.cid, '2026-03-31');
+  await check('FA-40 preview of a posted month shows the posted lines (A1 1000, accumulated 1000), not a new calculation', pvp.alreadyPosted && pvp.lines.some((l: any) => l.assetNo === 'A1' && l.amount === 1000 && l.accumulatedAfter === 1000), JSON.stringify(pvp.lines.map((l: any) => [l.assetNo, l.amount, l.accumulatedAfter])));
   const nd = await rejects(() => svc.postRun(A.cid, '2028-04-30', actor, true));
   await check('FA-33 a month with nothing due is refused', !!nd, nd || '');
 
