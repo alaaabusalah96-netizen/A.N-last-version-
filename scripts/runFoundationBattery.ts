@@ -184,6 +184,7 @@ const scripts = [
   'scripts/verifyFixedAssets2.ts',
   'scripts/verifyFixedAssets3.ts',
   'scripts/verifyFixedAssets4.ts',
+  'scripts/verifyFixedAssets5.ts',
   'scripts/verifyUiNoTechText1.ts',
   'scripts/verifyFixedAssetsUi1.ts',
   'scripts/verifyStandardsUi1.ts',

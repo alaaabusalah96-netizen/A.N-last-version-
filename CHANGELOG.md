@@ -1,3 +1,6 @@
+## C4a-4 (migration 093)
+- Fixed assets: impairment loss. The user enters the recoverable amount and basis, the loss posts to profit or loss, depreciation continues on the revised carrying amount over a new remaining life. Append-only log. Reversal not built.
+
 ## C4a-3 (migration 092)
 - Fixed assets: significant parts (components). A part is split out of an asset before the asset's first depreciation, keeps its own class, life and method, and is depreciated separately. Append-only split log, reclassification journal when the classes use different accounts, parent with live components cannot be disposed first.
 

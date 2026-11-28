@@ -19,5 +19,6 @@ check('FU10 review section and rate basis choice are on the screen with all opti
 check('FU11 no standard paragraph code is shown to the user', !/IAS 16 فقرة/.test(ui));
 check('FU12 disposal section offers all three types and uses the dispose and list APIs', ui.includes('data-testid="fa-disposal"') && ['sale','scrap','donation'].every((x) => ui.includes('value="'+x+'"')) && ui.includes('/dispose') && ui.includes('/api/fixed-assets/disposals'));
 check('FU13 components section uses the components APIs and shows the form only to writers', ui.includes('data-testid="fa-components"') && ui.includes('/components') && ui.includes('/api/fixed-assets/components'));
+check('FU14 impairment section uses the impairment APIs and states that reversal is not available', ui.includes('data-testid="fa-impairment"') && ui.includes('/impairment') && ui.includes('/api/fixed-assets/impairments') && ui.includes('إلغاء الاضمحلال غير متاح'));
 check('FU13 disposed status shown in plain Arabic', ui.includes("'مستبعد'"));
 process.exit(failed ? 1 : 0);

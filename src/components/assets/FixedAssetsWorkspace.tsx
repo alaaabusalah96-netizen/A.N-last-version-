@@ -8,6 +8,7 @@ interface Asset { id: string; assetNo: string; nameAr: string; classCode: string
 interface Review { id: string; effectiveMonth: string; reason: string; openingAccumulated: number; remainingLifeMonths: number; salvageValue: number; method: string; decliningRate: number | null; rateBasis: string; prevRemainingLifeMonths: number | null; prevSalvageValue: number | null; prevMethod: string | null }
 interface Disposal { id: string; assetNo: string; assetNameAr: string; disposalDate: string; disposalType: string; proceeds: number; carryingAmount: number; gainLoss: number }
 interface Component { id: string; parentAssetNo: string; componentAssetNo: string; componentNameAr: string; carvedCost: number; parentCostBefore: number; reclassJournalId: string | null }
+interface Impairment { id: string; assetNo: string; assetNameAr: string; testDate: string; carryingBefore: number; recoverableAmount: number; loss: number; basis: string }
 interface Run { id: string; periodEnd: string; journalEntryId: string; totalAmount: number }
 interface PreviewLine { assetId: string; assetNo: string; amount: number; accumulatedAfter: number }
 
@@ -42,6 +43,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
   const [disposals, setDisposals] = useState<Disposal[]>([]);
   const kf0 = { parentId: '', assetNo: '', nameAr: '', cost: '', classId: '', usefulLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '', startConvention: '', note: '' };
   const [kf, setKf] = useState(kf0);
+  const mf0 = { assetId: '', testDate: '', recoverableAmount: '', basis: '', lossAccountId: '', effectiveMonth: '', remainingLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '' };
+  const [mf, setMf] = useState(mf0);
+  const [impairments, setImpairments] = useState<Impairment[]>([]);
   const [components, setComponents] = useState<Component[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [periodEnd, setPeriodEnd] = useState('');
@@ -58,9 +62,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const q = `companyId=${encodeURIComponent(companyId)}`;
     setErr('');
     try {
-      const [c, a, r, ac, dp, cp] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
-        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] })), call(`/api/fixed-assets/components?${q}`).catch(() => ({ components: [] }))]);
-      setDisposals(dp.disposals || []); setComponents(cp.components || []);
+      const [c, a, r, ac, dp, cp, ip] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
+        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] })), call(`/api/fixed-assets/components?${q}`).catch(() => ({ components: [] })), call(`/api/fixed-assets/impairments?${q}`).catch(() => ({ impairments: [] }))]);
+      setDisposals(dp.disposals || []); setComponents(cp.components || []); setImpairments(ip.impairments || []);
       setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []); setAccounts(ac.accounts || []);
     } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التحميل'); }
   }, [companyId]);
@@ -109,6 +113,14 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const d = await call(`/api/fixed-assets/${kf.parentId}/components`, { method: 'POST', body: JSON.stringify(body) });
     setMsg(`تم فصل المكوّن ${d.component.componentAssetNo}. تكلفة الأصل الرئيسي بعد الفصل ${d.component.parentCostAfter.toFixed(2)}${d.component.reclassJournalId ? ' وسُجّل قيد نقل التكلفة إلى حساب فئة المكوّن' : ''}`);
     setKf(kf0); await load();
+  });
+  const saveImpairment = () => guard(async () => {
+    const body: any = { companyId, testDate: mf.testDate, recoverableAmount: mf.recoverableAmount.trim(), basis: mf.basis, lossAccountId: mf.lossAccountId || undefined, effectiveMonth: mf.effectiveMonth,
+      remainingLifeMonths: mf.remainingLifeMonths === '' ? undefined : Number(mf.remainingLifeMonths), salvageValue: mf.salvageValue.trim() || '0', method: mf.method || undefined };
+    if (mf.method === 'declining_balance') { body.decliningRate = mf.decliningRate.trim(); body.rateBasis = mf.rateBasis || undefined; }
+    const d = await call(`/api/fixed-assets/${mf.assetId}/impairment`, { method: 'POST', body: JSON.stringify(body) });
+    setMsg(`تم تسجيل خسارة الاضمحلال ${d.impairment.loss.toFixed(2)} من قيمة دفترية ${d.impairment.carryingBefore.toFixed(2)}، وسيُحسب الإهلاك على القيمة الجديدة من الشهر المحدد`);
+    setMf(mf0); await load();
   });
   const doPreview = () => guard(async () => { const d = await call(`/api/fixed-assets/depreciation/preview?companyId=${encodeURIComponent(companyId)}&periodEnd=${encodeURIComponent(periodEnd)}`); setPreview(d.preview); });
   const doRun = () => guard(async () => {
@@ -244,6 +256,31 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
             <select aria-label="بدء إهلاك المكوّن" value={kf.startConvention} onChange={(e) => setKf({ ...kf, startConvention: e.target.value })} className={inp}><option value="">متى يبدأ الإهلاك؟</option>{Object.entries(CONV_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             <input aria-label="ملاحظة المكوّن" placeholder="ملاحظة" value={kf.note} onChange={(e) => setKf({ ...kf, note: e.target.value })} className={inp} />
             <button type="button" disabled={busy} onClick={() => void saveComponent()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">فصل المكوّن</button>
+          </div>
+        )}
+      </section>
+
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-impairment">
+        <div className="text-slate-200 font-bold">اضمحلال قيمة أصل (تُدخل المبلغ القابل للاسترداد من تقييمك. إلغاء الاضمحلال غير متاح بعد)</div>
+        <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>تاريخ الاختبار</th><th>القيمة الدفترية قبل</th><th>المبلغ القابل للاسترداد</th><th>الخسارة</th><th>الأساس</th></tr></thead>
+          <tbody>
+            {impairments.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد خسائر اضمحلال</td></tr>}
+            {impairments.map((i) => <tr key={i.id} className="border-t border-slate-800 text-slate-200"><td>{i.assetNo} {i.assetNameAr}</td><td>{i.testDate}</td><td>{i.carryingBefore.toFixed(2)}</td><td>{i.recoverableAmount.toFixed(2)}</td><td>{i.loss.toFixed(2)}</td><td>{i.basis}</td></tr>)}
+          </tbody></table>
+        {canWrite && (
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+            <select aria-label="الأصل المضمحل" value={mf.assetId} onChange={(e) => setMf({ ...mf, assetId: e.target.value })} className={inp}><option value="">اختر الأصل</option>{assets.filter((a) => a.status === 'active').map((a) => <option key={a.id} value={a.id}>{a.assetNo} {a.nameAr}</option>)}</select>
+            <input aria-label="تاريخ اختبار الاضمحلال" type="date" value={mf.testDate} onChange={(e) => setMf({ ...mf, testDate: e.target.value })} className={inp} />
+            <input aria-label="المبلغ القابل للاسترداد" inputMode="decimal" placeholder="المبلغ القابل للاسترداد" value={mf.recoverableAmount} onChange={(e) => setMf({ ...mf, recoverableAmount: e.target.value })} className={inp} />
+            <input aria-label="أساس التقدير" placeholder="أساس التقدير (قيمة عادلة ناقص تكاليف البيع أو قيمة استخدام، مع المرجع)" value={mf.basis} onChange={(e) => setMf({ ...mf, basis: e.target.value })} className={inp} />
+            <select aria-label="حساب مصروف خسارة الاضمحلال" value={mf.lossAccountId} onChange={(e) => setMf({ ...mf, lossAccountId: e.target.value })} className={inp}><option value="">حساب مصروف خسارة الاضمحلال</option>{optAcc(['expense']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <input aria-label="أول شهر للإهلاك بعد الاضمحلال" type="date" value={mf.effectiveMonth} onChange={(e) => setMf({ ...mf, effectiveMonth: e.target.value })} className={inp} />
+            <input aria-label="العمر المتبقي بعد الاضمحلال بالأشهر" inputMode="numeric" placeholder="العمر المتبقي بالأشهر" value={mf.remainingLifeMonths} onChange={(e) => setMf({ ...mf, remainingLifeMonths: e.target.value })} className={inp} />
+            <input aria-label="القيمة التخريدية بعد الاضمحلال" inputMode="decimal" placeholder="القيمة التخريدية" value={mf.salvageValue} onChange={(e) => setMf({ ...mf, salvageValue: e.target.value })} className={inp} />
+            <select aria-label="طريقة الإهلاك بعد الاضمحلال" value={mf.method} onChange={(e) => setMf({ ...mf, method: e.target.value })} className={inp}><option value="">اختر الطريقة</option><option value="straight_line">القسط الثابت</option><option value="declining_balance">القسط المتناقص</option></select>
+            {mf.method === 'declining_balance' && <input aria-label="المعدل المتناقص بعد الاضمحلال" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={mf.decliningRate} onChange={(e) => setMf({ ...mf, decliningRate: e.target.value })} className={inp} />}
+            {mf.method === 'declining_balance' && <select aria-label="أساس معدل ما بعد الاضمحلال" value={mf.rateBasis} onChange={(e) => setMf({ ...mf, rateBasis: e.target.value })} className={inp}><option value="">أساس المعدل (إلزامي)</option><option value="annual_effective">سنوي فعلي</option><option value="nominal_monthly">شهري (المعدل ÷ 12)</option></select>}
+            <button type="button" disabled={busy} onClick={() => void saveImpairment()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل الاضمحلال</button>
           </div>
         )}
       </section>

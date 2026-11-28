@@ -39,3 +39,10 @@ See MIGRATIONS_RUNBOOK.md, 089.
 - A component cannot be split again. A parent with undisposed components cannot be disposed first.
 - `fixed_asset_components` is append-only (trigger). A wrong split before any depreciation is undone by the rollback steps in the migrations runbook, not from the screen. After depreciation starts, a part replacement is a new asset plus disposal of the old one.
 - NOT BUILT: splitting after depreciation started (needs reallocation of accumulated depreciation), replacement-part recognition workflow, inspection/major-overhaul parts.
+
+## Impairment (C4a-4, migration 093)
+- Source opened: IAS 36 on ifrs.org (page retrieved only up to before the reversal paragraphs). Verified: assess indications at each reporting date; recoverable amount is the higher of fair value less costs of disposal and value in use; the carrying amount is reduced to it and the loss goes to profit or loss immediately; depreciation is then adjusted for future periods on the revised carrying amount over the remaining life.
+- The company enters the recoverable amount and its basis. The system does not compute value in use and has no default rates.
+- Entry: debit the company's impairment expense account, credit the class accumulated depreciation account. The asset carries `impaired` separately from accumulated depreciation; carrying amount = cost - accumulated depreciation - impaired. Disposal uses both.
+- A review (new remaining life, residual value, method) is saved in the same transaction and applies from a month with no posted depreciation, so later months depreciate the revised carrying amount.
+- NOT BUILT: reversal of an impairment loss (the paragraphs were not retrieved), cash-generating units and goodwill, revalued assets, EAS impairment text (not verified).
