@@ -20,6 +20,7 @@ Facts below come from `scripts/migrate.ts`, the migration files in `database/mig
 - The new screen or endpoint with a real login.
 
 ## Roll back (per migration, copy from the file header)
+- 089: `DROP TABLE fixed_asset_depr_lines, fixed_asset_depr_runs, fixed_assets, fixed_asset_classes;` (then delete its row from `schema_migrations`). Reverse any posted depreciation journals first.
 - 087: `DROP TABLE accounting_policies, company_accounting_profiles, accounting_frameworks; DROP FUNCTION accounting_append_only_guard();` then delete the 087 row from `schema_migrations`.
 - 086: `DROP TABLE group_transfer_lines, group_transfers, company_intercompany_accounts;` (then delete its row from `schema_migrations`).
 - 085: `DROP TABLE company_group_users, company_group_members, company_groups;` (then delete its row from `schema_migrations`).

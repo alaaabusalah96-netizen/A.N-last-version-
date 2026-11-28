@@ -533,5 +533,25 @@
     "table": "company_policy_elections",
     "scope": "tenant",
     "reason": "Per-company choice between treatments a standard allows, by effective date, append-only history"
+  },
+  {
+    "table": "fixed_asset_classes",
+    "scope": "tenant",
+    "reason": "Fixed asset classes with their three GL accounts, per company"
+  },
+  {
+    "table": "fixed_assets",
+    "scope": "tenant",
+    "reason": "Fixed asset register with cost, salvage, life, method and start convention, per company"
+  },
+  {
+    "table": "fixed_asset_depr_runs",
+    "scope": "tenant",
+    "reason": "One posted depreciation run per company and month, linked to its journal entry"
+  },
+  {
+    "table": "fixed_asset_depr_lines",
+    "scope": "tenant",
+    "reason": "Depreciation charged to each asset in a run"
   }
 ]

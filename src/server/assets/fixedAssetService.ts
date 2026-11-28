@@ -1,0 +1,201 @@
+import { withTenantTransaction } from '../db/transactionManager.js';
+import { DbExecutor } from '../db/types.js';
+import { ValidationError, NotFoundError } from '../http/errors.js';
+import { isUuid } from '../http/validators.js';
+import { defaultAuditService } from '../audit/auditService.js';
+import { defaultAccountRepository } from '../accounting/accountRepository.js';
+import { defaultJournalService } from '../accounting/journalService.js';
+import { defaultStandardsService } from '../standards/standardsService.js';
+import { DeprAsset, DeprMethod, StartConvention, isMonthEnd, monthlyCharge, monthIndex } from './depreciation.js';
+
+const METHODS: DeprMethod[] = ['straight_line', 'declining_balance'];
+const CONVENTIONS: StartConvention[] = ['in_service_month', 'following_month', 'daily_prorata'];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ASSET_COLS = `a.id, a.class_id as "classId", c.code as "classCode", c.name_ar as "classNameAr", a.asset_no as "assetNo", a.name_ar as "nameAr",
+  to_char(a.acquisition_date,'YYYY-MM-DD') as "acquisitionDate", to_char(a.in_service_date,'YYYY-MM-DD') as "inServiceDate",
+  a.cost::float8 as cost, a.salvage_value::float8 as "salvageValue", a.useful_life_months as "usefulLifeMonths", a.method,
+  a.declining_rate::float8 as "decliningRate", a.start_convention as "startConvention", a.status, a.note,
+  COALESCE((SELECT l.accumulated_after FROM fixed_asset_depr_lines l WHERE l.asset_id = a.id ORDER BY l.period_end DESC LIMIT 1),0)::float8 as "accumulated"`;
+const c2 = (n: number) => Math.round(n * 100) / 100;
+
+function validDate(s: unknown, label: string): string {
+  if (typeof s !== 'string' || !DATE.test(s) || Number.isNaN(Date.parse(s + 'T00:00:00Z')) || new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) !== s)
+    throw new ValidationError(`${label} غير صالح (YYYY-MM-DD)`);
+  return s;
+}
+function money(v: unknown, label: string, allowZero: boolean): number {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || (allowZero ? n < 0 : n <= 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 || n >= 1e13)
+    throw new ValidationError(`${label} غير صالح (رقم ${allowZero ? 'غير سالب' : 'موجب'} بخانتين عشريتين)`);
+  return n;
+}
+
+export class FixedAssetService {
+  private async checkAccount(companyId: string, id: unknown, types: string[], label: string, tx: DbExecutor): Promise<void> {
+    if (typeof id !== 'string' || !isUuid(id)) throw new ValidationError(`${label} غير صالح`);
+    const a = await defaultAccountRepository.findById(companyId, id, tx);
+    if (!a || !a.isActive || !a.isPostable) throw new ValidationError(`${label} غير موجود أو غير نشط أو غير صالح للترحيل`);
+    if (!types.includes(a.accountType)) throw new ValidationError(`${label}: نوع الحساب غير مناسب (المطلوب ${types.join(' أو ')})`);
+  }
+
+  async listClasses(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT id, code, name_ar as "nameAr", asset_account_id as "assetAccountId", accum_depr_account_id as "accumDeprAccountId",
+              depr_expense_account_id as "deprExpenseAccountId", is_active as "isActive"
+         FROM fixed_asset_classes ORDER BY code`)).rows);
+  }
+
+  async createClass(companyId: string, input: any, actorId: string) {
+    const code = String(input?.code ?? '').trim(); const nameAr = String(input?.nameAr ?? '').trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(code)) throw new ValidationError('كود الفئة: حروف إنجليزية وأرقام و - و _ (حتى 40)');
+    if (!nameAr || nameAr.length > 200) throw new ValidationError('اسم الفئة مطلوب (حتى 200 حرف)');
+    return withTenantTransaction(companyId, async (tx) => {
+      await this.checkAccount(companyId, input.assetAccountId, ['asset'], 'حساب الأصل', tx);
+      await this.checkAccount(companyId, input.accumDeprAccountId, ['asset', 'liability'], 'حساب مجمع الإهلاك', tx);
+      await this.checkAccount(companyId, input.deprExpenseAccountId, ['expense'], 'حساب مصروف الإهلاك', tx);
+      if (new Set([input.assetAccountId, input.accumDeprAccountId, input.deprExpenseAccountId]).size !== 3) throw new ValidationError('الحسابات الثلاثة يجب أن تكون مختلفة');
+      const dup = await tx.query(`SELECT 1 FROM fixed_asset_classes WHERE company_id = $1 AND code = $2`, [companyId, code]);
+      if (dup.rows.length) throw new ValidationError('كود الفئة مستخدم');
+      const r = await tx.query<any>(
+        `INSERT INTO fixed_asset_classes (company_id, code, name_ar, asset_account_id, accum_depr_account_id, depr_expense_account_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         RETURNING id, code, name_ar as "nameAr", asset_account_id as "assetAccountId", accum_depr_account_id as "accumDeprAccountId", depr_expense_account_id as "deprExpenseAccountId", is_active as "isActive"`,
+        [companyId, code, nameAr, input.assetAccountId, input.accumDeprAccountId, input.deprExpenseAccountId, actorId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_CLASS_CREATED', entityType: 'fixed_asset_classes', entityId: r.rows[0].id, metadata: { code } }, { executor: tx });
+      return r.rows[0];
+    });
+  }
+
+  async listAssets(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id ORDER BY a.asset_no`)).rows);
+  }
+
+  async createAsset(companyId: string, input: any, actorId: string) {
+    const assetNo = String(input?.assetNo ?? '').trim(); const nameAr = String(input?.nameAr ?? '').trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(assetNo)) throw new ValidationError('رقم الأصل: حروف إنجليزية وأرقام و - و _ (حتى 40)');
+    if (!nameAr || nameAr.length > 250) throw new ValidationError('اسم الأصل مطلوب (حتى 250 حرف)');
+    if (typeof input.classId !== 'string' || !isUuid(input.classId)) throw new ValidationError('فئة الأصل غير صالحة');
+    const acq = validDate(input.acquisitionDate, 'تاريخ الاقتناء'); const svc = validDate(input.inServiceDate, 'تاريخ بدء الاستخدام');
+    if (svc < acq) throw new ValidationError('تاريخ بدء الاستخدام لا يسبق تاريخ الاقتناء');
+    const cost = money(input.cost, 'التكلفة', false);
+    const salvage = money(input.salvageValue ?? 0, 'القيمة التخريدية', true);
+    if (salvage >= cost) throw new ValidationError('القيمة التخريدية يجب أن تكون أقل من التكلفة');
+    const life = input.usefulLifeMonths;
+    if (!Number.isInteger(life) || life < 1 || life > 1200) throw new ValidationError('العمر الإنتاجي بالأشهر: رقم صحيح من 1 إلى 1200 (يدخله المستخدم، لا توجد قيمة افتراضية)');
+    if (!CONVENTIONS.includes(input.startConvention)) throw new ValidationError('اصطلاح بداية الإهلاك مطلوب: in_service_month أو following_month أو daily_prorata (IAS 16 فقرة 55)');
+    const note = input.note ? String(input.note).slice(0, 2000) : null;
+    return withTenantTransaction(companyId, async (tx) => {
+      const cls = await tx.query<any>(`SELECT id, is_active FROM fixed_asset_classes WHERE id = $1`, [input.classId]);
+      if (!cls.rows[0]) throw new NotFoundError('فئة الأصل غير موجودة');
+      if (!cls.rows[0].is_active) throw new ValidationError('فئة الأصل غير نشطة');
+      let method = input.method as string | undefined; let methodSource = 'input';
+      if (method === undefined || method === null || method === '') {
+        const el = await defaultStandardsService.resolveElection(companyId, 'ppe.depreciation_method', svc, tx);
+        if (el.status !== 'ELECTED') throw new ValidationError('طريقة الإهلاك مطلوبة: أدخلها للأصل أو سجّل اختيار الشركة ppe.depreciation_method من شاشة المعايير');
+        method = el.election.electionValue; methodSource = 'election';
+      }
+      if (method === 'units_of_production') throw new ValidationError('طريقة وحدات الإنتاج غير مُنفَّذة بعد (NOT IMPLEMENTED)');
+      if (!METHODS.includes(method as DeprMethod)) throw new ValidationError('طريقة الإهلاك غير معروفة: straight_line أو declining_balance');
+      let rate: number | null = null;
+      if (method === 'declining_balance') {
+        const r = typeof input.decliningRate === 'string' ? Number(input.decliningRate) : input.decliningRate;
+        if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0 || r > 1) throw new ValidationError('معدل القسط المتناقص مطلوب (بين 0 و1، مثل 0.2 = 20% سنوياً) ويدخله المستخدم');
+        rate = r;
+      } else if (input.decliningRate !== undefined && input.decliningRate !== null) throw new ValidationError('المعدل المتناقص لا يُستخدم مع القسط الثابت');
+      const back = await tx.query(`SELECT 1 FROM fixed_asset_depr_runs WHERE period_end >= $1::date`, [svc]);
+      if (back.rows.length) throw new ValidationError('تاريخ بدء الاستخدام يقع في شهر رُحِّل إهلاكه بالفعل. لا يُضاف أصل بأثر رجعي على أشهر مرحَّلة');
+      const dup = await tx.query(`SELECT 1 FROM fixed_assets WHERE company_id = $1 AND asset_no = $2`, [companyId, assetNo]);
+      if (dup.rows.length) throw new ValidationError('رقم الأصل مستخدم');
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_assets (company_id, class_id, asset_no, name_ar, acquisition_date, in_service_date, cost, salvage_value, useful_life_months, method, declining_rate, start_convention, note, created_by)
+         VALUES ($1,$2,$3,$4,$5::date,$6::date,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        [companyId, input.classId, assetNo, nameAr, acq, svc, cost, salvage, life, method, rate, input.startConvention, note, actorId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_CREATED', entityType: 'fixed_assets', entityId: ins.rows[0].id, metadata: { assetNo, method, methodSource, cost } }, { executor: tx });
+      return (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [ins.rows[0].id])).rows[0];
+    });
+  }
+
+  private async compute(companyId: string, periodEnd: string, tx: DbExecutor) {
+    validDate(periodEnd, 'نهاية الفترة');
+    if (!isMonthEnd(periodEnd)) throw new ValidationError('نهاية الفترة يجب أن تكون آخر يوم في الشهر');
+    const assets = (await tx.query<any>(
+      `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId", c.depr_expense_account_id as "expenseAccountId"
+         FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.status = 'active' ORDER BY a.asset_no`)).rows;
+    const lines: Array<{ assetId: string; assetNo: string; classId: string; expenseAccountId: string; accumAccountId: string; amount: number; accumulatedAfter: number }> = [];
+    for (const a of assets) {
+      const da: DeprAsset = { cost: a.cost, salvageValue: a.salvageValue, usefulLifeMonths: a.usefulLifeMonths, method: a.method, decliningRate: a.decliningRate, startConvention: a.startConvention, inServiceDate: a.inServiceDate };
+      if (monthIndex(da, periodEnd) < 0) continue;
+      const amount = monthlyCharge(da, periodEnd, a.accumulated);
+      if (amount > 0) lines.push({ assetId: a.id, assetNo: a.assetNo, classId: a.classId, expenseAccountId: a.expenseAccountId, accumAccountId: a.accumAccountId, amount, accumulatedAfter: c2(a.accumulated + amount) });
+    }
+    return lines;
+  }
+
+  /** Earlier month-ends that still have chargeable assets but no posted run block a later month. */
+  private async assertNoGap(periodEnd: string, tx: DbExecutor): Promise<void> {
+    const first = (await tx.query<{ d: string | null }>(`SELECT to_char(min(in_service_date),'YYYY-MM-DD') as d FROM fixed_assets WHERE status = 'active'`)).rows[0]?.d;
+    const last = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_runs`)).rows[0]?.d;
+    if (!first) return;
+    // the month right after the last posted run (or the first in-service month when none) must be the one being posted, unless nothing was chargeable
+    const startFrom = last ? new Date(Date.UTC(+last.slice(0, 4), +last.slice(5, 7), 1)) : new Date(Date.UTC(+first.slice(0, 4), +first.slice(5, 7) - 1, 1));
+    const target = new Date(Date.UTC(+periodEnd.slice(0, 4), +periodEnd.slice(5, 7) - 1, 1));
+    for (let d = startFrom; d < target; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
+      const pe = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+      const pending = await this.compute('', pe, tx).catch(() => []);
+      if (pending.length) throw new ValidationError(`يوجد شهر سابق لم يُرحَّل إهلاكه: ${pe.slice(0, 7)}. رحّل الأشهر بالترتيب`);
+    }
+  }
+
+  async preview(companyId: string, periodEnd: string) {
+    return withTenantTransaction(companyId, async (tx) => {
+      const lines = await this.compute(companyId, periodEnd, tx);
+      const posted = (await tx.query(`SELECT 1 FROM fixed_asset_depr_runs WHERE period_end = $1::date`, [periodEnd])).rows.length > 0;
+      return { periodEnd, alreadyPosted: posted, total: c2(lines.reduce((s, l) => s + l.amount, 0)), lines };
+    });
+  }
+
+  async listRuns(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT id, to_char(period_end,'YYYY-MM-DD') as "periodEnd", journal_entry_id as "journalEntryId", total_amount::float8 as "totalAmount", created_at as "createdAt"
+         FROM fixed_asset_depr_runs ORDER BY period_end DESC`)).rows);
+  }
+
+  async postRun(companyId: string, periodEnd: string, actorId: string, isPlatformAdmin = false) {
+    return withTenantTransaction(companyId, async (tx) => {
+      validDate(periodEnd, 'نهاية الفترة');
+      if (!isMonthEnd(periodEnd)) throw new ValidationError('نهاية الفترة يجب أن تكون آخر يوم في الشهر');
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      const exists = await tx.query(`SELECT 1 FROM fixed_asset_depr_runs WHERE period_end = $1::date`, [periodEnd]);
+      if (exists.rows.length) throw new ValidationError('تم ترحيل إهلاك هذا الشهر من قبل');
+      await this.assertNoGap(periodEnd, tx);
+      const lines = await this.compute(companyId, periodEnd, tx);
+      if (!lines.length) throw new ValidationError('لا يوجد إهلاك مستحق لهذا الشهر');
+      const byClass = new Map<string, { exp: string; acc: string; amount: number }>();
+      for (const l of lines) {
+        const g = byClass.get(l.classId) || { exp: l.expenseAccountId, acc: l.accumAccountId, amount: 0 };
+        g.amount = c2(g.amount + l.amount); byClass.set(l.classId, g);
+      }
+      const jl: any[] = [];
+      for (const g of byClass.values()) {
+        jl.push({ accountId: g.exp, debit: g.amount, credit: 0, lineMemo: 'إهلاك الأصول الثابتة' });
+        jl.push({ accountId: g.acc, debit: 0, credit: g.amount, lineMemo: 'مجمع إهلاك الأصول الثابتة' });
+      }
+      const total = c2(lines.reduce((s, l) => s + l.amount, 0));
+      const draft = await defaultJournalService.createDraftEntry(companyId, { entryDate: periodEnd, memo: `إهلاك الأصول الثابتة عن شهر ${periodEnd.slice(0, 7)}`, lines: jl } as any, actorId, isPlatformAdmin, tx);
+      const posted = await defaultJournalService.postEntry(companyId, draft.id, actorId, isPlatformAdmin, tx);
+      const run = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_asset_depr_runs (company_id, period_end, journal_entry_id, total_amount, created_by) VALUES ($1,$2::date,$3,$4,$5) RETURNING id`,
+        [companyId, periodEnd, (posted as any).id ?? draft.id, total, actorId]);
+      for (const l of lines) {
+        await tx.query(`INSERT INTO fixed_asset_depr_lines (company_id, run_id, asset_id, period_end, amount, accumulated_after) VALUES ($1,$2,$3,$4::date,$5,$6)`,
+          [companyId, run.rows[0].id, l.assetId, periodEnd, l.amount, l.accumulatedAfter]);
+        const a = (await tx.query<any>(`SELECT cost::float8 as cost, salvage_value::float8 as s FROM fixed_assets WHERE id = $1`, [l.assetId])).rows[0];
+        if (c2(a.cost - a.s - l.accumulatedAfter) <= 0) await tx.query(`UPDATE fixed_assets SET status = 'fully_depreciated' WHERE id = $1`, [l.assetId]);
+      }
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_DEPRECIATION_POSTED', entityType: 'fixed_asset_depr_runs', entityId: run.rows[0].id, metadata: { periodEnd, total, assets: lines.length } }, { executor: tx });
+      return { runId: run.rows[0].id, journalEntryId: (posted as any).id ?? draft.id, periodEnd, total, lines };
+    });
+  }
+}
+export const defaultFixedAssetService = new FixedAssetService();

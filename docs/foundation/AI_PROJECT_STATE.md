@@ -529,3 +529,7 @@
 - **088** `standards_applied_to_journals`: القيد يسجل الإطار المحاسبي السارى بتاريخه + جدول اختيارات الشركة بين المعالجات التى يسمح بها المعيار. Rollback في رأس الملف. حالة التطبيق على قاعدة الاختبار الحية: تُسجَّل في CHANGELOG بعد التنفيذ.
 - آخر commit مفحوص CI: `4e22f18` (success). السرعة: `c3ec22b`.
 - القرارات وأسبابها: `docs/foundation/DESIGN_DECISIONS.md`. المحجوب المعروف: `docs/foundation/KNOWN_BLOCKED.md`. تشغيل الهجرات والتراجع: `docs/ops/MIGRATIONS_RUNBOOK.md`.
+
+
+## C4a fixed assets (migration 089)
+See docs/foundation/FIXED_ASSETS.md. Test scripts: verifyFixedAssets1 (39 checks), verifyFixedAssetsUi1 (9 checks).

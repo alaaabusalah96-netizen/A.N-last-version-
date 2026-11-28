@@ -16,7 +16,8 @@ check('SU6 routes mounted at /api/standards', app.includes("'/api/standards'") &
 check('SU7 profile routes check company permissions (read/write)', routes.includes('COMPANY_SETTINGS_READ') && routes.includes('COMPANY_SETTINGS_WRITE'));
 check('SU8 policy creation restricted by service to platform admin', read('src/server/standards/standardsService.ts').includes("actor.role !== 'platform_admin'"));
 check('SU9 legal in-force date shown separately with its label', panel.includes('std-legal-date') && panel.includes('ليس تاريخ تطبيق المعيار'));
-check('SU10 catalog is paged with a show-more button and the profile reloads alone after save', panel.includes('std-policy-more') && panel.includes('await loadProfile()'));
+check('SU10 catalog is paged with a show-more button and a profile save does not reload the catalog', panel.includes('std-policy-more') && !panel.split('const saveProfile')[1].split('const saveElection')[0].includes('loadCatalog'));
 check('SU11 elections section: form gated by canWrite, ids for the persona flow, read-only table', ['std-el-key', 'std-el-value', 'std-el-from', 'std-el-save', 'std-election-row', '/api/standards/elections'].every((x) => panel.includes(x)));
 check('SU12 journal detail shows the framework recorded on the entry', read('src/components/accounting/JournalWorkspace.tsx').includes('journal-framework'));
+check('SU13 saves update the screen from the PUT response (no reload round trip)', !/await loadProfile\(\);\n\s*\} catch/.test(panel.split('const saveProfile')[1].split('const saveElection')[0]) && panel.includes('r.profile') && panel.includes('r.election'));
 process.exit(failed ? 1 : 0);

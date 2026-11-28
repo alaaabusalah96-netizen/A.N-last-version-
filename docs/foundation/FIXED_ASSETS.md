@@ -1,0 +1,21 @@
+# Fixed assets and depreciation (C4a)
+
+Status: built and tested locally. Live status is in CHANGELOG.md.
+
+## What it does
+- Classes carry three GL accounts: asset (type asset), accumulated depreciation (asset or liability, contra), depreciation expense (type expense). All three must be active, postable and different.
+- An asset has cost, salvage value, useful life in months, method, start convention, in-service date. Nothing is seeded or defaulted. The method may come from the company election `ppe.depreciation_method` (valid on the in-service date); with neither, the asset is refused.
+- Depreciation run: one per company per month-end, posted in order (a missing earlier month blocks a later one), one balanced journal entry aggregated per class (Dr expense, Cr accumulated depreciation), idempotent by a unique constraint and an advisory lock. The whole run is one transaction: if the journal cannot post (for example no open period) nothing is left behind.
+- An asset whose in-service date falls inside an already posted month is refused (no silent catch-up).
+
+## Rules and sources
+- IAS 16 para 50 and 53: depreciable amount = cost less residual value, allocated over the useful life.
+- IAS 16 para 55: depreciation starts when the asset is available for use. Three start conventions are selectable: in-service month, following month, daily pro-rata for the first month. Which one applies is the company's decision (NOT decided here).
+- IAS 16 para 62: straight-line and diminishing-balance are two named methods. Units of production is also named there and is NOT IMPLEMENTED (rejected with a message).
+- Arithmetic is in integer cents. The last month of the life takes the remainder, so book value ends exactly at the salvage value. Declining balance is forced to exhaust at the life horizon.
+
+## Not built (C4b and later)
+Disposal and gain or loss, revaluation, impairment, transfer between group companies, component depreciation, units of production.
+
+## Rollback
+See MIGRATIONS_RUNBOOK.md, 089.

@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 319
-- **Mounted Route Modules Parsed**: 21
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 298
+- **Total Mounted Endpoints**: 326
+- **Mounted Route Modules Parsed**: 22
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 305
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -155,6 +155,13 @@
 | `/api/config` | `GET` | `/api/config/definitions` | `true` | `PERMISSIONS.COMPANY_SETTINGS_READ` | `src/server/routes/configRoutes.ts` |
 | `/api/config` | `POST` | `/api/config/definitions` | `true` | `requirePlatformAdmin` | `src/server/routes/configRoutes.ts` |
 | `/api/config` | `PATCH` | `/api/config/definitions/:key` | `true` | `requirePlatformAdmin` | `src/server/routes/configRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `POST` | `/api/fixed-assets` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets/classes` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `POST` | `/api/fixed-assets/classes` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets/depreciation/preview` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `POST` | `/api/fixed-assets/depreciation/run` | `true` | `PERMISSIONS.ASSETS_DEPRECIATE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets/runs` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fleet` | `GET` | `/api/fleet/drivers` | `true` | `PERMISSIONS.FLEET_READ` | `src/server/routes/fleetRoutes.ts` |
 | `/api/fleet` | `POST` | `/api/fleet/drivers` | `true` | `PERMISSIONS.FLEET_MANAGE` | `src/server/routes/fleetRoutes.ts` |
 | `/api/fleet` | `PATCH` | `/api/fleet/drivers/:id` | `true` | `PERMISSIONS.FLEET_MANAGE` | `src/server/routes/fleetRoutes.ts` |

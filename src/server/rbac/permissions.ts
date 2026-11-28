@@ -61,6 +61,10 @@ export const PERMISSIONS = {
   // Cash Registers & Employee Custody (الخزينة والعهد)
   CASH_READ: 'cash:read',
   CASH_WRITE: 'cash:write',
+  // Fixed assets and depreciation (C4a)
+  ASSETS_READ: 'assets:read',
+  ASSETS_WRITE: 'assets:write',
+  ASSETS_DEPRECIATE: 'assets:depreciate',
   CUSTODY_REQUEST: 'custody:request',
   CUSTODY_APPROVE: 'custody:approve',
   CUSTODY_DISBURSE: 'custody:disburse',
@@ -94,7 +98,7 @@ export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS] | st
 export interface PermissionCatalogItem {
   code: PermissionCode;
   labelAr: string;
-  group: 'عام' | 'الشركات' | 'المستخدمون' | 'المحاسبة' | 'المخزون' | 'المشتريات' | 'المبيعات' | 'المنظمة' | 'الإعدادات' | 'الأدوار' | 'الخزينة' | 'البنوك' | 'الأسطول';
+  group: 'عام' | 'الشركات' | 'المستخدمون' | 'المحاسبة' | 'المخزون' | 'المشتريات' | 'المبيعات' | 'المنظمة' | 'الإعدادات' | 'الأدوار' | 'الخزينة' | 'البنوك' | 'الأسطول' | 'الأصول الثابتة';
 }
 
 export const PERMISSION_CATALOG: PermissionCatalogItem[] = [
@@ -150,6 +154,11 @@ export const PERMISSION_CATALOG: PermissionCatalogItem[] = [
   // الخزينة
   { code: PERMISSIONS.CASH_READ, labelAr: 'عرض الخزائن والصناديق والأرصدة', group: 'الخزينة' },
   { code: PERMISSIONS.CASH_WRITE, labelAr: 'إنشاء وتعديل الخزائن والصناديق', group: 'الخزينة' },
+
+  // الأصول الثابتة
+  { code: PERMISSIONS.ASSETS_READ, labelAr: 'عرض الأصول الثابتة وفئاتها وسجل الإهلاك', group: 'الأصول الثابتة' },
+  { code: PERMISSIONS.ASSETS_WRITE, labelAr: 'إنشاء فئات الأصول الثابتة والأصول', group: 'الأصول الثابتة' },
+  { code: PERMISSIONS.ASSETS_DEPRECIATE, labelAr: 'ترحيل قيد إهلاك الأصول الثابتة', group: 'الأصول الثابتة' },
   { code: PERMISSIONS.CUSTODY_REQUEST, labelAr: 'طلب عهدة نقدية', group: 'الخزينة' },
   { code: PERMISSIONS.CUSTODY_APPROVE, labelAr: 'اعتماد ورفض طلبات العهد', group: 'الخزينة' },
   { code: PERMISSIONS.CUSTODY_DISBURSE, labelAr: 'صرف العهد النقدية وترحيلها', group: 'الخزينة' },

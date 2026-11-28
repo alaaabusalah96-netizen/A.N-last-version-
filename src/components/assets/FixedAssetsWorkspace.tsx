@@ -1,0 +1,161 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiFetch } from '../../lib/apiClient.js';
+import { AccountOption, usableAccounts } from '../../lib/accountRules.js';
+
+interface Company { id: string; code: string; nameAr: string }
+interface AssetClass { id: string; code: string; nameAr: string; assetAccountId: string; accumDeprAccountId: string; deprExpenseAccountId: string; isActive: boolean }
+interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; startConvention: string; status: string; accumulated: number }
+interface Run { id: string; periodEnd: string; journalEntryId: string; totalAmount: number }
+interface PreviewLine { assetId: string; assetNo: string; amount: number; accumulatedAfter: number }
+
+const METHOD_AR: Record<string, string> = { straight_line: 'القسط الثابت', declining_balance: 'القسط المتناقص' };
+const CONV_AR: Record<string, string> = { in_service_month: 'من شهر بدء الاستخدام', following_month: 'من الشهر التالي', daily_prorata: 'بالأيام في الشهر الأول' };
+const inp = 'bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200';
+
+async function call(path: string, init?: RequestInit) {
+  const res = await apiFetch(path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || data?.message || 'تعذر تنفيذ الطلب');
+  return data;
+}
+
+/** الأصول الثابتة والإهلاك (IAS 16). كل القيم (العمر، الخردة، الطريقة، الاصطلاح) يدخلها المستخدم، ولا توجد قيم افتراضية. */
+export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permissions: string[] }) {
+  const canWrite = permissions.includes('assets:write');
+  const canDepr = permissions.includes('assets:depreciate');
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companyId, setCompanyId] = useState('');
+  const [classes, setClasses] = useState<AssetClass[]>([]);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [accounts, setAccounts] = useState<AccountOption[]>([]);
+  const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [cf, setCf] = useState({ code: '', nameAr: '', assetAccountId: '', accumDeprAccountId: '', deprExpenseAccountId: '' });
+  const [af, setAf] = useState({ assetNo: '', nameAr: '', classId: '', acquisitionDate: '', inServiceDate: '', cost: '', salvageValue: '0', usefulLifeMonths: '', method: '', decliningRate: '', startConvention: '' });
+  const [periodEnd, setPeriodEnd] = useState('');
+  const [preview, setPreview] = useState<{ total: number; alreadyPosted: boolean; lines: PreviewLine[] } | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try { const d = await call('/api/companies'); const l: Company[] = d.companies || []; setCompanies(l); if (l[0]) setCompanyId(l[0].id); } catch { /* shown by empty state */ }
+    })();
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!companyId) return;
+    const q = `companyId=${encodeURIComponent(companyId)}`;
+    setErr('');
+    try {
+      const [c, a, r] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`)]);
+      setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []);
+      const ac = await call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] }));
+      setAccounts(ac.accounts || []);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التحميل'); }
+  }, [companyId]);
+  useEffect(() => { setPreview(null); void load(); }, [load]);
+
+  const guard = async (fn: () => Promise<void>) => { setBusy(true); setErr(''); setMsg(''); try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التنفيذ'); } setBusy(false); };
+  const optAcc = (types: string[]) => usableAccounts(accounts, { field: 'x', labelAr: 'x', allowedTypes: types, requirePostable: true } as any);
+
+  const saveClass = () => guard(async () => {
+    await call('/api/fixed-assets/classes', { method: 'POST', body: JSON.stringify({ companyId, ...cf }) });
+    setMsg('تم إنشاء فئة الأصول'); setCf({ code: '', nameAr: '', assetAccountId: '', accumDeprAccountId: '', deprExpenseAccountId: '' }); await load();
+  });
+  const saveAsset = () => guard(async () => {
+    const body: any = { companyId, assetNo: af.assetNo, nameAr: af.nameAr, classId: af.classId, acquisitionDate: af.acquisitionDate, inServiceDate: af.inServiceDate,
+      cost: af.cost.trim(), salvageValue: af.salvageValue.trim() || '0', usefulLifeMonths: af.usefulLifeMonths === '' ? undefined : Number(af.usefulLifeMonths), startConvention: af.startConvention || undefined };
+    if (af.method) body.method = af.method;
+    if (af.method === 'declining_balance') body.decliningRate = af.decliningRate.trim();
+    await call('/api/fixed-assets', { method: 'POST', body: JSON.stringify(body) });
+    setMsg('تم تسجيل الأصل'); await load();
+  });
+  const doPreview = () => guard(async () => { const d = await call(`/api/fixed-assets/depreciation/preview?companyId=${encodeURIComponent(companyId)}&periodEnd=${encodeURIComponent(periodEnd)}`); setPreview(d.preview); });
+  const doRun = () => guard(async () => {
+    const d = await call('/api/fixed-assets/depreciation/run', { method: 'POST', body: JSON.stringify({ companyId, periodEnd }) });
+    setMsg(`تم ترحيل إهلاك ${periodEnd} بإجمالي ${d.result.total.toFixed(2)}`); setPreview(null); await load();
+  });
+
+  return (
+    <div className="space-y-4 text-xs" data-testid="fixed-assets-workspace" dir="rtl">
+      <div className="flex items-center gap-2">
+        <label className="text-slate-300">الشركة</label>
+        <select aria-label="الشركة" value={companyId} onChange={(e) => setCompanyId(e.target.value)} className={inp}>
+          {companies.map((c) => <option key={c.id} value={c.id}>{c.nameAr}</option>)}
+        </select>
+      </div>
+      {msg && <div className="text-emerald-300" data-testid="fa-msg">{msg}</div>}
+      {err && <div className="text-red-300" data-testid="fa-err">{err}</div>}
+
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
+        <div className="text-slate-200 font-bold">فئات الأصول (حسابات الأصل ومجمع الإهلاك ومصروف الإهلاك)</div>
+        <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الكود</th><th>الاسم</th><th>الحالة</th></tr></thead>
+          <tbody>
+            {classes.length === 0 && <tr><td colSpan={3} className="py-3 text-center text-slate-500">لا توجد فئات. أنشئ فئة أولاً</td></tr>}
+            {classes.map((c) => <tr key={c.id} className="border-t border-slate-800 text-slate-200"><td>{c.code}</td><td>{c.nameAr}</td><td>{c.isActive ? 'نشطة' : 'موقوفة'}</td></tr>)}
+          </tbody></table>
+        {canWrite && (
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+            <input aria-label="كود الفئة" placeholder="كود الفئة" value={cf.code} onChange={(e) => setCf({ ...cf, code: e.target.value })} className={inp} />
+            <input aria-label="اسم الفئة" placeholder="اسم الفئة" value={cf.nameAr} onChange={(e) => setCf({ ...cf, nameAr: e.target.value })} className={inp} />
+            <select aria-label="حساب الأصل" value={cf.assetAccountId} onChange={(e) => setCf({ ...cf, assetAccountId: e.target.value })} className={inp}><option value="">حساب الأصل</option>{optAcc(['asset']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <select aria-label="حساب مجمع الإهلاك" value={cf.accumDeprAccountId} onChange={(e) => setCf({ ...cf, accumDeprAccountId: e.target.value })} className={inp}><option value="">مجمع الإهلاك</option>{optAcc(['asset', 'liability']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <select aria-label="حساب مصروف الإهلاك" value={cf.deprExpenseAccountId} onChange={(e) => setCf({ ...cf, deprExpenseAccountId: e.target.value })} className={inp}><option value="">مصروف الإهلاك</option>{optAcc(['expense']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <button type="button" disabled={busy} onClick={() => void saveClass()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">إنشاء فئة</button>
+          </div>
+        )}
+      </section>
+
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
+        <div className="text-slate-200 font-bold">سجل الأصول الثابتة</div>
+        <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الرقم</th><th>الاسم</th><th>الفئة</th><th>التكلفة</th><th>الخردة</th><th>العمر (شهر)</th><th>الطريقة</th><th>البداية</th><th>مجمع الإهلاك</th><th>القيمة الدفترية</th><th>الحالة</th></tr></thead>
+          <tbody>
+            {assets.length === 0 && <tr><td colSpan={11} className="py-3 text-center text-slate-500">لا توجد أصول مسجلة</td></tr>}
+            {assets.map((a) => (
+              <tr key={a.id} className="border-t border-slate-800 text-slate-200">
+                <td>{a.assetNo}</td><td>{a.nameAr}</td><td>{a.classCode}</td><td>{a.cost.toFixed(2)}</td><td>{a.salvageValue.toFixed(2)}</td><td>{a.usefulLifeMonths}</td>
+                <td>{METHOD_AR[a.method] || a.method}{a.decliningRate ? ` ${(a.decliningRate * 100).toFixed(2)}%` : ''}</td><td>{CONV_AR[a.startConvention] || a.startConvention}</td>
+                <td>{a.accumulated.toFixed(2)}</td><td>{(a.cost - a.accumulated).toFixed(2)}</td><td>{a.status === 'active' ? 'نشط' : 'مهلك بالكامل'}</td>
+              </tr>))}
+          </tbody></table>
+        {canWrite && (
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+            <input aria-label="رقم الأصل" placeholder="رقم الأصل" value={af.assetNo} onChange={(e) => setAf({ ...af, assetNo: e.target.value })} className={inp} />
+            <input aria-label="اسم الأصل" placeholder="اسم الأصل" value={af.nameAr} onChange={(e) => setAf({ ...af, nameAr: e.target.value })} className={inp} />
+            <select aria-label="فئة الأصل" value={af.classId} onChange={(e) => setAf({ ...af, classId: e.target.value })} className={inp}><option value="">الفئة</option>{classes.filter((c) => c.isActive).map((c) => <option key={c.id} value={c.id}>{c.code} {c.nameAr}</option>)}</select>
+            <input aria-label="تاريخ الاقتناء" type="date" value={af.acquisitionDate} onChange={(e) => setAf({ ...af, acquisitionDate: e.target.value })} className={inp} />
+            <input aria-label="تاريخ بدء الاستخدام" type="date" value={af.inServiceDate} onChange={(e) => setAf({ ...af, inServiceDate: e.target.value })} className={inp} />
+            <input aria-label="التكلفة" inputMode="decimal" placeholder="التكلفة" value={af.cost} onChange={(e) => setAf({ ...af, cost: e.target.value })} className={inp} />
+            <input aria-label="القيمة التخريدية" inputMode="decimal" placeholder="القيمة التخريدية" value={af.salvageValue} onChange={(e) => setAf({ ...af, salvageValue: e.target.value })} className={inp} />
+            <input aria-label="العمر بالأشهر" inputMode="numeric" placeholder="العمر بالأشهر" value={af.usefulLifeMonths} onChange={(e) => setAf({ ...af, usefulLifeMonths: e.target.value })} className={inp} />
+            <select aria-label="طريقة الإهلاك" value={af.method} onChange={(e) => setAf({ ...af, method: e.target.value })} className={inp}><option value="">حسب اختيار الشركة</option><option value="straight_line">القسط الثابت</option><option value="declining_balance">القسط المتناقص</option></select>
+            {af.method === 'declining_balance' && <input aria-label="المعدل المتناقص" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={af.decliningRate} onChange={(e) => setAf({ ...af, decliningRate: e.target.value })} className={inp} />}
+            <select aria-label="اصطلاح بداية الإهلاك" value={af.startConvention} onChange={(e) => setAf({ ...af, startConvention: e.target.value })} className={inp}><option value="">اصطلاح البداية (إلزامي)</option><option value="in_service_month">من شهر بدء الاستخدام</option><option value="following_month">من الشهر التالي</option><option value="daily_prorata">بالأيام في الشهر الأول</option></select>
+            <button type="button" disabled={busy} onClick={() => void saveAsset()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل أصل</button>
+          </div>
+        )}
+        <div className="text-slate-500">بداية الإهلاك حسب IAS 16 فقرة 55 (عندما يصبح الأصل جاهزاً للاستخدام). العمر والخردة والطريقة والاصطلاح تدخلها الشركة، ولا توجد قيم افتراضية.</div>
+      </section>
+
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">
+        <div className="text-slate-200 font-bold">ترحيل إهلاك شهر</div>
+        <div className="flex gap-2 items-center">
+          <input aria-label="نهاية الشهر" type="date" value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} className={inp} />
+          <button type="button" disabled={busy || !periodEnd} onClick={() => void doPreview()} className="bg-slate-700 hover:bg-slate-600 text-white rounded px-3 py-1 font-bold disabled:opacity-50">معاينة</button>
+          {canDepr && <button type="button" disabled={busy || !periodEnd || !preview || preview.lines.length === 0 || preview.alreadyPosted} onClick={() => void doRun()} className="bg-emerald-600 hover:bg-emerald-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">ترحيل قيد الإهلاك</button>}
+        </div>
+        {preview && (
+          <div data-testid="fa-preview">
+            <div className="text-slate-300">الإجمالي {preview.total.toFixed(2)} {preview.alreadyPosted ? '(مرحَّل من قبل)' : ''}</div>
+            <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>إهلاك الشهر</th><th>المجمع بعد الشهر</th></tr></thead>
+              <tbody>{preview.lines.map((l) => <tr key={l.assetId} className="border-t border-slate-800 text-slate-200"><td>{l.assetNo}</td><td>{l.amount.toFixed(2)}</td><td>{l.accumulatedAfter.toFixed(2)}</td></tr>)}</tbody></table>
+          </div>
+        )}
+        <table className="w-full text-right"><thead><tr className="text-slate-400"><th>نهاية الشهر</th><th>الإجمالي</th></tr></thead>
+          <tbody>
+            {runs.length === 0 && <tr><td colSpan={2} className="py-3 text-center text-slate-500">لم يُرحَّل أي إهلاك بعد</td></tr>}
+            {runs.map((r) => <tr key={r.id} className="border-t border-slate-800 text-slate-200"><td>{r.periodEnd}</td><td>{r.totalAmount.toFixed(2)}</td></tr>)}
+          </tbody></table>
+      </section>
+    </div>
+  );
+}

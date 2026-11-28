@@ -65,15 +65,20 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
   const saveProfile = async () => {
     setError(null); setNote(null);
     try {
-      await call('/api/standards/profile', 'PUT', { companyId, frameworkCode: fw, countryCode: country, validFrom: from, note: pNote });
-      setNote('تم حفظ الإطار المحاسبي. السجل السابق يبقى كما هو.'); setFrom(''); setPNote(''); await loadProfile();
+      const r = await call('/api/standards/profile', 'PUT', { companyId, frameworkCode: fw, countryCode: country, validFrom: from, note: pNote });
+      // The saved row comes back in the response: update the screen from it without another round trip to the server.
+      const next = [r.profile, ...history.filter((h) => h.id !== r.profile.id)].sort((a, b) => (a.validFrom < b.validFrom ? 1 : -1));
+      const todayIso = new Date().toISOString().slice(0, 10);
+      setHistory(next); setCurrent(next.find((h) => h.validFrom <= todayIso) || null);
+      setNote('تم حفظ الإطار المحاسبي. السجل السابق يبقى كما هو.'); setFrom(''); setPNote('');
     } catch (e: any) { setError(e.message); }
   };
   const saveElection = async () => {
     setError(null); setNote(null);
     try {
-      await call('/api/standards/elections', 'PUT', { companyId, electionKey: el.key, electionValue: el.value, validFrom: el.from, note: el.note });
-      setNote('تم حفظ الاختيار المحاسبي. السجل السابق يبقى كما هو.'); setEl({ key: '', value: '', from: '', note: '' }); await loadElections();
+      const r = await call('/api/standards/elections', 'PUT', { companyId, electionKey: el.key, electionValue: el.value, validFrom: el.from, note: el.note });
+      setElections((prev) => [r.election, ...prev].sort((a, b) => (a.electionKey === b.electionKey ? (a.validFrom < b.validFrom ? 1 : -1) : a.electionKey < b.electionKey ? -1 : 1)));
+      setNote('تم حفظ الاختيار المحاسبي. السجل السابق يبقى كما هو.'); setEl({ key: '', value: '', from: '', note: '' });
     } catch (e: any) { setError(e.message); }
   };
   const savePolicy = async () => {
