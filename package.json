@@ -130,6 +130,8 @@
     "test:standards-1": "tsx scripts/verifyStandards1.ts",
     "test:standards-2": "tsx scripts/verifyStandards2.ts",
     "test:fixed-assets-1": "tsx scripts/verifyFixedAssets1.ts",
+    "test:fixed-assets-2": "tsx scripts/verifyFixedAssets2.ts",
+    "test:ui-no-tech-text-1": "tsx scripts/verifyUiNoTechText1.ts",
     "test:fixed-assets-ui-1": "tsx scripts/verifyFixedAssetsUi1.ts",
     "test:standards-ui-1": "tsx scripts/verifyStandardsUi1.ts",
     "test:purch-po-1": "tsx scripts/verifyPurchPo1.ts",

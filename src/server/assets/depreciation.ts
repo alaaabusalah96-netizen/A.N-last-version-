@@ -10,6 +10,7 @@
  * No life, rate or residual value is built in. The company enters them.
  */
 export type DeprMethod = 'straight_line' | 'declining_balance';
+export type RateBasis = 'annual_effective' | 'nominal_monthly';
 export type StartConvention = 'in_service_month' | 'following_month' | 'daily_prorata';
 
 export interface DeprAsset {
@@ -18,6 +19,8 @@ export interface DeprAsset {
   usefulLifeMonths: number;
   method: DeprMethod;
   decliningRate: number | null;
+  /** How the annual rate applies: effective (book value falls by exactly the rate over 12 months) or nominal (rate / 12 each month). */
+  rateBasis?: RateBasis;
   startConvention: StartConvention;
   inServiceDate: string; // YYYY-MM-DD
 }
@@ -68,7 +71,8 @@ export function monthlyCharge(asset: DeprAsset, periodEnd: string, accumulatedBe
   } else {
     const rate = asset.decliningRate ?? 0;
     const netBook = cents(asset.cost) - cents(accumulatedBefore);
-    c = Math.round(netBook * (rate / 12) * share);
+    const monthly = asset.rateBasis === 'annual_effective' ? 1 - Math.pow(1 - rate, 1 / 12) : rate / 12;
+    c = Math.round(netBook * monthly * share);
   }
   c = Math.min(c, remaining);
   return c > 0 ? fromCents(c) : 0;
@@ -89,4 +93,34 @@ export function fullSchedule(asset: DeprAsset): Array<{ periodEnd: string; amoun
     m++; if (m > 11) { m = 0; y++; }
   }
   return out;
+}
+
+/**
+ * A review of useful life, residual value or method (IAS 16 para 51, IAS 8 para 36-38: a change in estimate is applied
+ * prospectively). From the effective month the asset is treated as a new schedule that starts from its book value at that
+ * month: the cost is the book value then, the life is the remaining life the company enters, and nothing before the
+ * effective month is recalculated.
+ */
+export interface DeprReview {
+  effectiveMonth: string; // YYYY-MM-01
+  openingAccumulated: number;
+  remainingLifeMonths: number;
+  salvageValue: number;
+  method: DeprMethod;
+  decliningRate: number | null;
+  rateBasis: RateBasis;
+}
+
+/** Charge for a month taking the reviews into account. `accumulatedBefore` is the accumulated depreciation before the month. */
+export function monthlyChargeWithReviews(asset: DeprAsset, reviews: DeprReview[], periodEnd: string, accumulatedBefore: number): number {
+  const ym = periodEnd.slice(0, 7);
+  let r: DeprReview | null = null;
+  for (const x of reviews) if (x.effectiveMonth.slice(0, 7) <= ym && (!r || x.effectiveMonth > r.effectiveMonth)) r = x;
+  if (!r) return monthlyCharge(asset, periodEnd, accumulatedBefore);
+  const nbvAtStart = fromCents(cents(asset.cost) - cents(r.openingAccumulated));
+  const virtual: DeprAsset = {
+    cost: nbvAtStart, salvageValue: r.salvageValue, usefulLifeMonths: r.remainingLifeMonths, method: r.method, decliningRate: r.decliningRate,
+    rateBasis: r.rateBasis, startConvention: 'in_service_month', inServiceDate: r.effectiveMonth.slice(0, 7) + '-01',
+  };
+  return monthlyCharge(virtual, periodEnd, fromCents(cents(accumulatedBefore) - cents(r.openingAccumulated)));
 }

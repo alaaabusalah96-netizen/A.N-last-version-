@@ -48,3 +48,11 @@ fixedAssetRoutes.post('/depreciation/run', requireAuth, wrap(async (req: Authent
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_DEPRECIATE, companyId);
   return res.status(201).json({ status: 'ok', result: await defaultFixedAssetService.postRun(companyId, String(req.body?.periodEnd || ''), req.user!.id, isPA(req)) });
 }));
+fixedAssetRoutes.get('/:id/reviews', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
+  return res.status(200).json({ status: 'ok', reviews: await defaultFixedAssetService.listReviews(companyId, String(req.params.id)) });
+}));
+fixedAssetRoutes.post('/:id/reviews', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
+  return res.status(201).json({ status: 'ok', review: await defaultFixedAssetService.createReview(companyId, String(req.params.id), req.body || {}, req.user!.id) });
+}));

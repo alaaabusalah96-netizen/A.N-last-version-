@@ -6,15 +6,16 @@ import { defaultAuditService } from '../audit/auditService.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
 import { defaultJournalService } from '../accounting/journalService.js';
 import { defaultStandardsService } from '../standards/standardsService.js';
-import { DeprAsset, DeprMethod, StartConvention, isMonthEnd, monthlyCharge, monthIndex } from './depreciation.js';
+import { DeprAsset, DeprMethod, DeprReview, RateBasis, StartConvention, isMonthEnd, monthlyChargeWithReviews, monthIndex } from './depreciation.js';
 
 const METHODS: DeprMethod[] = ['straight_line', 'declining_balance'];
+const RATE_BASES: RateBasis[] = ['annual_effective', 'nominal_monthly'];
 const CONVENTIONS: StartConvention[] = ['in_service_month', 'following_month', 'daily_prorata'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ASSET_COLS = `a.id, a.class_id as "classId", c.code as "classCode", c.name_ar as "classNameAr", a.asset_no as "assetNo", a.name_ar as "nameAr",
   to_char(a.acquisition_date,'YYYY-MM-DD') as "acquisitionDate", to_char(a.in_service_date,'YYYY-MM-DD') as "inServiceDate",
   a.cost::float8 as cost, a.salvage_value::float8 as "salvageValue", a.useful_life_months as "usefulLifeMonths", a.method,
-  a.declining_rate::float8 as "decliningRate", a.start_convention as "startConvention", a.status, a.note,
+  a.declining_rate::float8 as "decliningRate", a.rate_basis as "rateBasis", a.start_convention as "startConvention", a.status, a.note,
   COALESCE((SELECT l.accumulated_after FROM fixed_asset_depr_lines l WHERE l.asset_id = a.id ORDER BY l.period_end DESC LIMIT 1),0)::float8 as "accumulated"`;
 const c2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -83,7 +84,7 @@ export class FixedAssetService {
     if (salvage >= cost) throw new ValidationError('القيمة التخريدية يجب أن تكون أقل من التكلفة');
     const life = input.usefulLifeMonths;
     if (!Number.isInteger(life) || life < 1 || life > 1200) throw new ValidationError('العمر الإنتاجي بالأشهر: رقم صحيح من 1 إلى 1200 (يدخله المستخدم، لا توجد قيمة افتراضية)');
-    if (!CONVENTIONS.includes(input.startConvention)) throw new ValidationError('اصطلاح بداية الإهلاك مطلوب: in_service_month أو following_month أو daily_prorata (IAS 16 فقرة 55)');
+    if (!CONVENTIONS.includes(input.startConvention)) throw new ValidationError('اختر متى يبدأ الإهلاك: في شهر بدء الاستخدام، أو في الشهر التالي، أو بالأيام من تاريخ بدء الاستخدام');
     const note = input.note ? String(input.note).slice(0, 2000) : null;
     return withTenantTransaction(companyId, async (tx) => {
       const cls = await tx.query<any>(`SELECT id, is_active FROM fixed_asset_classes WHERE id = $1`, [input.classId]);
@@ -92,27 +93,80 @@ export class FixedAssetService {
       let method = input.method as string | undefined; let methodSource = 'input';
       if (method === undefined || method === null || method === '') {
         const el = await defaultStandardsService.resolveElection(companyId, 'ppe.depreciation_method', svc, tx);
-        if (el.status !== 'ELECTED') throw new ValidationError('طريقة الإهلاك مطلوبة: أدخلها للأصل أو سجّل اختيار الشركة ppe.depreciation_method من شاشة المعايير');
+        if (el.status !== 'ELECTED') throw new ValidationError('طريقة الإهلاك مطلوبة: أدخلها للأصل أو سجّل اختيار الشركة لطريقة الإهلاك من شاشة المعايير');
         method = el.election.electionValue; methodSource = 'election';
       }
-      if (method === 'units_of_production') throw new ValidationError('طريقة وحدات الإنتاج غير مُنفَّذة بعد (NOT IMPLEMENTED)');
-      if (!METHODS.includes(method as DeprMethod)) throw new ValidationError('طريقة الإهلاك غير معروفة: straight_line أو declining_balance');
-      let rate: number | null = null;
+      if (method === 'units_of_production') throw new ValidationError('طريقة وحدات الإنتاج غير متاحة بعد في النظام');
+      if (!METHODS.includes(method as DeprMethod)) throw new ValidationError('طريقة الإهلاك غير معروفة: اختر القسط الثابت أو القسط المتناقص');
+      let rate: number | null = null; let rateBasis: RateBasis = 'nominal_monthly';
       if (method === 'declining_balance') {
         const r = typeof input.decliningRate === 'string' ? Number(input.decliningRate) : input.decliningRate;
         if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0 || r > 1) throw new ValidationError('معدل القسط المتناقص مطلوب (بين 0 و1، مثل 0.2 = 20% سنوياً) ويدخله المستخدم');
         rate = r;
+        if (!RATE_BASES.includes(input.rateBasis)) throw new ValidationError('اختر أساس المعدل المتناقص: معدل سنوي فعلي (القيمة الدفترية تنخفض بالمعدل كاملاً في 12 شهراً) أو معدل شهري = المعدل ÷ 12');
+        rateBasis = input.rateBasis;
       } else if (input.decliningRate !== undefined && input.decliningRate !== null) throw new ValidationError('المعدل المتناقص لا يُستخدم مع القسط الثابت');
       const back = await tx.query(`SELECT 1 FROM fixed_asset_depr_runs WHERE period_end >= $1::date`, [svc]);
       if (back.rows.length) throw new ValidationError('تاريخ بدء الاستخدام يقع في شهر رُحِّل إهلاكه بالفعل. لا يُضاف أصل بأثر رجعي على أشهر مرحَّلة');
       const dup = await tx.query(`SELECT 1 FROM fixed_assets WHERE company_id = $1 AND asset_no = $2`, [companyId, assetNo]);
       if (dup.rows.length) throw new ValidationError('رقم الأصل مستخدم');
       const ins = await tx.query<{ id: string }>(
-        `INSERT INTO fixed_assets (company_id, class_id, asset_no, name_ar, acquisition_date, in_service_date, cost, salvage_value, useful_life_months, method, declining_rate, start_convention, note, created_by)
-         VALUES ($1,$2,$3,$4,$5::date,$6::date,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-        [companyId, input.classId, assetNo, nameAr, acq, svc, cost, salvage, life, method, rate, input.startConvention, note, actorId]);
+        `INSERT INTO fixed_assets (company_id, class_id, asset_no, name_ar, acquisition_date, in_service_date, cost, salvage_value, useful_life_months, method, declining_rate, rate_basis, start_convention, note, created_by)
+         VALUES ($1,$2,$3,$4,$5::date,$6::date,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+        [companyId, input.classId, assetNo, nameAr, acq, svc, cost, salvage, life, method, rate, rateBasis, input.startConvention, note, actorId]);
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_CREATED', entityType: 'fixed_assets', entityId: ins.rows[0].id, metadata: { assetNo, method, methodSource, cost } }, { executor: tx });
       return (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [ins.rows[0].id])).rows[0];
+    });
+  }
+
+
+  async listReviews(companyId: string, assetId: string) {
+    if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT id, to_char(effective_month,'YYYY-MM-DD') as "effectiveMonth", reason, opening_accumulated::float8 as "openingAccumulated",
+              remaining_life_months as "remainingLifeMonths", salvage_value::float8 as "salvageValue", method, declining_rate::float8 as "decliningRate",
+              rate_basis as "rateBasis", prev_remaining_life_months as "prevRemainingLifeMonths", prev_salvage_value::float8 as "prevSalvageValue", prev_method as "prevMethod", created_at as "createdAt"
+         FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month`, [assetId])).rows);
+  }
+
+  /** Review of life, residual value or method. Applies from a month after the last posted depreciation of the asset; nothing before it changes. */
+  async createReview(companyId: string, assetId: string, input: any, actorId: string) {
+    if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
+    const eff = validDate(input?.effectiveMonth, 'شهر سريان المراجعة');
+    if (!eff.endsWith('-01')) throw new ValidationError('شهر سريان المراجعة يجب أن يكون أول يوم في الشهر');
+    const reason = String(input?.reason ?? '').trim();
+    if (!reason) throw new ValidationError('سبب المراجعة مطلوب');
+    const life = input.remainingLifeMonths;
+    if (!Number.isInteger(life) || life < 1 || life > 1200) throw new ValidationError('العمر المتبقي بالأشهر: رقم صحيح من 1 إلى 1200');
+    const salvage = money(input.salvageValue ?? 0, 'القيمة التخريدية', true);
+    if (!METHODS.includes(input.method)) throw new ValidationError('اختر طريقة الإهلاك: القسط الثابت أو القسط المتناقص');
+    let rate: number | null = null; let basis: RateBasis = 'nominal_monthly';
+    if (input.method === 'declining_balance') {
+      const r = typeof input.decliningRate === 'string' ? Number(input.decliningRate) : input.decliningRate;
+      if (typeof r !== 'number' || !Number.isFinite(r) || r <= 0 || r > 1) throw new ValidationError('معدل القسط المتناقص مطلوب (بين 0 و1، مثل 0.2 = 20% سنوياً)');
+      if (!RATE_BASES.includes(input.rateBasis)) throw new ValidationError('اختر أساس المعدل المتناقص');
+      rate = r; basis = input.rateBasis;
+    }
+    return withTenantTransaction(companyId, async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      if (!a) throw new NotFoundError('الأصل غير موجود');
+      if (a.status !== 'active') throw new ValidationError('الأصل مهلك بالكامل ولا تُراجع تقديراته');
+      const lastRun = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d;
+      const anyRun = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_runs`)).rows[0]?.d;
+      const floor = [lastRun, anyRun].filter(Boolean).sort().pop();
+      if (floor && eff.slice(0, 7) <= floor.slice(0, 7)) throw new ValidationError('المراجعة تسري من شهر لم يُرحَّل إهلاكه فقط. لا يُعدَّل شهر مرحَّل (التغيير في التقدير يسري من تاريخه ولا يعدّل الماضي)');
+      const prevRev = (await tx.query<any>(`SELECT 1 FROM fixed_asset_reviews WHERE asset_id = $1 AND effective_month >= $2::date`, [assetId, eff])).rows;
+      if (prevRev.length) throw new ValidationError('توجد مراجعة سابقة بنفس الشهر أو بعده');
+      const opening = a.accumulated;
+      if (salvage >= a.cost - opening) throw new ValidationError('القيمة التخريدية يجب أن تكون أقل من القيمة الدفترية الحالية');
+      const lastPrev = (await tx.query<any>(`SELECT remaining_life_months as l, salvage_value::float8 as s, method as m FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month DESC LIMIT 1`, [assetId])).rows[0];
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_asset_reviews (company_id, asset_id, effective_month, reason, opening_accumulated, remaining_life_months, salvage_value, method, declining_rate, rate_basis, prev_remaining_life_months, prev_salvage_value, prev_method, created_by)
+         VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        [companyId, assetId, eff, reason.slice(0, 2000), opening, life, salvage, input.method, rate, basis, lastPrev ? lastPrev.l : a.usefulLifeMonths, lastPrev ? lastPrev.s : a.salvageValue, lastPrev ? lastPrev.m : a.method, actorId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_REVIEWED', entityType: 'fixed_asset_reviews', entityId: ins.rows[0].id, metadata: { assetId, effectiveMonth: eff, method: input.method } }, { executor: tx });
+      return (await this.listReviews(companyId, assetId).catch(() => [])).find((r: any) => r.id === ins.rows[0].id) ?? { id: ins.rows[0].id };
     });
   }
 
@@ -122,11 +176,12 @@ export class FixedAssetService {
     const assets = (await tx.query<any>(
       `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId", c.depr_expense_account_id as "expenseAccountId"
          FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.status = 'active' ORDER BY a.asset_no`)).rows;
+    const revRows = (await tx.query<any>(`SELECT asset_id as "assetId", to_char(effective_month,'YYYY-MM-DD') as "effectiveMonth", opening_accumulated::float8 as "openingAccumulated", remaining_life_months as "remainingLifeMonths", salvage_value::float8 as "salvageValue", method, declining_rate::float8 as "decliningRate", rate_basis as "rateBasis" FROM fixed_asset_reviews`)).rows;
     const lines: Array<{ assetId: string; assetNo: string; classId: string; expenseAccountId: string; accumAccountId: string; amount: number; accumulatedAfter: number }> = [];
     for (const a of assets) {
-      const da: DeprAsset = { cost: a.cost, salvageValue: a.salvageValue, usefulLifeMonths: a.usefulLifeMonths, method: a.method, decliningRate: a.decliningRate, startConvention: a.startConvention, inServiceDate: a.inServiceDate };
+      const da: DeprAsset = { cost: a.cost, salvageValue: a.salvageValue, usefulLifeMonths: a.usefulLifeMonths, method: a.method, decliningRate: a.decliningRate, rateBasis: a.rateBasis, startConvention: a.startConvention, inServiceDate: a.inServiceDate };
       if (monthIndex(da, periodEnd) < 0) continue;
-      const amount = monthlyCharge(da, periodEnd, a.accumulated);
+      const amount = monthlyChargeWithReviews(da, revRows.filter((x: any) => x.assetId === a.id) as DeprReview[], periodEnd, a.accumulated);
       if (amount > 0) lines.push({ assetId: a.id, assetNo: a.assetNo, classId: a.classId, expenseAccountId: a.expenseAccountId, accumAccountId: a.accumAccountId, amount, accumulatedAfter: c2(a.accumulated + amount) });
     }
     return lines;

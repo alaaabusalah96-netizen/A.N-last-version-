@@ -15,4 +15,6 @@ check('FU6 no default life, rate or convention is prefilled', ui.includes("usefu
 check('FU7 post button disabled until a preview exists and when already posted', ui.includes('!preview') && ui.includes('preview.alreadyPosted'));
 check('FU8 routes mounted at /api/fixed-assets and every route checks a permission', appS.includes("'/api/fixed-assets'") && (routes.match(/assertPermission\(/g) || []).length >= 8);
 check('FU9 class account pickers use the type rules (asset, asset/liability, expense)', ui.includes("optAcc(['asset'])") && ui.includes("optAcc(['expense'])"));
+check('FU10 review section and rate basis choice are on the screen with all options', ui.includes('data-testid="fa-review"') && ui.includes('/reviews') && ui.includes('annual_effective') && ui.includes('nominal_monthly') && ui.includes('أساس المعدل'));
+check('FU11 no standard paragraph code is shown to the user', !/IAS 16 فقرة/.test(ui));
 process.exit(failed ? 1 : 0);

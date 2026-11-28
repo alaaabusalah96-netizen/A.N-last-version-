@@ -4,11 +4,13 @@ import { AccountOption, usableAccounts } from '../../lib/accountRules.js';
 
 interface Company { id: string; code: string; nameAr: string }
 interface AssetClass { id: string; code: string; nameAr: string; assetAccountId: string; accumDeprAccountId: string; deprExpenseAccountId: string; isActive: boolean }
-interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; startConvention: string; status: string; accumulated: number }
+interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; rateBasis: string; startConvention: string; status: string; accumulated: number }
+interface Review { id: string; effectiveMonth: string; reason: string; openingAccumulated: number; remainingLifeMonths: number; salvageValue: number; method: string; decliningRate: number | null; rateBasis: string; prevRemainingLifeMonths: number | null; prevSalvageValue: number | null; prevMethod: string | null }
 interface Run { id: string; periodEnd: string; journalEntryId: string; totalAmount: number }
 interface PreviewLine { assetId: string; assetNo: string; amount: number; accumulatedAfter: number }
 
 const METHOD_AR: Record<string, string> = { straight_line: 'القسط الثابت', declining_balance: 'القسط المتناقص' };
+const BASIS_AR: Record<string, string> = { annual_effective: 'سنوي فعلي', nominal_monthly: 'شهري (المعدل ÷ 12)' };
 const CONV_AR: Record<string, string> = { in_service_month: 'من شهر بدء الاستخدام', following_month: 'من الشهر التالي', daily_prorata: 'بالأيام في الشهر الأول' };
 const inp = 'bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200';
 
@@ -19,7 +21,7 @@ async function call(path: string, init?: RequestInit) {
   return data;
 }
 
-/** الأصول الثابتة والإهلاك (IAS 16). كل القيم (العمر، الخردة، الطريقة، الاصطلاح) يدخلها المستخدم، ولا توجد قيم افتراضية. */
+/** الأصول الثابتة والإهلاك (IAS 16 / EAS 10). كل القيم (العمر، الخردة، الطريقة، الاصطلاح) يدخلها المستخدم، ولا توجد قيم افتراضية. */
 export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permissions: string[] }) {
   const canWrite = permissions.includes('assets:write');
   const canDepr = permissions.includes('assets:depreciate');
@@ -31,7 +33,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [cf, setCf] = useState({ code: '', nameAr: '', assetAccountId: '', accumDeprAccountId: '', deprExpenseAccountId: '' });
-  const [af, setAf] = useState({ assetNo: '', nameAr: '', classId: '', acquisitionDate: '', inServiceDate: '', cost: '', salvageValue: '0', usefulLifeMonths: '', method: '', decliningRate: '', startConvention: '' });
+  const [af, setAf] = useState({ assetNo: '', nameAr: '', classId: '', acquisitionDate: '', inServiceDate: '', cost: '', salvageValue: '0', usefulLifeMonths: '', method: '', decliningRate: '', rateBasis: '', startConvention: '' });
+  const [rf, setRf] = useState({ assetId: '', effectiveMonth: '', reason: '', remainingLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '' });
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [periodEnd, setPeriodEnd] = useState('');
   const [preview, setPreview] = useState<{ total: number; alreadyPosted: boolean; lines: PreviewLine[] } | null>(null);
 
@@ -64,9 +68,20 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const body: any = { companyId, assetNo: af.assetNo, nameAr: af.nameAr, classId: af.classId, acquisitionDate: af.acquisitionDate, inServiceDate: af.inServiceDate,
       cost: af.cost.trim(), salvageValue: af.salvageValue.trim() || '0', usefulLifeMonths: af.usefulLifeMonths === '' ? undefined : Number(af.usefulLifeMonths), startConvention: af.startConvention || undefined };
     if (af.method) body.method = af.method;
-    if (af.method === 'declining_balance') body.decliningRate = af.decliningRate.trim();
+    if (af.method === 'declining_balance') { body.decliningRate = af.decliningRate.trim(); body.rateBasis = af.rateBasis || undefined; }
     await call('/api/fixed-assets', { method: 'POST', body: JSON.stringify(body) });
     setMsg('تم تسجيل الأصل'); await load();
+  });
+  const loadReviews = useCallback(async (assetId: string) => {
+    if (!assetId) { setReviews([]); return; }
+    try { const d = await call(`/api/fixed-assets/${assetId}/reviews?companyId=${encodeURIComponent(companyId)}`); setReviews(d.reviews || []); } catch { setReviews([]); }
+  }, [companyId]);
+  useEffect(() => { void loadReviews(rf.assetId); }, [rf.assetId, loadReviews]);
+  const saveReview = () => guard(async () => {
+    const body: any = { companyId, effectiveMonth: rf.effectiveMonth, reason: rf.reason, remainingLifeMonths: rf.remainingLifeMonths === '' ? undefined : Number(rf.remainingLifeMonths), salvageValue: rf.salvageValue.trim() || '0', method: rf.method || undefined };
+    if (rf.method === 'declining_balance') { body.decliningRate = rf.decliningRate.trim(); body.rateBasis = rf.rateBasis || undefined; }
+    await call(`/api/fixed-assets/${rf.assetId}/reviews`, { method: 'POST', body: JSON.stringify(body) });
+    setMsg('تم تسجيل المراجعة وستسري من الشهر المحدد'); await loadReviews(rf.assetId); await load();
   });
   const doPreview = () => guard(async () => { const d = await call(`/api/fixed-assets/depreciation/preview?companyId=${encodeURIComponent(companyId)}&periodEnd=${encodeURIComponent(periodEnd)}`); setPreview(d.preview); });
   const doRun = () => guard(async () => {
@@ -112,7 +127,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
             {assets.map((a) => (
               <tr key={a.id} className="border-t border-slate-800 text-slate-200">
                 <td>{a.assetNo}</td><td>{a.nameAr}</td><td>{a.classCode}</td><td>{a.cost.toFixed(2)}</td><td>{a.salvageValue.toFixed(2)}</td><td>{a.usefulLifeMonths}</td>
-                <td>{METHOD_AR[a.method] || a.method}{a.decliningRate ? ` ${(a.decliningRate * 100).toFixed(2)}%` : ''}</td><td>{CONV_AR[a.startConvention] || a.startConvention}</td>
+                <td>{METHOD_AR[a.method] || 'غير محددة'}{a.decliningRate ? ` ${(a.decliningRate * 100).toFixed(2)}% ${BASIS_AR[a.rateBasis] || ''}` : ''}</td><td>{CONV_AR[a.startConvention] || 'غير محدد'}</td>
                 <td>{a.accumulated.toFixed(2)}</td><td>{(a.cost - a.accumulated).toFixed(2)}</td><td>{a.status === 'active' ? 'نشط' : 'مهلك بالكامل'}</td>
               </tr>))}
           </tbody></table>
@@ -128,11 +143,35 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
             <input aria-label="العمر بالأشهر" inputMode="numeric" placeholder="العمر بالأشهر" value={af.usefulLifeMonths} onChange={(e) => setAf({ ...af, usefulLifeMonths: e.target.value })} className={inp} />
             <select aria-label="طريقة الإهلاك" value={af.method} onChange={(e) => setAf({ ...af, method: e.target.value })} className={inp}><option value="">حسب اختيار الشركة</option><option value="straight_line">القسط الثابت</option><option value="declining_balance">القسط المتناقص</option></select>
             {af.method === 'declining_balance' && <input aria-label="المعدل المتناقص" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={af.decliningRate} onChange={(e) => setAf({ ...af, decliningRate: e.target.value })} className={inp} />}
+            {af.method === 'declining_balance' && <select aria-label="أساس المعدل" value={af.rateBasis} onChange={(e) => setAf({ ...af, rateBasis: e.target.value })} className={inp}><option value="">أساس المعدل (إلزامي)</option><option value="annual_effective">سنوي فعلي: القيمة الدفترية تنخفض بالمعدل كاملاً في 12 شهراً</option><option value="nominal_monthly">شهري: المعدل ÷ 12 كل شهر</option></select>}
             <select aria-label="اصطلاح بداية الإهلاك" value={af.startConvention} onChange={(e) => setAf({ ...af, startConvention: e.target.value })} className={inp}><option value="">اصطلاح البداية (إلزامي)</option><option value="in_service_month">من شهر بدء الاستخدام</option><option value="following_month">من الشهر التالي</option><option value="daily_prorata">بالأيام في الشهر الأول</option></select>
             <button type="button" disabled={busy} onClick={() => void saveAsset()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل أصل</button>
           </div>
         )}
-        <div className="text-slate-500">بداية الإهلاك حسب IAS 16 فقرة 55 (عندما يصبح الأصل جاهزاً للاستخدام). العمر والخردة والطريقة والاصطلاح تدخلها الشركة، ولا توجد قيم افتراضية.</div>
+        <div className="text-slate-500">بداية الإهلاك عندما يصبح الأصل جاهزاً للاستخدام. العمر والخردة والطريقة والاصطلاح تدخلها الشركة، ولا توجد قيم افتراضية.</div>
+      </section>
+
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-review">
+        <div className="text-slate-200 font-bold">مراجعة العمر والخردة والطريقة (تسري من شهر قادم ولا تعدّل الماضي)</div>
+        <select aria-label="أصل المراجعة" value={rf.assetId} onChange={(e) => setRf({ ...rf, assetId: e.target.value })} className={inp}><option value="">اختر الأصل</option>{assets.filter((a) => a.status === 'active').map((a) => <option key={a.id} value={a.id}>{a.assetNo} {a.nameAr}</option>)}</select>
+        {rf.assetId && (
+          <table className="w-full text-right"><thead><tr className="text-slate-400"><th>تسري من</th><th>السبب</th><th>العمر المتبقي</th><th>الخردة</th><th>الطريقة</th><th>القيمة السابقة</th></tr></thead>
+            <tbody>
+              {reviews.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد مراجعات لهذا الأصل</td></tr>}
+              {reviews.map((v) => <tr key={v.id} className="border-t border-slate-800 text-slate-200"><td>{v.effectiveMonth.slice(0, 7)}</td><td>{v.reason}</td><td>{v.remainingLifeMonths}</td><td>{v.salvageValue.toFixed(2)}</td><td>{METHOD_AR[v.method] || 'غير محددة'}</td><td>{v.prevRemainingLifeMonths ?? '-'} شهر / {v.prevSalvageValue != null ? v.prevSalvageValue.toFixed(2) : '-'} / {v.prevMethod ? METHOD_AR[v.prevMethod] : '-'}</td></tr>)}
+            </tbody></table>)}
+        {canWrite && rf.assetId && (
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+            <input aria-label="أول شهر تسري منه المراجعة" type="date" value={rf.effectiveMonth} onChange={(e) => setRf({ ...rf, effectiveMonth: e.target.value })} className={inp} />
+            <input aria-label="سبب المراجعة" placeholder="سبب المراجعة" value={rf.reason} onChange={(e) => setRf({ ...rf, reason: e.target.value })} className={inp} />
+            <input aria-label="العمر المتبقي بالأشهر" inputMode="numeric" placeholder="العمر المتبقي بالأشهر" value={rf.remainingLifeMonths} onChange={(e) => setRf({ ...rf, remainingLifeMonths: e.target.value })} className={inp} />
+            <input aria-label="القيمة التخريدية الجديدة" inputMode="decimal" placeholder="القيمة التخريدية" value={rf.salvageValue} onChange={(e) => setRf({ ...rf, salvageValue: e.target.value })} className={inp} />
+            <select aria-label="طريقة الإهلاك الجديدة" value={rf.method} onChange={(e) => setRf({ ...rf, method: e.target.value })} className={inp}><option value="">اختر الطريقة</option><option value="straight_line">القسط الثابت</option><option value="declining_balance">القسط المتناقص</option></select>
+            {rf.method === 'declining_balance' && <input aria-label="المعدل المتناقص الجديد" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={rf.decliningRate} onChange={(e) => setRf({ ...rf, decliningRate: e.target.value })} className={inp} />}
+            {rf.method === 'declining_balance' && <select aria-label="أساس المعدل الجديد" value={rf.rateBasis} onChange={(e) => setRf({ ...rf, rateBasis: e.target.value })} className={inp}><option value="">أساس المعدل (إلزامي)</option><option value="annual_effective">سنوي فعلي</option><option value="nominal_monthly">شهري: المعدل ÷ 12</option></select>}
+            <button type="button" disabled={busy} onClick={() => void saveReview()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل المراجعة</button>
+          </div>
+        )}
       </section>
 
       <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2">

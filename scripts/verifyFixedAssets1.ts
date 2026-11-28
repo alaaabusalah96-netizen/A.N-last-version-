@@ -48,20 +48,20 @@ async function main() {
     ['FA-6 cost zero refused', { cost: 0 }], ['FA-7 cost with 3 decimals refused', { cost: 100.123 }], ['FA-8 salvage equal to cost refused', { salvageValue: 12000 }],
     ['FA-9 life missing refused (no default life)', { usefulLifeMonths: undefined }], ['FA-10 life 0 refused', { usefulLifeMonths: 0 }], ['FA-11 life 1201 refused', { usefulLifeMonths: 1201 }],
     ['FA-12 start convention missing refused (no silent default)', { startConvention: undefined }], ['FA-13 units_of_production refused as not implemented', { method: 'units_of_production' }],
-    ['FA-14 declining balance without a rate refused', { method: 'declining_balance' }], ['FA-15 service date before acquisition refused', { inServiceDate: '2025-12-31' }],
+    ['FA-14 declining balance without a rate refused', { method: 'declining_balance' }], ['FA-14b declining balance without a rate basis refused', { method: 'declining_balance', decliningRate: 0.2 }], ['FA-15 service date before acquisition refused', { inServiceDate: '2025-12-31' }],
     ['FA-16 unknown method refused', { method: 'sum_of_years' }], ['FA-17 impossible date refused', { inServiceDate: '2026-02-30' }],
   ];
   let n = 0;
   for (const [name, o] of bad) { const e = await rejects(() => mk(`BAD${n++}`, o)); await check(name, !!e, e || ''); }
   const e4 = await rejects(() => mk('NOMETH', { method: undefined }));
-  await check('FA-18 method absent and no company election: refused', !!e4 && e4.includes('ppe.depreciation_method'), e4 || '');
+  await check('FA-18 method absent and no company election: refused', !!e4 && e4.includes('اختيار الشركة لطريقة الإهلاك'), e4 || '');
   await defaultStandardsService.setElection(A.cid, { electionKey: 'ppe.depreciation_method', electionValue: 'straight_line', validFrom: '2026-01-01' }, actor);
   const el = await mk('ELEC', { method: undefined, cost: 600, usefulLifeMonths: 6, inServiceDate: '2026-02-01' });
   await check('FA-19 method taken from the company election when not given', el.method === 'straight_line');
 
   const a1 = await mk('A1');
   const a2 = await mk('A2', { cost: 1000, salvageValue: 100, usefulLifeMonths: 7, startConvention: 'daily_prorata', inServiceDate: '2026-01-21', acquisitionDate: '2026-01-21' });
-  const a3 = await mk('A3', { cost: 5000, salvageValue: 500, usefulLifeMonths: 24, method: 'declining_balance', decliningRate: 0.3, startConvention: 'following_month', inServiceDate: '2026-03-05' });
+  const a3 = await mk('A3', { cost: 5000, salvageValue: 500, usefulLifeMonths: 24, method: 'declining_balance', decliningRate: 0.3, rateBasis: 'nominal_monthly', startConvention: 'following_month', inServiceDate: '2026-03-05' });
   await check('FA-20 three assets created', !!a1.id && !!a2.id && !!a3.id);
   await check('FA-21 duplicate asset number refused', !!(await rejects(() => mk('A1'))));
 
@@ -88,7 +88,7 @@ async function main() {
   await check('FA-28 A1 ends at exactly 12000 over 12 months', by(a1.id).a === 12000 && by(a1.id).n === 12 && by(a1.id).s === 12000);
   await check('FA-29 A2 (prorata, salvage 100) ends at exactly 900 over 8 months', by(a2.id).a === 900 && by(a2.id).n === 8, JSON.stringify(by(a2.id)));
   await check('FA-30 A3 (declining 30%, forced to the horizon) ends at exactly 4500 over 24 months', by(a3.id).a === 4500 && by(a3.id).n === 24, JSON.stringify(by(a3.id)));
-  const sched = fullSchedule({ cost: 5000, salvageValue: 500, usefulLifeMonths: 24, method: 'declining_balance', decliningRate: 0.3, startConvention: 'following_month', inServiceDate: '2026-03-05' });
+  const sched = fullSchedule({ cost: 5000, salvageValue: 500, usefulLifeMonths: 24, method: 'declining_balance', decliningRate: 0.3, rateBasis: 'nominal_monthly', startConvention: 'following_month', inServiceDate: '2026-03-05' });
   const posted3 = await withTenantTransaction(A.cid, async (tx) => (await tx.query<any>(`SELECT amount::float8 a FROM fixed_asset_depr_lines WHERE asset_id = $1 ORDER BY period_end`, [a3.id])).rows.map((r: any) => r.a));
   await check('FA-31 posted amounts equal the pure schedule month by month', JSON.stringify(sched.map((s) => s.amount)) === JSON.stringify(posted3));
   const st = (await svc.listAssets(A.cid)).filter((a: any) => a.status === 'fully_depreciated').length;

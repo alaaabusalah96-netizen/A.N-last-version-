@@ -19,3 +19,9 @@ Disposal and gain or loss, revaluation, impairment, transfer between group compa
 
 ## Rollback
 See MIGRATIONS_RUNBOOK.md, 089.
+
+## C4a-2 (migration 090)
+- Declining-balance rate basis is chosen per asset: annual effective (book value falls by exactly the rate over 12 months) or nominal monthly (rate / 12). Measured on 12000 at 20%: effective 2400.00 (20.00%), nominal 2191.78 (18.26%). Assets created before 090 keep nominal monthly.
+- Review of useful life, residual value and method: effective from a month that has no posted depreciation, never changes past months, reason required, previous values kept in an append-only log (IAS 16 para 51, change in estimate per IAS 8 para 36-38). The EAS 10 text itself is NOT VERIFIED yet.
+- Scan for technical text in user-visible strings: scripts/verifyUiNoTechText1.ts (strict for fixed assets, counts the rest).
+- NOT DONE yet: disposal, sale, impairment, revaluation, components.

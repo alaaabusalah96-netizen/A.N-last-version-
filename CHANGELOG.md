@@ -1,3 +1,6 @@
+## C4a-2a (migration 090)
+- Fixed assets: rate basis for declining balance, review log with prospective changes, plain Arabic messages, technical-text scan test.
+
 # CHANGELOG
 
 Source of truth for each entry: `git log` of https://github.com/alaaabusalah96-netizen/A.N-last-version- (main). Times are Cairo time (EET), 2026-11-28 unless noted.
