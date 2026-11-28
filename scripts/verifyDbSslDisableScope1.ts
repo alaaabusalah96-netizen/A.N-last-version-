@@ -31,7 +31,7 @@ async function verifyDbSslDisableScope1() {
   assert(sslLocalDisable === undefined, 'S2: non-prod + disable + localhost URL returns undefined (no SSL)');
 
   // S3: non-prod + disable + db.xxx.supabase.co URL -> ssl ON (truthy object)
-  const sslSupabaseDisable = resolveSslConfig({ NODE_ENV: 'test', DATABASE_SSL: 'disable' }, 'postgres://user:pass@db.pwnycxxrmpaxdxldgaxm.supabase.co:5432/postgres');
+  const sslSupabaseDisable = resolveSslConfig({ NODE_ENV: 'test', DATABASE_SSL: 'disable' }, 'postgres://user:pass@db.example-project-ref.supabase.co:5432/postgres');
   assert(Boolean(sslSupabaseDisable) && typeof sslSupabaseDisable === 'object', 'S3: non-prod + disable + remote Supabase URL forces SSL ON (ignores global disable for remote host)');
 
   // S4: non-prod + disable + pooler host URL -> ssl ON

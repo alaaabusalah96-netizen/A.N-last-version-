@@ -35,7 +35,7 @@ async function verifyDbSslPolicy2() {
   assert(sslLocalhost === undefined, 'S3: non-prod + localhost URL returns undefined (no SSL)');
 
   // S4: non-prod + host remote remote URL without DATABASE_SSL -> ssl object present (truthy)
-  const sslRemote = resolveSslConfig({ NODE_ENV: 'test' }, 'postgres://postgres:pass@db.pwnycxxrmpaxdxldgaxm.supabase.co:5432/postgres?sslmode=require');
+  const sslRemote = resolveSslConfig({ NODE_ENV: 'test' }, 'postgres://postgres:pass@db.example-project-ref.supabase.co:5432/postgres?sslmode=require');
   assert(Boolean(sslRemote) && typeof sslRemote === 'object', 'S4: non-prod + remote Supabase URL returns SSL config object by default');
 
   // S5: non-prod + DATABASE_SSL=require -> ssl present
