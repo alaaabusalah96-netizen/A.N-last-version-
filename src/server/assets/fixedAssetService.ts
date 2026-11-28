@@ -151,6 +151,7 @@ export class FixedAssetService {
       await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
       const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
+      if (a.status === 'disposed') throw new ValidationError('الأصل مستبعد ولا تُراجع تقديراته');
       if (a.status !== 'active') throw new ValidationError('الأصل مهلك بالكامل ولا تُراجع تقديراته');
       const lastRun = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d;
       const anyRun = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_runs`)).rows[0]?.d;
@@ -167,6 +168,68 @@ export class FixedAssetService {
         [companyId, assetId, eff, reason.slice(0, 2000), opening, life, salvage, input.method, rate, basis, lastPrev ? lastPrev.l : a.usefulLifeMonths, lastPrev ? lastPrev.s : a.salvageValue, lastPrev ? lastPrev.m : a.method, actorId]);
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_REVIEWED', entityType: 'fixed_asset_reviews', entityId: ins.rows[0].id, metadata: { assetId, effectiveMonth: eff, method: input.method } }, { executor: tx });
       return (await this.listReviews(companyId, assetId).catch(() => [])).find((r: any) => r.id === ins.rows[0].id) ?? { id: ins.rows[0].id };
+    });
+  }
+
+  async listDisposals(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT d.id, d.asset_id as "assetId", a.asset_no as "assetNo", a.name_ar as "assetNameAr", to_char(d.disposal_date,'YYYY-MM-DD') as "disposalDate",
+              d.disposal_type as "disposalType", d.proceeds::float8 as proceeds, d.cost::float8 as cost, d.accumulated_depreciation::float8 as "accumulatedDepreciation",
+              d.carrying_amount::float8 as "carryingAmount", d.gain_loss::float8 as "gainLoss", d.journal_entry_id as "journalEntryId"
+         FROM fixed_asset_disposals d JOIN fixed_assets a ON a.id = d.asset_id ORDER BY d.disposal_date DESC, a.asset_no`)).rows);
+  }
+
+  /**
+   * Disposal, sale or scrapping (IAS 16 para 67-72): the asset is derecognised, the difference between net proceeds and the
+   * carrying amount goes to profit or loss (not revenue), and the date is the date control passes. Depreciation of the month
+   * of disposal must already be posted (the full month is charged, stated on the screen); the gain or loss account is chosen by the user.
+   */
+  async disposeAsset(companyId: string, assetId: string, input: any, actorId: string, isPlatformAdmin = false) {
+    if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
+    const date = validDate(input?.disposalDate, 'تاريخ الاستبعاد');
+    const type = String(input?.disposalType ?? '');
+    if (!['sale', 'scrap', 'donation'].includes(type)) throw new ValidationError('اختر نوع الاستبعاد: بيع أو إتلاف أو إهداء');
+    const proceeds = money(input.proceeds ?? 0, 'قيمة البيع', true);
+    if (type === 'sale' && proceeds <= 0) throw new ValidationError('البيع يحتاج قيمة بيع أكبر من صفر');
+    if (type !== 'sale' && proceeds > 0) throw new ValidationError('الإتلاف والإهداء بدون قيمة بيع. استخدم البيع إذا استلمت مقابلاً');
+    const note = input.note ? String(input.note).slice(0, 2000) : null;
+    return withTenantTransaction(companyId, async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      const a = (await tx.query<any>(
+        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      if (!a) throw new NotFoundError('الأصل غير موجود');
+      if (a.status === 'disposed') throw new ValidationError('الأصل مستبعد من قبل');
+      if (date < a.acquisitionDate) throw new ValidationError('تاريخ الاستبعاد لا يسبق تاريخ الاقتناء');
+      const monthEnd = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).toISOString().slice(0, 10);
+      const last = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d;
+      const started = monthIndex({ inServiceDate: a.inServiceDate, startConvention: a.startConvention }, monthEnd) >= 0;
+      if (a.status === 'fully_depreciated') { if (last && last > monthEnd) throw new ValidationError('تاريخ الاستبعاد يسبق إهلاكاً مرحَّلاً لهذا الأصل'); }
+      else if (started) { if (last !== monthEnd) throw new ValidationError(last && last > monthEnd ? 'تاريخ الاستبعاد يسبق إهلاكاً مرحَّلاً لهذا الأصل' : 'رحّل إهلاك شهر الاستبعاد أولاً. يُحتسب الإهلاك حتى نهاية شهر الاستبعاد'); }
+      else if (a.accumulated > 0) throw new ValidationError('تاريخ الاستبعاد يسبق إهلاكاً مرحَّلاً لهذا الأصل');
+      const accumulated = a.accumulated as number; const carrying = c2(a.cost - accumulated);
+      let proceedsAcc: string | null = null;
+      if (proceeds > 0) { await this.checkAccount(companyId, input.proceedsAccountId, ['asset'], 'حساب استلام قيمة البيع', tx); proceedsAcc = input.proceedsAccountId; }
+      const gainLoss = c2(proceeds - carrying);
+      let glAcc: string | null = null;
+      if (gainLoss !== 0) {
+        await this.checkAccount(companyId, input.gainLossAccountId, ['revenue', 'expense'], 'حساب أرباح وخسائر الاستبعاد', tx); glAcc = input.gainLossAccountId;
+      }
+      const jl: any[] = [];
+      if (accumulated > 0) jl.push({ accountId: a.accumAccountId, debit: accumulated, credit: 0, lineMemo: 'إقفال مجمع إهلاك الأصل المستبعد' });
+      if (proceeds > 0) jl.push({ accountId: proceedsAcc, debit: proceeds, credit: 0, lineMemo: 'قيمة بيع أصل ثابت' });
+      if (gainLoss < 0) jl.push({ accountId: glAcc, debit: -gainLoss, credit: 0, lineMemo: 'خسارة استبعاد أصل ثابت' });
+      jl.push({ accountId: a.assetAccountId, debit: 0, credit: a.cost, lineMemo: 'استبعاد تكلفة الأصل' });
+      if (gainLoss > 0) jl.push({ accountId: glAcc, debit: 0, credit: gainLoss, lineMemo: 'ربح استبعاد أصل ثابت' });
+      const draft = await defaultJournalService.createDraftEntry(companyId, { entryDate: date, memo: `استبعاد أصل ثابت ${a.assetNo} ${a.nameAr}`, lines: jl } as any, actorId, isPlatformAdmin, tx);
+      const posted = await defaultJournalService.postEntry(companyId, draft.id, actorId, isPlatformAdmin, tx);
+      const jid = (posted as any).id ?? draft.id;
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_asset_disposals (company_id, asset_id, disposal_date, disposal_type, proceeds, cost, accumulated_depreciation, carrying_amount, gain_loss, proceeds_account_id, gain_loss_account_id, journal_entry_id, note, created_by)
+         VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        [companyId, assetId, date, type, proceeds, a.cost, accumulated, carrying, gainLoss, proceedsAcc, glAcc, jid, note, actorId]);
+      await tx.query(`UPDATE fixed_assets SET status = 'disposed' WHERE id = $1`, [assetId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_DISPOSED', entityType: 'fixed_asset_disposals', entityId: ins.rows[0].id, metadata: { assetId, type, proceeds, gainLoss } }, { executor: tx });
+      return { id: ins.rows[0].id, journalEntryId: jid, disposalDate: date, proceeds, carryingAmount: carrying, gainLoss };
     });
   }
 

@@ -558,5 +558,10 @@
     "table": "fixed_asset_reviews",
     "scope": "tenant",
     "reason": "Append-only history of reviews of useful life, residual value and depreciation method per asset"
+  },
+  {
+    "table": "fixed_asset_disposals",
+    "scope": "tenant",
+    "reason": "Append-only record of each asset disposal with carrying amount, proceeds, gain or loss and its journal entry"
   }
 ]

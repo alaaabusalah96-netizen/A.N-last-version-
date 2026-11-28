@@ -17,4 +17,6 @@ check('FU8 routes mounted at /api/fixed-assets and every route checks a permissi
 check('FU9 class account pickers use the type rules (asset, asset/liability, expense)', ui.includes("optAcc(['asset'])") && ui.includes("optAcc(['expense'])"));
 check('FU10 review section and rate basis choice are on the screen with all options', ui.includes('data-testid="fa-review"') && ui.includes('/reviews') && ui.includes('annual_effective') && ui.includes('nominal_monthly') && ui.includes('أساس المعدل'));
 check('FU11 no standard paragraph code is shown to the user', !/IAS 16 فقرة/.test(ui));
+check('FU12 disposal section offers all three types and uses the dispose and list APIs', ui.includes('data-testid="fa-disposal"') && ['sale','scrap','donation'].every((x) => ui.includes('value="'+x+'"')) && ui.includes('/dispose') && ui.includes('/api/fixed-assets/disposals'));
+check('FU13 disposed status shown in plain Arabic', ui.includes("'مستبعد'"));
 process.exit(failed ? 1 : 0);

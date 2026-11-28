@@ -25,3 +25,9 @@ See MIGRATIONS_RUNBOOK.md, 089.
 - Review of useful life, residual value and method: effective from a month that has no posted depreciation, never changes past months, reason required, previous values kept in an append-only log (IAS 16 para 51, change in estimate per IAS 8 para 36-38). The EAS 10 text itself is NOT VERIFIED yet.
 - Scan for technical text in user-visible strings: scripts/verifyUiNoTechText1.ts (strict for fixed assets, counts the rest).
 - NOT DONE yet: disposal, sale, impairment, revaluation, components.
+
+## C4a-2b (migration 091): disposal, sale and scrapping
+- Source: IAS 16 para 67-72 (derecognition on disposal; gain or loss in profit or loss, not revenue; date of disposal is when control passes). Official text read at ifrs.org. The EAS 10 text is NOT VERIFIED.
+- Treatment applied: depreciation of the month of disposal must already be posted (the full month is charged); a later disposal date than the posted months, or an earlier one, is refused. This is a fixed treatment, not yet a company option (NOT DONE: option to charge no depreciation in the disposal month).
+- Journal: debit accumulated depreciation, debit proceeds account (sale only), debit loss or credit gain, credit asset cost. Gain/loss account and proceeds account are chosen on the screen. Types: sale, scrap, donation.
+- Not done: impairment (IAS 36), revaluation, components, partial disposal of a part, sale on credit with a receivable settlement flow.

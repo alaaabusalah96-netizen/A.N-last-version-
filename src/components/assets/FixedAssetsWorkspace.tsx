@@ -6,11 +6,13 @@ interface Company { id: string; code: string; nameAr: string }
 interface AssetClass { id: string; code: string; nameAr: string; assetAccountId: string; accumDeprAccountId: string; deprExpenseAccountId: string; isActive: boolean }
 interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; rateBasis: string; startConvention: string; status: string; accumulated: number }
 interface Review { id: string; effectiveMonth: string; reason: string; openingAccumulated: number; remainingLifeMonths: number; salvageValue: number; method: string; decliningRate: number | null; rateBasis: string; prevRemainingLifeMonths: number | null; prevSalvageValue: number | null; prevMethod: string | null }
+interface Disposal { id: string; assetNo: string; assetNameAr: string; disposalDate: string; disposalType: string; proceeds: number; carryingAmount: number; gainLoss: number }
 interface Run { id: string; periodEnd: string; journalEntryId: string; totalAmount: number }
 interface PreviewLine { assetId: string; assetNo: string; amount: number; accumulatedAfter: number }
 
 const METHOD_AR: Record<string, string> = { straight_line: 'القسط الثابت', declining_balance: 'القسط المتناقص' };
 const BASIS_AR: Record<string, string> = { annual_effective: 'سنوي فعلي', nominal_monthly: 'شهري (المعدل ÷ 12)' };
+const DISP_AR: Record<string, string> = { sale: 'بيع', scrap: 'إتلاف', donation: 'إهداء' };
 const CONV_AR: Record<string, string> = { in_service_month: 'من شهر بدء الاستخدام', following_month: 'من الشهر التالي', daily_prorata: 'بالأيام في الشهر الأول' };
 const inp = 'bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200';
 
@@ -35,6 +37,8 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
   const [cf, setCf] = useState({ code: '', nameAr: '', assetAccountId: '', accumDeprAccountId: '', deprExpenseAccountId: '' });
   const [af, setAf] = useState({ assetNo: '', nameAr: '', classId: '', acquisitionDate: '', inServiceDate: '', cost: '', salvageValue: '0', usefulLifeMonths: '', method: '', decliningRate: '', rateBasis: '', startConvention: '' });
   const [rf, setRf] = useState({ assetId: '', effectiveMonth: '', reason: '', remainingLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '' });
+  const [df, setDf] = useState({ assetId: '', disposalDate: '', disposalType: '', proceeds: '0', proceedsAccountId: '', gainLossAccountId: '', note: '' });
+  const [disposals, setDisposals] = useState<Disposal[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [periodEnd, setPeriodEnd] = useState('');
   const [preview, setPreview] = useState<{ total: number; alreadyPosted: boolean; lines: PreviewLine[] } | null>(null);
@@ -50,8 +54,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const q = `companyId=${encodeURIComponent(companyId)}`;
     setErr('');
     try {
-      const [c, a, r, ac] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
-        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] }))]);
+      const [c, a, r, ac, dp] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
+        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] }))]);
+      setDisposals(dp.disposals || []);
       setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []); setAccounts(ac.accounts || []);
     } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التحميل'); }
   }, [companyId]);
@@ -82,6 +87,15 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     if (rf.method === 'declining_balance') { body.decliningRate = rf.decliningRate.trim(); body.rateBasis = rf.rateBasis || undefined; }
     await call(`/api/fixed-assets/${rf.assetId}/reviews`, { method: 'POST', body: JSON.stringify(body) });
     setMsg('تم تسجيل المراجعة وستسري من الشهر المحدد'); await loadReviews(rf.assetId); await load();
+  });
+  const saveDisposal = () => guard(async () => {
+    const body: any = { companyId, disposalDate: df.disposalDate, disposalType: df.disposalType || undefined, proceeds: df.proceeds.trim() || '0', note: df.note || undefined };
+    if (df.proceedsAccountId) body.proceedsAccountId = df.proceedsAccountId;
+    if (df.gainLossAccountId) body.gainLossAccountId = df.gainLossAccountId;
+    const d = await call(`/api/fixed-assets/${df.assetId}/dispose`, { method: 'POST', body: JSON.stringify(body) });
+    const gl = d.disposal.gainLoss;
+    setMsg(`تم استبعاد الأصل. القيمة الدفترية ${d.disposal.carryingAmount.toFixed(2)}، ${gl > 0 ? `ربح ${gl.toFixed(2)}` : gl < 0 ? `خسارة ${(-gl).toFixed(2)}` : 'بدون ربح أو خسارة'}`);
+    setDf({ assetId: '', disposalDate: '', disposalType: '', proceeds: '0', proceedsAccountId: '', gainLossAccountId: '', note: '' }); await load();
   });
   const doPreview = () => guard(async () => { const d = await call(`/api/fixed-assets/depreciation/preview?companyId=${encodeURIComponent(companyId)}&periodEnd=${encodeURIComponent(periodEnd)}`); setPreview(d.preview); });
   const doRun = () => guard(async () => {
@@ -128,7 +142,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
               <tr key={a.id} className="border-t border-slate-800 text-slate-200">
                 <td>{a.assetNo}</td><td>{a.nameAr}</td><td>{a.classCode}</td><td>{a.cost.toFixed(2)}</td><td>{a.salvageValue.toFixed(2)}</td><td>{a.usefulLifeMonths}</td>
                 <td>{METHOD_AR[a.method] || 'غير محددة'}{a.decliningRate ? ` ${(a.decliningRate * 100).toFixed(2)}% ${BASIS_AR[a.rateBasis] || ''}` : ''}</td><td>{CONV_AR[a.startConvention] || 'غير محدد'}</td>
-                <td>{a.accumulated.toFixed(2)}</td><td>{(a.cost - a.accumulated).toFixed(2)}</td><td>{a.status === 'active' ? 'نشط' : 'مهلك بالكامل'}</td>
+                <td>{a.accumulated.toFixed(2)}</td><td>{(a.cost - a.accumulated).toFixed(2)}</td><td>{a.status === 'active' ? 'نشط' : a.status === 'disposed' ? 'مستبعد' : 'مهلك بالكامل'}</td>
               </tr>))}
           </tbody></table>
         {canWrite && (
@@ -170,6 +184,27 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
             {rf.method === 'declining_balance' && <input aria-label="المعدل المتناقص الجديد" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={rf.decliningRate} onChange={(e) => setRf({ ...rf, decliningRate: e.target.value })} className={inp} />}
             {rf.method === 'declining_balance' && <select aria-label="أساس المعدل الجديد" value={rf.rateBasis} onChange={(e) => setRf({ ...rf, rateBasis: e.target.value })} className={inp}><option value="">أساس المعدل (إلزامي)</option><option value="annual_effective">سنوي فعلي</option><option value="nominal_monthly">شهري: المعدل ÷ 12</option></select>}
             <button type="button" disabled={busy} onClick={() => void saveReview()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل المراجعة</button>
+          </div>
+        )}
+      </section>
+
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-disposal">
+        <div className="text-slate-200 font-bold">استبعاد أو بيع أصل (يُحتسب الإهلاك حتى نهاية شهر الاستبعاد، والربح أو الخسارة في قائمة الدخل)</div>
+        <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>التاريخ</th><th>النوع</th><th>قيمة البيع</th><th>القيمة الدفترية</th><th>الربح أو الخسارة</th></tr></thead>
+          <tbody>
+            {disposals.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد استبعادات</td></tr>}
+            {disposals.map((d) => <tr key={d.id} className="border-t border-slate-800 text-slate-200"><td>{d.assetNo} {d.assetNameAr}</td><td>{d.disposalDate}</td><td>{DISP_AR[d.disposalType] || 'غير محدد'}</td><td>{d.proceeds.toFixed(2)}</td><td>{d.carryingAmount.toFixed(2)}</td><td>{d.gainLoss > 0 ? `ربح ${d.gainLoss.toFixed(2)}` : d.gainLoss < 0 ? `خسارة ${(-d.gainLoss).toFixed(2)}` : 'لا شيء'}</td></tr>)}
+          </tbody></table>
+        {canWrite && (
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+            <select aria-label="الأصل المستبعد" value={df.assetId} onChange={(e) => setDf({ ...df, assetId: e.target.value })} className={inp}><option value="">اختر الأصل</option>{assets.filter((a) => a.status !== 'disposed').map((a) => <option key={a.id} value={a.id}>{a.assetNo} {a.nameAr}</option>)}</select>
+            <input aria-label="تاريخ الاستبعاد" type="date" value={df.disposalDate} onChange={(e) => setDf({ ...df, disposalDate: e.target.value })} className={inp} />
+            <select aria-label="نوع الاستبعاد" value={df.disposalType} onChange={(e) => setDf({ ...df, disposalType: e.target.value })} className={inp}><option value="">نوع الاستبعاد</option><option value="sale">بيع</option><option value="scrap">إتلاف</option><option value="donation">إهداء</option></select>
+            <input aria-label="قيمة البيع" inputMode="decimal" placeholder="قيمة البيع" value={df.proceeds} onChange={(e) => setDf({ ...df, proceeds: e.target.value })} className={inp} />
+            <select aria-label="حساب استلام قيمة البيع" value={df.proceedsAccountId} onChange={(e) => setDf({ ...df, proceedsAccountId: e.target.value })} className={inp}><option value="">حساب استلام القيمة (نقدية أو بنك أو مدينون)</option>{optAcc(['asset']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <select aria-label="حساب ربح أو خسارة الاستبعاد" value={df.gainLossAccountId} onChange={(e) => setDf({ ...df, gainLossAccountId: e.target.value })} className={inp}><option value="">حساب الربح أو الخسارة</option>{optAcc(['revenue', 'expense']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <input aria-label="ملاحظة الاستبعاد" placeholder="ملاحظة" value={df.note} onChange={(e) => setDf({ ...df, note: e.target.value })} className={inp} />
+            <button type="button" disabled={busy} onClick={() => void saveDisposal()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل الاستبعاد</button>
           </div>
         )}
       </section>

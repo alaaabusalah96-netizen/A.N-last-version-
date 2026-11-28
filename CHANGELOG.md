@@ -1,3 +1,6 @@
+## C4a-2b (migration 091)
+- Fixed assets: disposal, sale and scrapping with gain or loss journal, append-only disposal log, screen section and tests.
+
 ## C4a-2a (migration 090)
 - Fixed assets: rate basis for declining balance, review log with prospective changes, plain Arabic messages, technical-text scan test.
 
