@@ -85,10 +85,10 @@ test('real browser login, shell render, and workspace navigation smoke flow', as
   await assertNonBlankScreen(page, 'authenticated-home');
 
   await expect(sidebar.getByText('القائمة الرئيسية')).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: 'الشركات' })).toBeVisible();
-  await expect(sidebar.getByRole('button', { name: 'المحاسبة' })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'الشركات', exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'المحاسبة', exact: true })).toBeVisible();
 
-  const purchasingNavBtn = sidebar.getByRole('button', { name: 'المشتريات' });
+  const purchasingNavBtn = sidebar.getByRole('button', { name: 'المشتريات', exact: true });
   await expect(purchasingNavBtn).toBeVisible();
 
   // 5. Navigate to Purchasing workspace and verify expected UI content renders
@@ -98,7 +98,7 @@ test('real browser login, shell render, and workspace navigation smoke flow', as
   await assertNonBlankScreen(page, 'purchasing-workspace');
 
   // 6. Navigate to Cash & Custody workspace if permitted for this user role
-  const cashNavBtn = sidebar.getByRole('button', { name: 'الخزينة والعهد' });
+  const cashNavBtn = sidebar.getByRole('button', { name: 'الخزينة والعهد', exact: true });
   if (await cashNavBtn.isVisible()) {
     await cashNavBtn.click();
     await expect(page.locator('main h2')).toHaveText('الخزينة والعهد', { timeout: 10_000 });

@@ -1,3 +1,6 @@
+## E2E in CI
+- Browser smoke test now runs in CI after a test-only login user is seeded (script refuses to run outside NODE_ENV=test). Test updated to exact button names because the sidebar gained "مجموعة الشركات".
+
 ## C4a-2b (migration 091)
 - Fixed assets: disposal, sale and scrapping with gain or loss journal, append-only disposal log, screen section and tests.
 

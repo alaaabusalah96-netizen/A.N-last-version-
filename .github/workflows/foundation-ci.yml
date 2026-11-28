@@ -177,6 +177,23 @@ jobs:
           DATABASE_SSL: disable
           ENABLE_TENANT_DEMO: "1"
 
+      - name: Seed Browser E2E Test User (test-only)
+        run: npx tsx scripts/seedE2eUser.ts
+        env:
+          DATABASE_URL: postgresql://an_app:AppRoleSecurePass123!@localhost:5432/an_foundation
+          NODE_ENV: test
+          DATABASE_SSL: disable
+          E2E_USERNAME: e2e_smoke_admin
+          E2E_PASSWORD: E2eSmokePass12345
+
+      - name: Run Browser E2E Smoke (real login and navigation)
+        run: npm run test:e2e-smoke
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_USERNAME: e2e_smoke_admin
+          E2E_PASSWORD: E2eSmokePass12345
+
       - name: Run Foundation Test Battery
         id: battery
         run: npm run test:foundation
