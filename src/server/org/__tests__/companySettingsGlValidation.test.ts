@@ -3,7 +3,7 @@ import { CompanySettingsService } from '../companySettingsService.js';
 import { ValidationError } from '../../http/errors.js';
 
 vi.mock('../../db/transactionManager.js', () => ({
-  withTenantTransaction: vi.fn((_c: string, cb: (tx: unknown) => Promise<unknown>) => cb({})),
+  withTenantTransaction: vi.fn((_c: string, cb: (tx: unknown) => Promise<unknown>) => cb({ query: async () => ({ rows: [] }) })),
 }));
 vi.mock('../../audit/auditService.js', () => ({ defaultAuditService: { record: vi.fn() } }));
 const accounts: Record<string, any> = {
