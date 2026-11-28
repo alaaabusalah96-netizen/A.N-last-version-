@@ -12,6 +12,7 @@ import { defaultYearCloseService } from '../accounting/yearCloseService.js';
 import { defaultOperationalReportsService } from '../accounting/operationalReportsService.js';
 import { buildReservedRoleResolver } from '../accounting/reservedRoleAccounts.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
+import { defaultPlCategoryService } from '../accounting/plCategoryService.js';
 import { GL_EVENT_CATALOG } from '../accounting/glEventCatalog.js';
 
 export const accountingRoutes = Router();
@@ -51,6 +52,28 @@ accountingRoutes.get(
     const resolveRole = await buildReservedRoleResolver(companyId);
     const accounts = listed.map((a: any) => ({ ...a, reservedRole: resolveRole(a) }));
     return res.status(200).json({ status: 'ok', accounts });
+  })
+);
+
+// GET /api/accounting/pl-categories?companyId=... — income/expense accounts with their IFRS 18 profit or loss category (null = not classified)
+accountingRoutes.get(
+  '/pl-categories',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const companyId = (req.query.companyId as string) || '';
+    await assertPermissionForCompanyQueryOrBody(req.user!, PERMISSIONS.ACCOUNTING_ACCOUNTS_READ, companyId);
+    return res.status(200).json({ status: 'ok', accounts: await defaultPlCategoryService.list(companyId) });
+  })
+);
+
+// PUT /api/accounting/accounts/:id/pl-category — set or clear the category (body: companyId, category)
+accountingRoutes.put(
+  '/accounts/:id/pl-category',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const { companyId, category } = req.body || {};
+    await assertPermissionForCompanyQueryOrBody(req.user!, PERMISSIONS.ACCOUNTING_ACCOUNTS_CREATE, String(companyId || ''));
+    return res.status(200).json({ status: 'ok', result: await defaultPlCategoryService.set(companyId, req.params.id, category, req.user!.id) });
   })
 );
 

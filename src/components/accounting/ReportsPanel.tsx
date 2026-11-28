@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FileText, RefreshCw, AlertCircle, Calendar, ArrowLeftRight, PieChart, Landmark, Download, Wallet, Clock } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { PlCategoriesPanel } from './PlCategoriesPanel.js';
 import {
   buildGeneralLedgerCsv,
   buildIncomeStatementCsv,
@@ -18,9 +19,10 @@ interface AccountOption {
 
 interface ReportsPanelProps {
   companyId: string;
+  canClassify?: boolean;
 }
 
-export function ReportsPanel({ companyId }: ReportsPanelProps) {
+export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelProps) {
   const [reportType, setReportType] = useState<'gl' | 'income' | 'balance' | 'ops-cash' | 'ops-aging'>('gl');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -440,6 +442,18 @@ export function ReportsPanel({ companyId }: ReportsPanelProps) {
                 <span className="text-sm font-bold text-white">صافي الدخل (Net Income):</span>
                 <span className="text-base font-extrabold text-indigo-400 font-mono">{incomeData.netIncome}</span>
               </div>
+
+              {incomeData.categories && (
+                <div className="flex flex-col gap-1 text-sm text-slate-200" data-testid="income-categories">
+                  <div className="flex justify-between"><span>الربح التشغيلي</span><span className="font-mono">{incomeData.operatingProfit}</span></div>
+                  <div className="flex justify-between"><span>إيرادات ومصروفات استثمارية</span><span className="font-mono">{incomeData.categories.investing}</span></div>
+                  <div className="flex justify-between font-bold"><span>الربح قبل التمويل وضرائب الدخل</span><span className="font-mono">{incomeData.profitBeforeFinancingAndIncomeTaxes}</span></div>
+                  <div className="flex justify-between"><span>تكاليف وإيرادات التمويل</span><span className="font-mono">{incomeData.categories.financing}</span></div>
+                  <div className="flex justify-between"><span>ضرائب الدخل</span><span className="font-mono">{incomeData.categories.incomeTaxes}</span></div>
+                  {incomeData.unclassifiedAccounts > 0 && <div className="text-amber-400" data-testid="income-unclassified">{incomeData.unclassifiedAccounts} حساب غير مصنف ويظهر ضمن التشغيلي</div>}
+                </div>
+              )}
+              <PlCategoriesPanel companyId={companyId} canEdit={canClassify} onChanged={() => void 0} />
             </div>
           )}
 

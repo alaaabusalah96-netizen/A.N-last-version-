@@ -49,6 +49,11 @@ export interface IncomeStatementResult {
   totalRevenue: string;
   totalExpenses: string;
   netIncome: string;
+  /** IFRS 18 categories, from the company's own account mapping. Amounts are signed (income positive, expense negative). Unmapped accounts are in operating. */
+  categories: { operating: string; investing: string; financing: string; incomeTaxes: string };
+  operatingProfit: string;
+  profitBeforeFinancingAndIncomeTaxes: string;
+  unclassifiedAccounts: number;
 }
 
 export interface BalanceSheetResult {
@@ -179,17 +184,18 @@ export class ReportsService {
     return await withTenantTransaction(companyId, async (ex: DbExecutor) => {
       const res = await ex.query<any>(
         `SELECT a.id as "accountId", a.code as "accountCode", a.name_ar as "accountNameAr",
-                a.account_type as "accountType",
+                a.account_type as "accountType", pc.category as "plCategory",
                 COALESCE(SUM(l.debit),0)::text as "d",
                 COALESCE(SUM(l.credit),0)::text as "c"
          FROM accounts a
          INNER JOIN journal_lines l ON l.account_id = a.id AND l.company_id = a.company_id
          INNER JOIN journal_entries e ON e.id = l.entry_id AND e.company_id = l.company_id
+         LEFT JOIN account_pl_categories pc ON pc.account_id = a.id AND pc.company_id = a.company_id
          WHERE a.company_id = $1 AND a.is_postable = true AND e.status = 'posted'
            AND a.account_type IN ('revenue','expense')
            AND ($2::date IS NULL OR e.entry_date >= $2::date)
            AND ($3::date IS NULL OR e.entry_date <= $3::date)
-         GROUP BY a.id, a.code, a.name_ar, a.account_type
+         GROUP BY a.id, a.code, a.name_ar, a.account_type, pc.category
          ORDER BY a.code ASC`,
         [companyId, fromDate, toDate]
       );
@@ -198,11 +204,15 @@ export class ReportsService {
       const expenses: StatementSectionRow[] = [];
       let revUnits = BigInt(0);
       let expUnits = BigInt(0);
+      const cat: Record<string, bigint> = { operating: BigInt(0), investing: BigInt(0), financing: BigInt(0), income_taxes: BigInt(0) };
+      let unclassified = 0;
 
       for (const r of res.rows) {
         const d = toMinorUnits(r.d, 2);
         const c = toMinorUnits(r.c, 2);
         const units = signedAmount(r.accountType, d, c);
+        if (!r.plCategory) unclassified += 1;
+        cat[r.plCategory || 'operating'] += r.accountType === 'revenue' ? units : -units;
         const row: StatementSectionRow = {
           accountId: r.accountId,
           accountCode: r.accountCode,
@@ -222,6 +232,10 @@ export class ReportsService {
         totalRevenue: fromMinorUnits(revUnits, 2),
         totalExpenses: fromMinorUnits(expUnits, 2),
         netIncome: fromMinorUnits(revUnits - expUnits, 2),
+        categories: { operating: fromMinorUnits(cat.operating, 2), investing: fromMinorUnits(cat.investing, 2), financing: fromMinorUnits(cat.financing, 2), incomeTaxes: fromMinorUnits(cat.income_taxes, 2) },
+        operatingProfit: fromMinorUnits(cat.operating, 2),
+        profitBeforeFinancingAndIncomeTaxes: fromMinorUnits(cat.operating + cat.investing, 2),
+        unclassifiedAccounts: unclassified,
       };
     });
   }

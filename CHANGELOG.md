@@ -1,3 +1,6 @@
+## C1 (migration 094)
+- Income statement: the company classifies income and expense accounts into operating, investing, financing and income taxes from the screen (IFRS 18 categories, read on ifrs.org; Egypt adoption not verified). The statement shows operating profit, profit before financing and income taxes, financing, taxes and how many accounts are unclassified. No defaults, no change to any posted amount. Discontinued operations not built.
+
 ## C4a-4 (migration 093)
 - Fixed assets: impairment loss. The user enters the recoverable amount and basis, the loss posts to profit or loss, depreciation continues on the revised carrying amount over a new remaining life. Append-only log. Reversal not built.
 

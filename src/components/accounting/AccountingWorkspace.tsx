@@ -247,7 +247,7 @@ export function AccountingWorkspace({ userRole, permissions = [] }: AccountingWo
       ) : activeTab === 'banking' ? (
         <BankingReconcilePanel companyId={selectedCompanyId} canWrite={canWrite} canReconcile={canWrite} />
       ) : (
-        <ReportsPanel companyId={selectedCompanyId} />
+        <ReportsPanel companyId={selectedCompanyId} canClassify={canCreateAccount} />
       )}
     </div>
   );

@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 334
+- **Total Mounted Endpoints**: 336
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 313
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 315
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -18,6 +18,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `/api/accounting` | `GET` | `/api/accounting/accounts` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `POST` | `/api/accounting/accounts` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_CREATE` | `src/server/routes/accountingRoutes.ts` |
+| `/api/accounting` | `PUT` | `/api/accounting/accounts/:id/pl-category` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_CREATE` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `POST` | `/api/accounting/accounts/seed-default` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_SEED` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/gl-events` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/journals` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
@@ -30,6 +31,7 @@
 | `/api/accounting` | `POST` | `/api/accounting/periods` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_POST` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `POST` | `/api/accounting/periods/:id/close` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_POST` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `POST` | `/api/accounting/periods/:id/reopen` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_POST` | `src/server/routes/accountingRoutes.ts` |
+| `/api/accounting` | `GET` | `/api/accounting/pl-categories` | `true` | `PERMISSIONS.ACCOUNTING_ACCOUNTS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/balance-sheet` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/general-ledger` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/income-statement` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
