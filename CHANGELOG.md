@@ -1,3 +1,6 @@
+## C4a-3 (migration 092)
+- Fixed assets: significant parts (components). A part is split out of an asset before the asset's first depreciation, keeps its own class, life and method, and is depreciated separately. Append-only split log, reclassification journal when the classes use different accounts, parent with live components cannot be disposed first.
+
 ## E2E in CI
 - Browser smoke test now runs in CI after a test-only login user is seeded (script refuses to run outside NODE_ENV=test). Test updated to exact button names because the sidebar gained "مجموعة الشركات".
 

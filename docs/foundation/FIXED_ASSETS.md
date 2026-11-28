@@ -31,3 +31,11 @@ See MIGRATIONS_RUNBOOK.md, 089.
 - Treatment applied: depreciation of the month of disposal must already be posted (the full month is charged); a later disposal date than the posted months, or an earlier one, is refused. This is a fixed treatment, not yet a company option (NOT DONE: option to charge no depreciation in the disposal month).
 - Journal: debit accumulated depreciation, debit proceeds account (sale only), debit loss or credit gain, credit asset cost. Gain/loss account and proceeds account are chosen on the screen. Types: sale, scrap, donation.
 - Not done: impairment (IAS 36), revaluation, components, partial disposal of a part, sale on credit with a receivable settlement flow.
+
+## Components (C4a-3, migration 092)
+- IAS 16 requires parts with different useful lives to be depreciated separately. A component here is a normal asset row linked to its parent (`parent_asset_id`) with its own class, life, salvage, method and start convention.
+- The split is allowed only while the parent has no posted depreciation and no review. The carved cost is deducted from the parent cost. Parent cost plus components equals the original cost.
+- If the component class uses a different asset account, a posted journal moves the cost (debit component class account, credit parent class account). Same account: no journal.
+- A component cannot be split again. A parent with undisposed components cannot be disposed first.
+- `fixed_asset_components` is append-only (trigger). A wrong split before any depreciation is undone by the rollback steps in the migrations runbook, not from the screen. After depreciation starts, a part replacement is a new asset plus disposal of the old one.
+- NOT BUILT: splitting after depreciation started (needs reallocation of accumulated depreciation), replacement-part recognition workflow, inspection/major-overhaul parts.

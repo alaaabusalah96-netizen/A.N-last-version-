@@ -15,7 +15,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ASSET_COLS = `a.id, a.class_id as "classId", c.code as "classCode", c.name_ar as "classNameAr", a.asset_no as "assetNo", a.name_ar as "nameAr",
   to_char(a.acquisition_date,'YYYY-MM-DD') as "acquisitionDate", to_char(a.in_service_date,'YYYY-MM-DD') as "inServiceDate",
   a.cost::float8 as cost, a.salvage_value::float8 as "salvageValue", a.useful_life_months as "usefulLifeMonths", a.method,
-  a.declining_rate::float8 as "decliningRate", a.rate_basis as "rateBasis", a.start_convention as "startConvention", a.status, a.note,
+  a.declining_rate::float8 as "decliningRate", a.rate_basis as "rateBasis", a.start_convention as "startConvention", a.status, a.note, a.parent_asset_id as "parentAssetId",
   COALESCE((SELECT l.accumulated_after FROM fixed_asset_depr_lines l WHERE l.asset_id = a.id ORDER BY l.period_end DESC LIMIT 1),0)::float8 as "accumulated"`;
 const c2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -73,6 +73,10 @@ export class FixedAssetService {
   }
 
   async createAsset(companyId: string, input: any, actorId: string) {
+    return withTenantTransaction(companyId, (tx) => this.createAssetTx(companyId, input, actorId, tx));
+  }
+
+  private async createAssetTx(companyId: string, input: any, actorId: string, tx: DbExecutor) {
     const assetNo = String(input?.assetNo ?? '').trim(); const nameAr = String(input?.nameAr ?? '').trim();
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(assetNo)) throw new ValidationError('رقم الأصل: حروف إنجليزية وأرقام و - و _ (حتى 40)');
     if (!nameAr || nameAr.length > 250) throw new ValidationError('اسم الأصل مطلوب (حتى 250 حرف)');
@@ -86,7 +90,7 @@ export class FixedAssetService {
     if (!Number.isInteger(life) || life < 1 || life > 1200) throw new ValidationError('العمر الإنتاجي بالأشهر: رقم صحيح من 1 إلى 1200 (يدخله المستخدم، لا توجد قيمة افتراضية)');
     if (!CONVENTIONS.includes(input.startConvention)) throw new ValidationError('اختر متى يبدأ الإهلاك: في شهر بدء الاستخدام، أو في الشهر التالي، أو بالأيام من تاريخ بدء الاستخدام');
     const note = input.note ? String(input.note).slice(0, 2000) : null;
-    return withTenantTransaction(companyId, async (tx) => {
+    {
       const cls = await tx.query<any>(`SELECT id, is_active FROM fixed_asset_classes WHERE id = $1`, [input.classId]);
       if (!cls.rows[0]) throw new NotFoundError('فئة الأصل غير موجودة');
       if (!cls.rows[0].is_active) throw new ValidationError('فئة الأصل غير نشطة');
@@ -116,7 +120,7 @@ export class FixedAssetService {
         [companyId, input.classId, assetNo, nameAr, acq, svc, cost, salvage, life, method, rate, rateBasis, input.startConvention, note, actorId]);
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_CREATED', entityType: 'fixed_assets', entityId: ins.rows[0].id, metadata: { assetNo, method, methodSource, cost } }, { executor: tx });
       return (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [ins.rows[0].id])).rows[0];
-    });
+    }
   }
 
 
@@ -171,6 +175,53 @@ export class FixedAssetService {
     });
   }
 
+  async listComponents(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT k.id, k.parent_asset_id as "parentAssetId", p.asset_no as "parentAssetNo", k.component_asset_id as "componentAssetId", a.asset_no as "componentAssetNo", a.name_ar as "componentNameAr",
+              k.carved_cost::float8 as "carvedCost", k.parent_cost_before::float8 as "parentCostBefore", k.reclass_journal_id as "reclassJournalId", k.note, k.created_at as "createdAt"
+         FROM fixed_asset_components k JOIN fixed_assets p ON p.id = k.parent_asset_id JOIN fixed_assets a ON a.id = k.component_asset_id ORDER BY k.created_at DESC`)).rows);
+  }
+
+  /** Splits a significant part out of an asset (IAS 16: parts with different lives are depreciated separately). Only before the parent has any posted depreciation. */
+  async createComponent(companyId: string, parentId: string, input: any, actorId: string, isPlatformAdmin = false) {
+    if (!isUuid(parentId)) throw new ValidationError('الأصل غير صالح');
+    const carved = money(input?.cost, 'تكلفة المكوّن', false);
+    const note = input?.note ? String(input.note).slice(0, 2000) : null;
+    return withTenantTransaction(companyId, async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      const p = (await tx.query<any>(
+        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [parentId])).rows[0];
+      if (!p) throw new NotFoundError('الأصل غير موجود');
+      if (p.parentAssetId) throw new ValidationError('هذا الأصل مكوّن بالفعل. لا تُقسَّم المكونات إلى مكونات');
+      if (p.status !== 'active') throw new ValidationError('يُفصل المكوّن من أصل نشط لم يبدأ إهلاكه');
+      const used = await tx.query(`SELECT 1 FROM fixed_asset_depr_lines WHERE asset_id = $1 LIMIT 1`, [parentId]);
+      if (used.rows.length) throw new ValidationError('بدأ إهلاك هذا الأصل، فلا يُفصل منه مكوّن. يُفصل المكوّن قبل أول ترحيل إهلاك، وبعد ذلك يُسجَّل استبدال الجزء كأصل جديد مع استبعاد القديم');
+      const reviewed = await tx.query(`SELECT 1 FROM fixed_asset_reviews WHERE asset_id = $1 LIMIT 1`, [parentId]);
+      if (reviewed.rows.length) throw new ValidationError('لهذا الأصل مراجعة مسجلة، فلا يُفصل منه مكوّن');
+      if (c2(p.cost - carved) <= p.salvageValue) throw new ValidationError('تكلفة المكوّن تترك الأصل الرئيسي بتكلفة لا تزيد على قيمته التخريدية');
+      const comp = await this.createAssetTx(companyId, {
+        ...input, cost: carved, classId: input?.classId ?? p.classId,
+        acquisitionDate: input?.acquisitionDate ?? p.acquisitionDate, inServiceDate: input?.inServiceDate ?? p.inServiceDate,
+      }, actorId, tx);
+      const compCls = (await tx.query<any>(`SELECT asset_account_id as "assetAccountId" FROM fixed_asset_classes WHERE id = $1`, [comp.classId])).rows[0];
+      let reclassId: string | null = null;
+      if (compCls.assetAccountId !== p.assetAccountId) {
+        const draft = await defaultJournalService.createDraftEntry(companyId, { entryDate: comp.acquisitionDate, memo: `فصل مكوّن ${comp.assetNo} من الأصل ${p.assetNo}`, lines: [
+          { accountId: compCls.assetAccountId, debit: carved, credit: 0, lineMemo: 'تكلفة المكوّن في حساب فئته' },
+          { accountId: p.assetAccountId, debit: 0, credit: carved, lineMemo: 'تخفيض تكلفة الأصل الرئيسي' }] } as any, actorId, isPlatformAdmin, tx);
+        const posted = await defaultJournalService.postEntry(companyId, draft.id, actorId, isPlatformAdmin, tx);
+        reclassId = (posted as any).id ?? draft.id;
+      }
+      await tx.query(`UPDATE fixed_assets SET cost = cost - $2 WHERE id = $1`, [parentId, carved]);
+      await tx.query(`UPDATE fixed_assets SET parent_asset_id = $2 WHERE id = $1`, [comp.id, parentId]);
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_asset_components (company_id, parent_asset_id, component_asset_id, carved_cost, parent_cost_before, reclass_journal_id, note, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [companyId, parentId, comp.id, carved, p.cost, reclassId, note, actorId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_COMPONENT_SPLIT', entityType: 'fixed_asset_components', entityId: ins.rows[0].id, metadata: { parentId, componentId: comp.id, carved, reclass: !!reclassId } }, { executor: tx });
+      return { id: ins.rows[0].id, componentAssetId: comp.id, componentAssetNo: comp.assetNo, carvedCost: carved, parentCostAfter: c2(p.cost - carved), reclassJournalId: reclassId };
+    });
+  }
+
   async listDisposals(companyId: string) {
     return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
       `SELECT d.id, d.asset_id as "assetId", a.asset_no as "assetNo", a.name_ar as "assetNameAr", to_char(d.disposal_date,'YYYY-MM-DD') as "disposalDate",
@@ -199,6 +250,8 @@ export class FixedAssetService {
         `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       if (a.status === 'disposed') throw new ValidationError('الأصل مستبعد من قبل');
+      const kids = await tx.query(`SELECT 1 FROM fixed_assets WHERE parent_asset_id = $1 AND status <> 'disposed' LIMIT 1`, [assetId]);
+      if (kids.rows.length) throw new ValidationError('لهذا الأصل مكونات لم تُستبعد. استبعد المكونات أولاً');
       if (date < a.acquisitionDate) throw new ValidationError('تاريخ الاستبعاد لا يسبق تاريخ الاقتناء');
       const monthEnd = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).toISOString().slice(0, 10);
       const last = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d;

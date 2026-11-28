@@ -563,5 +563,10 @@
     "table": "fixed_asset_disposals",
     "scope": "tenant",
     "reason": "Append-only record of each asset disposal with carrying amount, proceeds, gain or loss and its journal entry"
+  },
+  {
+    "table": "fixed_asset_components",
+    "scope": "tenant",
+    "reason": "Append-only record of each significant part split out of an asset with the carved cost and its reclassification journal"
   }
 ]

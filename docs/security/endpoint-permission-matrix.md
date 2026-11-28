@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 330
+- **Total Mounted Endpoints**: 332
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 309
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 311
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -157,11 +157,13 @@
 | `/api/config` | `PATCH` | `/api/config/definitions/:key` | `true` | `requirePlatformAdmin` | `src/server/routes/configRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/components` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/dispose` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/:id/reviews` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/reviews` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/classes` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/classes` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets/components` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/depreciation/preview` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/depreciation/run` | `true` | `PERMISSIONS.ASSETS_DEPRECIATE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/disposals` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |

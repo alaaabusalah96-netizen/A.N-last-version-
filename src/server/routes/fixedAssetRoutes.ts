@@ -64,3 +64,11 @@ fixedAssetRoutes.post('/:id/dispose', requireAuth, wrap(async (req: Authenticate
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
   return res.status(201).json({ status: 'ok', disposal: await defaultFixedAssetService.disposeAsset(companyId, String(req.params.id), req.body || {}, req.user!.id, isPA(req)) });
 }));
+fixedAssetRoutes.get('/components', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
+  return res.status(200).json({ status: 'ok', components: await defaultFixedAssetService.listComponents(companyId) });
+}));
+fixedAssetRoutes.post('/:id/components', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
+  return res.status(201).json({ status: 'ok', component: await defaultFixedAssetService.createComponent(companyId, String(req.params.id), req.body || {}, req.user!.id, isPA(req)) });
+}));
