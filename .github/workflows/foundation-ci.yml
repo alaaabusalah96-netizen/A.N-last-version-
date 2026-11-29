@@ -194,6 +194,24 @@ jobs:
           E2E_USERNAME: e2e_smoke_admin
           E2E_PASSWORD: E2eSmokePass12345
 
+      - name: Seed Assets E2E Company (test-only)
+        run: npx tsx scripts/seedE2eAssets.ts
+        env:
+          DATABASE_URL: postgresql://an_app:AppRoleSecurePass123!@localhost:5432/an_foundation
+          NODE_ENV: test
+          DATABASE_SSL: disable
+          E2E_ASSETS_USER: e2e_assets_admin
+          E2E_ASSETS_PASSWORD: E2eAssetsPass12345
+
+      - name: Run Browser E2E (assets and permissions)
+        run: npm run test:e2e-assets
+        timeout-minutes: 6
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_ASSETS_ADMIN_USERNAME: e2e_assets_admin
+          E2E_ASSETS_PASSWORD: E2eAssetsPass12345
+
       - name: Run Foundation Test Battery
         id: battery
         run: npm run test:foundation
