@@ -52,6 +52,10 @@ fixedAssetRoutes.get('/:id/reviews', requireAuth, wrap(async (req: Authenticated
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
   return res.status(200).json({ status: 'ok', reviews: await defaultFixedAssetService.listReviews(companyId, String(req.params.id)) });
 }));
+fixedAssetRoutes.get('/:id/history', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
+  return res.status(200).json({ status: 'ok', history: await defaultFixedAssetService.listHistory(companyId, String(req.params.id)) });
+}));
 fixedAssetRoutes.post('/:id/reviews', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
   return res.status(201).json({ status: 'ok', review: await defaultFixedAssetService.createReview(companyId, String(req.params.id), req.body || {}, req.user!.id) });

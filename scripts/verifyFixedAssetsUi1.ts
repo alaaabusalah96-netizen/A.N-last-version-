@@ -21,5 +21,6 @@ check('FU12 disposal section offers all three types and uses the dispose and lis
 check('FU13 components section uses the components APIs and shows the form only to writers', ui.includes('data-testid="fa-components"') && ui.includes('/components') && ui.includes('/api/fixed-assets/components'));
 check('FU14 impairment section uses the impairment APIs and states that reversal is not available', ui.includes('data-testid="fa-impairment"') && ui.includes('/impairment') && ui.includes('/api/fixed-assets/impairments') && ui.includes('إلغاء الاضمحلال غير متاح'));
 check('FU15 part replacement section uses the replace-part and part-replacements APIs, asks for the cost basis and shows the form only to writers', ui.includes('data-testid="fa-part-replacement"') && ui.includes('/replace-part') && ui.includes('/api/fixed-assets/part-replacements') && ui.includes('أساس تكلفة الجزء القديم') && ui.includes('canWrite'));
+check('FU16 estimate history table shows old and new values per revision from the history API', ui.includes('data-testid="fa-history"') && ui.includes('/history?companyId') && ui.includes('التقدير الأصلي') && ui.includes('التقدير قبل') && ui.includes('التقدير بعد'));
 check('FU13 disposed status shown in plain Arabic', ui.includes("'مستبعد'"));
 process.exit(failed ? 1 : 0);

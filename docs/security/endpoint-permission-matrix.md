@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 341
+- **Total Mounted Endpoints**: 342
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 320
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 321
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -164,6 +164,7 @@
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/components` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/dispose` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets/:id/history` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/impairment` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/replace-part` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/:id/reviews` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |

@@ -4,9 +4,12 @@ import { AccountOption, usableAccounts } from '../../lib/accountRules.js';
 
 interface Company { id: string; code: string; nameAr: string }
 interface AssetClass { id: string; code: string; nameAr: string; assetAccountId: string; accumDeprAccountId: string; deprExpenseAccountId: string; isActive: boolean }
-interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; rateBasis: string; startConvention: string; status: string; accumulated: number; parentAssetId?: string | null }
+interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; rateBasis: string; startConvention: string; status: string; accumulated: number; parentAssetId?: string | null; impaired?: number }
 interface Review { id: string; effectiveMonth: string; reason: string; openingAccumulated: number; remainingLifeMonths: number; salvageValue: number; method: string; decliningRate: number | null; rateBasis: string; prevRemainingLifeMonths: number | null; prevSalvageValue: number | null; prevMethod: string | null }
 interface Disposal { id: string; assetNo: string; assetNameAr: string; disposalDate: string; disposalType: string; proceeds: number; carryingAmount: number; gainLoss: number }
+interface HSnap { life: number; salvage: number; method: string; rate: number | null; basis: string | null }
+interface HRev { id: string; effectiveMonth: string; reason: string; createdAt: string; createdByName: string | null; source: string; old: HSnap; new: HSnap; changes: string[] }
+interface History { original: HSnap; revisions: HRev[] }
 interface PartRep { id: string; assetNo: string; assetNameAr: string; newPartAssetNo: string; replacementDate: string; costRemoved: number; accumulatedRemoved: number; carryingRemoved: number; proceeds: number; gainLoss: number; replacementCost: number; allocation: string }
 interface Component { id: string; parentAssetNo: string; componentAssetNo: string; componentNameAr: string; carvedCost: number; parentCostBefore: number; reclassJournalId: string | null }
 interface Impairment { id: string; assetNo: string; assetNameAr: string; testDate: string; carryingBefore: number; recoverableAmount: number; loss: number; basis: string }
@@ -17,6 +20,7 @@ const METHOD_AR: Record<string, string> = { straight_line: 'القسط الثا�
 const BASIS_AR: Record<string, string> = { annual_effective: 'سنوي فعلي', nominal_monthly: 'شهري (المعدل ÷ 12)' };
 const DISP_AR: Record<string, string> = { sale: 'بيع', scrap: 'إتلاف', donation: 'إهداء' };
 const CONV_AR: Record<string, string> = { in_service_month: 'من شهر بدء الاستخدام', following_month: 'من الشهر التالي', daily_prorata: 'بالأيام في الشهر الأول' };
+const snapText = (v: HSnap) => `${v.life} شهر، خردة ${v.salvage.toFixed(2)}، ${METHOD_AR[v.method] || 'غير محددة'}${v.rate != null ? `، معدل ${v.rate} (${BASIS_AR[v.basis || ''] || '-'})` : ''}`;
 const inp = 'bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-200';
 
 async function call(path: string, init?: RequestInit) {
@@ -52,6 +56,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
   const [impairments, setImpairments] = useState<Impairment[]>([]);
   const [components, setComponents] = useState<Component[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [history, setHistory] = useState<History | null>(null);
   const [periodEnd, setPeriodEnd] = useState('');
   const [preview, setPreview] = useState<{ total: number; alreadyPosted: boolean; lines: PreviewLine[] } | null>(null);
 
@@ -90,8 +95,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     setMsg('تم تسجيل الأصل'); await load();
   });
   const loadReviews = useCallback(async (assetId: string) => {
-    if (!assetId) { setReviews([]); return; }
+    if (!assetId) { setReviews([]); setHistory(null); return; }
     try { const d = await call(`/api/fixed-assets/${assetId}/reviews?companyId=${encodeURIComponent(companyId)}`); setReviews(d.reviews || []); } catch { setReviews([]); }
+    try { const h = await call(`/api/fixed-assets/${assetId}/history?companyId=${encodeURIComponent(companyId)}`); setHistory(h.history || null); } catch { setHistory(null); }
   }, [companyId]);
   useEffect(() => { void loadReviews(rf.assetId); }, [rf.assetId, loadReviews]);
   const saveReview = () => guard(async () => {
@@ -217,6 +223,15 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
               {reviews.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد مراجعات لهذا الأصل</td></tr>}
               {reviews.map((v) => <tr key={v.id} className="border-t border-slate-800 text-slate-200"><td>{v.effectiveMonth.slice(0, 7)}</td><td>{v.reason}</td><td>{v.remainingLifeMonths}</td><td>{v.salvageValue.toFixed(2)}</td><td>{METHOD_AR[v.method] || 'غير محددة'}</td><td>{v.prevRemainingLifeMonths ?? '-'} شهر / {v.prevSalvageValue != null ? v.prevSalvageValue.toFixed(2) : '-'} / {v.prevMethod ? METHOD_AR[v.prevMethod] : '-'}</td></tr>)}
             </tbody></table>)}
+        {rf.assetId && history && (
+          <div className="space-y-1" data-testid="fa-history">
+            <div className="text-slate-300 font-bold">تاريخ تقديرات الأصل (القديم والجديد لكل مراجعة)</div>
+            <table className="w-full text-right"><thead><tr className="text-slate-400"><th>تسري من</th><th>السبب</th><th>المصدر</th><th>التقدير قبل</th><th>التقدير بعد</th><th>بواسطة وتاريخ التسجيل</th></tr></thead>
+              <tbody>
+                <tr className="border-t border-slate-800 text-slate-200"><td>عند الإنشاء</td><td>التقدير الأصلي</td><td>-</td><td>-</td><td>{snapText(history.original)}</td><td>-</td></tr>
+                {history.revisions.map((v) => <tr key={v.id} className="border-t border-slate-800 text-slate-200"><td>{v.effectiveMonth.slice(0, 7)}</td><td>{v.reason}</td><td>{v.source === 'impairment' ? 'خسارة اضمحلال' : 'مراجعة'}</td><td>{snapText(v.old)}</td><td>{snapText(v.new)}</td><td>{v.createdByName || '-'} {String(v.createdAt).slice(0, 10)}</td></tr>)}
+              </tbody></table>
+          </div>)}
         {canWrite && rf.assetId && (
           <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
             <input aria-label="أول شهر تسري منه المراجعة" type="date" value={rf.effectiveMonth} onChange={(e) => setRf({ ...rf, effectiveMonth: e.target.value })} className={inp} />
@@ -261,7 +276,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
           </tbody></table>
         {canWrite && (
           <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
-            <select aria-label="الأصل الذي يُستبدل جزء منه" value={pf.assetId} onChange={(e) => setPf({ ...pf, assetId: e.target.value })} className={inp}><option value="">اختر الأصل</option>{assets.filter((a) => a.status === 'active' && !a.parentAssetId && a.accumulated > 0).map((a) => <option key={a.id} value={a.id}>{a.assetNo} {a.nameAr}</option>)}</select>
+            <select aria-label="الأصل الذي يُستبدل جزء منه" value={pf.assetId} onChange={(e) => setPf({ ...pf, assetId: e.target.value })} className={inp}><option value="">اختر الأصل</option>{assets.filter((a) => a.status === 'active' && !a.parentAssetId && a.accumulated > 0 && !((a.impaired ?? 0) > 0)).map((a) => <option key={a.id} value={a.id}>{a.assetNo} {a.nameAr}</option>)}</select>
             <input aria-label="تاريخ الاستبدال" type="date" value={pf.replacementDate} onChange={(e) => setPf({ ...pf, replacementDate: e.target.value })} className={inp} />
             <input aria-label="تكلفة الجزء القديم" inputMode="decimal" placeholder="تكلفة الجزء القديم الأصلية" value={pf.removedCost} onChange={(e) => setPf({ ...pf, removedCost: e.target.value })} className={inp} />
             <input aria-label="أساس تكلفة الجزء القديم" placeholder="من أين جاءت التكلفة (فاتورة أو تقدير وسببه)" value={pf.costBasis} onChange={(e) => setPf({ ...pf, costBasis: e.target.value })} className={inp} />

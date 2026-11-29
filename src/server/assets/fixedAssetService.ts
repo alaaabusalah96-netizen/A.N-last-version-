@@ -132,8 +132,44 @@ export class FixedAssetService {
     return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
       `SELECT id, to_char(effective_month,'YYYY-MM-DD') as "effectiveMonth", reason, opening_accumulated::float8 as "openingAccumulated",
               remaining_life_months as "remainingLifeMonths", salvage_value::float8 as "salvageValue", method, declining_rate::float8 as "decliningRate",
-              rate_basis as "rateBasis", prev_remaining_life_months as "prevRemainingLifeMonths", prev_salvage_value::float8 as "prevSalvageValue", prev_method as "prevMethod", created_at as "createdAt"
+              rate_basis as "rateBasis", prev_remaining_life_months as "prevRemainingLifeMonths", prev_salvage_value::float8 as "prevSalvageValue", prev_method as "prevMethod", prev_declining_rate::float8 as "prevDecliningRate", prev_rate_basis as "prevRateBasis", created_at as "createdAt"
          FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month`, [assetId])).rows);
+  }
+
+  /**
+   * Estimate history of one asset: the original estimate (the asset row, which reviews never change) and every review in order, each with
+   * old and new life, residual value, method, rate and rate basis. Old values come from the chain (the previous review, or the original),
+   * so the whole history can be rebuilt from the original plus the reviews. The values stored with each review are returned too, for checking.
+   */
+  async listHistory(companyId: string, assetId: string) {
+    if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
+    return withTenantTransaction(companyId, async (tx) => {
+      const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      if (!a) throw new NotFoundError('الأصل غير موجود');
+      const rows = (await tx.query<any>(
+        `SELECT r.id, to_char(r.effective_month,'YYYY-MM-DD') as "effectiveMonth", r.reason, r.remaining_life_months as life, r.salvage_value::float8 as salvage, r.method,
+                r.declining_rate::float8 as rate, r.rate_basis as basis, r.prev_remaining_life_months as "storedPrevLife", r.prev_salvage_value::float8 as "storedPrevSalvage",
+                r.prev_method as "storedPrevMethod", r.prev_declining_rate::float8 as "storedPrevRate", r.prev_rate_basis as "storedPrevBasis",
+                r.created_at as "createdAt", u.username as "createdByName", (SELECT count(*) FROM fixed_asset_impairments i WHERE i.review_id = r.id)::int as "fromImpairment"
+           FROM fixed_asset_reviews r LEFT JOIN platform_users u ON u.id = r.created_by WHERE r.asset_id = $1 ORDER BY r.effective_month`, [assetId])).rows;
+      const snap = (life: number, salvage: number, method: string, rate: number | null, basis: string | null) => ({ life, salvage, method, rate: method === 'declining_balance' ? rate : null, basis: method === 'declining_balance' ? basis : null });
+      const original = snap(a.usefulLifeMonths, a.salvageValue, a.method, a.decliningRate, a.rateBasis);
+      let prev: any = original;
+      const revisions = rows.map((r: any) => {
+        const next = snap(r.life, r.salvage, r.method, r.rate, r.basis);
+        const changes: string[] = [];
+        if (prev.life !== next.life) changes.push('life');
+        if (prev.salvage !== next.salvage) changes.push('salvage');
+        if (prev.method !== next.method) changes.push('method');
+        if (prev.rate !== next.rate) changes.push('rate');
+        if (prev.basis !== next.basis) changes.push('basis');
+        const out = { id: r.id, effectiveMonth: r.effectiveMonth, reason: r.reason, createdAt: r.createdAt, createdByName: r.createdByName ?? null, source: r.fromImpairment > 0 ? 'impairment' : 'manual',
+          old: prev, new: next, changes,
+          stored: { life: r.storedPrevLife, salvage: r.storedPrevSalvage, method: r.storedPrevMethod, rate: r.storedPrevRate, basis: r.storedPrevBasis } };
+        prev = next; return out;
+      });
+      return { assetId, original, revisions };
+    });
   }
 
   /** Review of life, residual value or method. Applies from a month after the last posted depreciation of the asset; nothing before it changes. */
@@ -179,11 +215,11 @@ export class FixedAssetService {
       if (prevRev.length) throw new ValidationError('توجد مراجعة سابقة بنفس الشهر أو بعده');
       const opening = c2(a.accumulated + a.impaired + extraImpairment);
       if (salvage >= a.cost - opening) throw new ValidationError('القيمة التخريدية يجب أن تكون أقل من القيمة الدفترية الحالية');
-      const lastPrev = (await tx.query<any>(`SELECT remaining_life_months as l, salvage_value::float8 as s, method as m FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month DESC LIMIT 1`, [assetId])).rows[0];
+      const lastPrev = (await tx.query<any>(`SELECT remaining_life_months as l, salvage_value::float8 as s, method as m, declining_rate::float8 as r, rate_basis as b FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month DESC LIMIT 1`, [assetId])).rows[0];
       const ins = await tx.query<{ id: string }>(
-        `INSERT INTO fixed_asset_reviews (company_id, asset_id, effective_month, reason, opening_accumulated, remaining_life_months, salvage_value, method, declining_rate, rate_basis, prev_remaining_life_months, prev_salvage_value, prev_method, created_by)
-         VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-        [companyId, assetId, eff, reason.slice(0, 2000), opening, life, salvage, input.method, rate, basis, lastPrev ? lastPrev.l : a.usefulLifeMonths, lastPrev ? lastPrev.s : a.salvageValue, lastPrev ? lastPrev.m : a.method, actorId]);
+        `INSERT INTO fixed_asset_reviews (company_id, asset_id, effective_month, reason, opening_accumulated, remaining_life_months, salvage_value, method, declining_rate, rate_basis, prev_remaining_life_months, prev_salvage_value, prev_method, prev_declining_rate, prev_rate_basis, created_by)
+         VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+        [companyId, assetId, eff, reason.slice(0, 2000), opening, life, salvage, input.method, rate, basis, lastPrev ? lastPrev.l : a.usefulLifeMonths, lastPrev ? lastPrev.s : a.salvageValue, lastPrev ? lastPrev.m : a.method, lastPrev ? lastPrev.r : (a.method === 'declining_balance' ? a.decliningRate : null), lastPrev ? lastPrev.b : (a.method === 'declining_balance' ? a.rateBasis : null), actorId]);
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_REVIEWED', entityType: 'fixed_asset_reviews', entityId: ins.rows[0].id, metadata: { assetId, effectiveMonth: eff, method: input.method } }, { executor: tx });
       return { id: ins.rows[0].id, effectiveMonth: eff, openingAccumulated: opening, remainingLifeMonths: life, salvageValue: salvage, method: input.method, decliningRate: rate, rateBasis: basis,
         prevRemainingLifeMonths: lastPrev ? lastPrev.l : a.usefulLifeMonths, prevSalvageValue: lastPrev ? lastPrev.s : a.salvageValue, prevMethod: lastPrev ? lastPrev.m : a.method } as any;

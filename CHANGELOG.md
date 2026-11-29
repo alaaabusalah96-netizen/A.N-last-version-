@@ -1,3 +1,8 @@
+## Estimate history of a fixed asset (migration 096, additive)
+- Each review now also keeps the previous declining rate and rate basis (two nullable columns; rollback in the migration header and runbook). Old rows are not touched: their previous values are derived from the chain of reviews.
+- New endpoint GET /api/fixed-assets/:id/history and a table on the fixed assets screen under the review form: the original estimate first, then every review with reason, source (review or impairment), who and when, and the estimate before and after (life, residual value, method, rate, basis). The history can be rebuilt from the original estimate plus the reviews (tested against the real depreciation preview).
+- Part replacement form: an asset with an impairment loss is no longer offered in the asset list (the server still refuses it with a reason).
+
 ## Replacement of a part of an asset after depreciation started (migration 095, additive)
 - New table fixed_asset_part_replacements (append-only, tenant RLS). Rollback is in the migration header and the migrations runbook.
 - Fixed assets screen: replace a part of an active asset. The user states the old part's original cost and where that figure comes from, the share of accumulated depreciation (proportional to cost unless entered), any sale proceeds, the loss or gain account, and the new part (own class, life, method). One journal entry derecognises the old part; the loss or gain goes to the account the user picks. The new part is a separate asset linked to the asset.
