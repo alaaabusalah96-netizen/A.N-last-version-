@@ -127,6 +127,7 @@
     "test:stock-expiry-1": "tsx scripts/verifyStockExpiry1.ts",
     "test:company-groups-1": "tsx scripts/verifyCompanyGroups1.ts",
     "test:group-transfers-1": "tsx scripts/verifyGroupTransfers1.ts",
+    "test:integrated-cycle-1": "tsx scripts/verifyIntegratedCycle1.ts",
     "test:standards-1": "tsx scripts/verifyStandards1.ts",
     "test:standards-2": "tsx scripts/verifyStandards2.ts",
     "test:fixed-assets-1": "tsx scripts/verifyFixedAssets1.ts",

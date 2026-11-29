@@ -178,6 +178,7 @@ const scripts = [
   'scripts/verifyStockExpiry1.ts',
   'scripts/verifyCompanyGroups1.ts',
   'scripts/verifyGroupTransfers1.ts',
+  'scripts/verifyIntegratedCycle1.ts',
   'scripts/verifyStandards1.ts',
   'scripts/verifyStandards2.ts',
   'scripts/verifyFixedAssets1.ts',
