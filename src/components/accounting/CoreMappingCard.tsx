@@ -16,6 +16,8 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [canWrite, setCanWrite] = useState<boolean>(false);
+  // Save stays off until the saved values were really read: an unread form must never overwrite the mapping with blanks.
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
     try {
       const [accRes, setRes, meRes] = await Promise.all([
         apiFetch(`/api/accounting/accounts?companyId=${encodeURIComponent(companyId)}`),
-        apiFetch(`/api/companies/${companyId}/settings`),
+        apiFetch(`/api/companies/${companyId}/settings/mapping`).then((r) => (r.ok ? r : apiFetch(`/api/companies/${companyId}/settings`))),
         apiFetch('/api/auth/me'),
       ]);
       if (accRes.ok) {
@@ -38,6 +40,9 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
         const d = await setRes.json();
         const s = d.settings || {};
         setValues({ cogsAccountId: s.cogsAccountId || '', inventoryAccountId: s.inventoryAccountId || '' });
+        setLoaded(true);
+      } else {
+        setError('تعذر قراءة الربط المحفوظ. الحفظ متوقف حتى تنجح القراءة حتى لا يُمسح الربط الحالي.');
       }
       if (meRes.ok) {
         const d = await meRes.json();
@@ -52,10 +57,12 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
   useEffect(() => {
     setValues({});
     setAccounts([]);
+    setLoaded(false);
     load();
   }, [load]);
 
   const save = async () => {
+    if (!loaded) return;
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -91,6 +98,9 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {FIELDS.map((f) => {
           const eligible = usableAccounts(accounts, f.rule);
+          const current = values[f.key] || '';
+          // A saved account that is no longer allowed for this role must stay visible, never shown as "not set".
+          const stale = current ? accounts.find((a) => a.id === current && !eligible.some((e) => e.id === a.id)) : undefined;
           return (
             <div key={f.key} className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex flex-col gap-2">
               <label className="text-xs font-bold text-slate-200">{f.labelAr}</label>
@@ -101,10 +111,12 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
                 className="bg-slate-900 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2.5 disabled:opacity-60"
               >
                 <option value="">— غير محدد —</option>
+                {stale && <option key={stale.id} value={stale.id}>{stale.code} - {stale.nameAr} (غير صالح لهذا الدور)</option>}
                 {eligible.map((a) => (
                   <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>
                 ))}
               </select>
+              {stale && <span role="alert" data-testid="core-mapping-stale" className="text-[11px] text-amber-300">الحساب المحفوظ {stale.code} ({stale.nameAr}) لا يصلح لهذا الدور (نقدية أو بنك أو عملاء أو نوع خاطئ). اختر حساباً صالحاً ثم احفظ.</span>}
               <span className="text-[10px] text-slate-400">{f.hintAr}</span>
             </div>
           );
@@ -114,7 +126,7 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
         <button
           type="button"
           onClick={save}
-          disabled={!canWrite || saving}
+          disabled={!canWrite || saving || !loaded}
           className="self-start px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold cursor-pointer"
         >
           {saving ? 'جاري الحفظ...' : 'حفظ الربط الأساسي'}

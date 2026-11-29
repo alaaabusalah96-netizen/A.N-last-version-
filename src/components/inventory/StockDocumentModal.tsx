@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -69,6 +69,9 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
   const [pasteText, setPasteText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  // The message sits at the bottom of a long form: bring it into view so a failed submit is never silent.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [error]);
 
   const needsCost = docType === 'receipt' || (docType === 'adjustment' && lines.some((l) => l.direction === 'increase'));
 
@@ -345,7 +348,7 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
             </button>
           </div>
 
-          {error && <div className="p-3 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs">{error}</div>}
+          {error && <div ref={errorRef} role="alert" aria-live="assertive" data-testid="stock-doc-error" className="p-3 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs">{error}</div>}
 
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-800 text-white text-xs font-bold rounded-xl">إلغاء</button>

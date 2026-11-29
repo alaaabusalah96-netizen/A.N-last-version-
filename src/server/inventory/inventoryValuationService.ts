@@ -1,4 +1,5 @@
 import { DbExecutor } from '../db/types.js';
+import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { defaultInventoryValuationRepository, InventoryValuationRepository } from './inventoryValuationRepository.js';
 import { defaultWarehouseRepository, WarehouseRepository } from './warehouseRepository.js';
 import { defaultItemRepository, ItemRepository } from './itemRepository.js';
@@ -3264,7 +3265,7 @@ export class InventoryValuationService {
 
       // Resolve & verify company settings GL accounts for opening valuation
       const settings = await this.companySettingsRepo.getByCompanyId(companyId, tx);
-      const inventoryAccountId = settings?.inventoryAccountId || null;
+      const inventoryAccountId = await resolveInventoryAccountId(companyId, settings?.inventoryAccountId);
       const openingEquityAccountId = settings?.openingBalanceEquityAccountId || null;
       if (!inventoryAccountId || !openingEquityAccountId) {
         throw new ValidationError(
@@ -3530,7 +3531,7 @@ export class InventoryValuationService {
 
     return await withTenantTransaction(companyId, async (tx) => {
       const settings = await this.companySettingsRepo.getByCompanyId(companyId, tx);
-      const inventoryAccountId = settings?.inventoryAccountId || null;
+      const inventoryAccountId = await resolveInventoryAccountId(companyId, settings?.inventoryAccountId);
       if (!inventoryAccountId) {
         throw new ValidationError('يجب تحديد حساب المخزون في إعدادات الشركة قبل تشغيل تسوية المخزون مع الأستاذ العام');
       }

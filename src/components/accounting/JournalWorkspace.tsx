@@ -539,8 +539,15 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                 <div>
                   <span className="text-slate-500 block">القيد العكسي:</span>
                   <span className="font-semibold text-slate-200">
-                    {selectedEntry.reversedByEntryId ? 'تم العكس' : 'لا يوجد'}
+                    {selectedEntry.reversedByEntryId
+                      ? `تم العكس بالقيد ${entries.find((e) => e.id === selectedEntry.reversedByEntryId)?.entryNo || ''}`.trim()
+                      : 'لا يوجد'}
                   </span>
+                  {entries.find((e) => e.reversedByEntryId === selectedEntry.id) && (
+                    <span className="block text-[11px] text-slate-400" data-testid="je-reverses">
+                      هذا القيد يعكس القيد {entries.find((e) => e.reversedByEntryId === selectedEntry.id)?.entryNo}
+                    </span>
+                  )}
                 </div>
               </div>
 

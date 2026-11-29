@@ -3,6 +3,7 @@ import {
   defaultSalesInvoiceRepository,
   multiplyToMinorUnits,
 } from './salesInvoiceRepository.js';
+import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
 import { computeSalesInvoiceTotals } from './salesInvoiceRepository.js';
@@ -340,7 +341,7 @@ export class SalesInvoiceService {
     );
 
     const cogsAccountId = settingsRes.rows[0]?.cogsAccountId?.trim() || '';
-    const inventoryAccountId = settingsRes.rows[0]?.inventoryAccountId?.trim() || '';
+    const inventoryAccountId = (await resolveInventoryAccountId(companyId, settingsRes.rows[0]?.inventoryAccountId)) || '';
 
     if (!cogsAccountId || !inventoryAccountId) {
       throw new ValidationError(

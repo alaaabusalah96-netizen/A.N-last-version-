@@ -1,3 +1,10 @@
+## One inventory account, sales field guard, stock document error alert (no migration)
+- One place (inventoryAccountResolver) decides which account holds stock value: the published goods-receipt mapping, otherwise company settings. Manual receipts, issues, adjustments, sales cost of goods, sales returns and valuation now agree with goods receipts.
+- Sales invoice API refuses fields it does not use (taxAmount, totalAmount...) with a clear Arabic message instead of ignoring them.
+- Core mapping card (Main defect 2): a user who owns the mapping but cannot read the full company settings got blank fields ("not set") and Save would have cleared the saved mapping. The card now reads a mapping-only endpoint (GET /settings/mapping, accounting.mapping.write) and Save stays off until the values were read.
+- Journal entry details: the reversed cell names the reversing entry number, and the reversing entry says which entry it reverses (two-way link, from the loaded list).
+- Stock document form: error message is announced (role=alert) and scrolled into view. Core mapping card shows a saved account that is no longer allowed with a warning, never as "not set".
+
 ## Stock account guard (no migration)
 - Defect from the ERP tester (company TSA-RBAC01): a manual stock receipt posted DR 1100 Cash / CR 5100 expenses because the company's inventory account setting pointed at the cash account. Saving the inventory account now rejects cash/bank accounts (by name, by code 1100, or when a cash box or bank account is linked) and accounts used for another role. Every stock posting re-checks both sides, so an old wrong setting refuses the receipt instead of posting to cash. Old wrong entries are reversed by a reversing entry, never deleted.
 

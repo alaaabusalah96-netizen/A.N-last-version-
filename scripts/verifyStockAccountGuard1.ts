@@ -15,6 +15,7 @@ import { defaultWarehouseService } from '../src/server/inventory/warehouseServic
 import { defaultItemService } from '../src/server/inventory/itemService.js';
 import { defaultStockService } from '../src/server/inventory/stockService.js';
 import { defaultStockDocumentService } from '../src/server/inventory/stockDocumentService.js';
+import { defaultConfigService } from '../src/server/config-platform/configService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
 import { defaultInventoryValuationRepository } from '../src/server/inventory/inventoryValuationRepository.js';
 
@@ -29,6 +30,9 @@ function assertLoopbackUrl(raw: string, varName: string): void {
 }
 
 async function run() {
+  const card = fs.readFileSync(path.join(process.cwd(), 'src/components/accounting/CoreMappingCard.tsx'), 'utf8');
+  const rules = fs.readFileSync(path.join(process.cwd(), 'src/lib/accountRules.ts'), 'utf8');
+  await check('SG-0 the core mapping card reads the mapping through a mapping-only endpoint (a mapping owner without settings-read no longer sees blanks), keeps Save off until the values were read, never shows a saved-but-forbidden account as "not set" (warns instead) and the inventory picker hides cash/customers', card.includes('core-mapping-stale') && fs.readFileSync(path.join(process.cwd(), 'src/components/accounting/JournalWorkspace.tsx'), 'utf8').includes('je-reverses') && card.includes('settings/mapping') && card.includes('!loaded') && fs.readFileSync(path.join(process.cwd(), 'src/server/routes/companySettingsRoutes.ts'), 'utf8').includes("get('/settings/mapping'") && card.includes('غير صالح لهذا الدور') && rules.includes("excludeCodes: ['1100', '1200']"));
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl || dbUrl.trim() === '') {
     blocked('DATABASE_URL is not set. Live stock document checks are BLOCKED.');
@@ -109,6 +113,16 @@ async function run() {
     await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id }, user.id);
     const r8 = await doc(2);
     await check('SG-8 after fixing the settings the receipt posts again', r8.lineCount === 2 && (await qty()) === 5);
+
+    // SG-9: one source of truth. A published goods-receipt mapping wins over the company settings for EVERY stock posting.
+    const inv2 = await defaultAccountService.createAccount(companyId, { code: '1410', nameAr: 'مخزون إضافي', accountType: 'asset', isPostable: true }, user.id);
+    const clr = await defaultAccountService.createAccount(companyId, { code: '2105', nameAr: 'مشتريات معلقة', accountType: 'liability', isPostable: true }, user.id);
+    await defaultConfigService.saveDraft(companyId, 'accounting.grn_mapping', { content: { inventory_account_id: inv2.id, purchases_clearing_account_id: clr.id } }, user.id);
+    await defaultConfigService.publishDraft(companyId, 'accounting.grn_mapping', { changeSummary: 'test one source of truth' }, user.id);
+    const r9 = await doc(2);
+    const lines9 = (await withTenantTransaction(companyId, (tx) => tx.query<any>(
+      `SELECT a.code, sum(l.debit)::numeric AS d FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.company_id = $1 AND l.entry_id = $2 GROUP BY a.code ORDER BY a.code`, [companyId, r9.lines[0].journalEntryId]))).rows;
+    await check('SG-9 with the published goods-receipt mapping (1410) and settings (1400), the manual receipt debits 1410, the same account as a goods receipt', Number(lines9.find((x: any) => x.code === '1410')?.d) === 20 && !lines9.some((x: any) => x.code === '1400' && Number(x.d) > 0), JSON.stringify(lines9));
   } finally {
     const cleanupUrl = process.env.MIGRATION_DATABASE_URL || dbUrl;
     if (cleanupUrl && companyIds.length > 0) {
@@ -117,6 +131,7 @@ async function run() {
         await client.connect();
         await client.query('BEGIN');
         await client.query('ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_immutable');
+        await client.query('ALTER TABLE config_registry DISABLE TRIGGER trg_config_registry_immutability');
         await client.query('ALTER TABLE journal_entries DISABLE TRIGGER trg_journal_entries_immutability');
         await client.query('ALTER TABLE journal_lines DISABLE TRIGGER trg_journal_lines_immutability');
         const del = (t: string) => client.query(`DELETE FROM ${t} WHERE company_id = ANY($1::uuid[])`, [companyIds]);
@@ -132,7 +147,7 @@ async function run() {
           'inv_valuation_reconciliations', 'inv_ma_source_events', 'inv_ma_source_balances', 'inv_cost_layers',
           'inv_valuation_movements', 'inv_valuation_balances', 'inv_item_costing_profiles', 'inv_costing_profiles',
           'journal_lines', 'journal_entries', 'inv_stock_movements', 'inv_stock_document_jobs', 'inv_stock_documents', 'inv_stock_balances',
-          'company_settings', 'accounting_periods', 'accounting_sequences', 'accounts', 'inv_items', 'inv_warehouses', 'audit_logs',
+          'config_drafts', 'config_registry', 'company_settings', 'accounting_periods', 'accounting_sequences', 'accounts', 'inv_items', 'inv_warehouses', 'audit_logs',
         ]) {
           await del(t);
         }
@@ -142,6 +157,7 @@ async function run() {
           await client.query('DELETE FROM platform_users WHERE id = ANY($1::uuid[])', [userIds]);
         }
         await client.query('ALTER TABLE audit_logs ENABLE TRIGGER audit_logs_immutable');
+        await client.query('ALTER TABLE config_registry ENABLE TRIGGER trg_config_registry_immutability');
         await client.query('ALTER TABLE journal_entries ENABLE TRIGGER trg_journal_entries_immutability');
         await client.query('ALTER TABLE journal_lines ENABLE TRIGGER trg_journal_lines_immutability');
         await client.query('COMMIT');

@@ -44,6 +44,20 @@ companySettingsRoutes.put('/settings',
   })
 );
 
+// GET /api/companies/:companyId/settings/mapping
+// The mapping fields only, for roles that own the chart mapping but may not read the whole company settings.
+companySettingsRoutes.get('/settings/mapping',
+  requireAuth,
+  requirePermission(PERMISSIONS.ACCOUNTING_MAPPING_WRITE),
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const { companyId } = req.params;
+    const settings = (await defaultCompanySettingsService.getSettings(companyId)) as unknown as Record<string, unknown>;
+    const mapping: Record<string, unknown> = {};
+    for (const k of ACCOUNT_MAPPING_FIELDS) mapping[k] = settings?.[k] ?? null;
+    return res.status(200).json({ status: 'ok', settings: mapping });
+  })
+);
+
 // PUT /api/companies/:companyId/settings/mapping
 // Accounting-mapping fields only, for roles that own the chart mapping but not the whole company settings.
 companySettingsRoutes.put('/settings/mapping',

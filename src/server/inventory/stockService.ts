@@ -1,4 +1,5 @@
 import { defaultStockRepository, StockRepository } from './stockRepository.js';
+import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { defaultWarehouseRepository, WarehouseRepository } from './warehouseRepository.js';
 import { defaultItemRepository, ItemRepository } from './itemRepository.js';
@@ -175,7 +176,7 @@ export class StockService {
     tx: DbExecutor
   ): Promise<{ inventoryAccountId: string; contraAccountId: string }> {
     const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
-    const invId = settings?.inventoryAccountId || null;
+    const invId = await resolveInventoryAccountId(companyId, settings?.inventoryAccountId);
     const contraId = overrideContraAccountId || settings?.inventoryAdjustmentAccountId || null;
 
     if (!invId || !contraId) {

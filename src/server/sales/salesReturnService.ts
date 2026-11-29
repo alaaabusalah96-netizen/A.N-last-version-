@@ -1,4 +1,5 @@
 import { SalesReturnRepository, defaultSalesReturnRepository, PersistSalesReturnLineData } from './salesReturnRepository.js';
+import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
 import { JournalRepository, defaultJournalRepository } from '../accounting/journalRepository.js';
 import { JournalService, defaultJournalService } from '../accounting/journalService.js';
@@ -148,7 +149,7 @@ export class SalesReturnService {
     );
 
     const cogsAccountId = settingsRes.rows[0]?.cogsAccountId?.trim() || '';
-    const inventoryAccountId = settingsRes.rows[0]?.inventoryAccountId?.trim() || '';
+    const inventoryAccountId = (await resolveInventoryAccountId(companyId, settingsRes.rows[0]?.inventoryAccountId)) || '';
 
     if (!cogsAccountId || !inventoryAccountId || cogsAccountId === inventoryAccountId) {
       throw new ValidationError(

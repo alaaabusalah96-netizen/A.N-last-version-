@@ -12,6 +12,7 @@ import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
 import { isUuid } from '../http/validators.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../http/errors.js';
+import { assertOnlyKnownFields } from '../http/knownFields.js';
 
 export const salesRoutes = Router();
 
@@ -232,6 +233,10 @@ salesRoutes.post(
     const user = req.user!;
     const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'deliveryId', 'invoiceDate', 'dueDate', 'memo', 'lines'], 'الفاتورة');
+    for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
+      assertOnlyKnownFields(l || {}, ['itemId', 'deliveryLineId', 'qty', 'unitPrice', 'taxRate'], 'بند الفاتورة');
+    }
     const { customerId, deliveryId, invoiceDate, dueDate, memo, lines } = req.body || {};
     const invoice = await defaultSalesInvoiceService.createInvoice(
       companyId,
