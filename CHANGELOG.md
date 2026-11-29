@@ -3,6 +3,8 @@
 - Sales invoice API refuses fields it does not use (taxAmount, totalAmount...) with a clear Arabic message instead of ignoring them.
 - Core mapping card (Main defect 2): a user who owns the mapping but cannot read the full company settings got blank fields ("not set") and Save would have cleared the saved mapping. The card now reads a mapping-only endpoint (GET /settings/mapping, accounting.mapping.write) and Save stays off until the values were read.
 - Journal entry details: the reversed cell names the reversing entry number, and the reversing entry says which entry it reverses (two-way link, from the loaded list).
+- AP aging report (Main decision, option 1): goods received and not yet invoiced (clearing account, GRNI) is its own line "بضاعة مستلمة ولم تُفوتر بعد" with the account code; it is not added to the invoiced payables total. No journal or schema change. EAS text on this classification is NOT VERIFIED (IFRS: liability recognised on receipt).
+- Cost of goods picker (tester finding): stock adjustment/count and general-expense accounts are hidden from the COGS choice (name-based convenience filter, no account sub-type exists yet; the server does not enforce it). The goods-receipt mapping form already uses the inventory filter in the repo since 14b4097; the tester's screenshot shows an older deployed build (NOT VERIFIED on a new build).
 - Stock document form: error message is announced (role=alert) and scrolled into view. Core mapping card shows a saved account that is no longer allowed with a warning, never as "not set".
 
 ## Stock account guard (no migration)

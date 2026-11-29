@@ -1928,7 +1928,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       <td className="py-3.5 px-4 font-mono font-bold text-violet-400">{item.supplierInvoiceNo}</td>
                       <td className="py-3.5 px-4 font-mono text-slate-400">{item.invoiceNo || item.invoiceId.slice(0, 8)}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{item.invoiceDate}</td>
-                      <td className="py-3.5 px-4 text-center font-mono text-slate-400">{item.dueDate || '—'}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-slate-400">{item.dueDate || <span className="text-slate-500" title="لم يُدخل تاريخ استحقاق للفاتورة. العمر محسوب من تاريخ الفاتورة.">لم يُحدد (العمر من تاريخ الفاتورة)</span>}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums">{item.invoiceTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-rose-400">{item.creditedReturnTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-emerald-400">{item.paidPaymentTotal.toFixed(2)}</td>

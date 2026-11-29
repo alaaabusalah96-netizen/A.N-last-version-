@@ -41,6 +41,9 @@ const DEFAULT_FIELD_RULES: Record<string, AccountRoleFieldRule> = {
     labelAr: 'حساب تكلفة البضاعة المباعة',
     allowedTypes: ['expense'],
     requirePostable: true,
+    // Convenience only (no account sub-type exists yet): hide expense accounts that are clearly not cost of goods,
+    // stock adjustments/counts and general/administrative expenses. The server does not enforce this.
+    excludeNamePattern: /(تسوي|جرد|فروق|عمومي|إدار|ادار)/,
   },
   purchases_clearing_account_id: {
     field: 'purchases_clearing_account_id',

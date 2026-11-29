@@ -6,6 +6,7 @@ import { ArAgingService, defaultArAgingService } from '../sales/arAgingService.j
 import { ApOpenItemsService, defaultApOpenItemsService } from '../purchasing/apOpenItemsService.js';
 import { ValidationError } from '../http/errors.js';
 import { toMinorUnits, fromMinorUnits } from '../lib/numeric.js';
+import { defaultGlMappingService } from './glMappingService.js';
 
 export interface CashSummaryRegisterItem {
   id: string;
@@ -79,6 +80,9 @@ export interface OpsArApAgingSummary {
     bucket31To60: string;
     bucket61Plus: string;
     suppliers: OpsApSupplierSummary[];
+    /** Goods received and not yet invoiced: the credit balance of the goods-receipt clearing account (GRNI). Not part of totalOpen. */
+    receivedNotInvoiced: string;
+    receivedNotInvoicedAccountCode: string | null;
   };
   netReceivablesMinusPayables: string;
 }
@@ -184,6 +188,40 @@ export class OperationalReportsService {
         this.apOpenItemsService.listOpenItems(companyId, undefined, tx),
       ]);
 
+      // GRNI: received, not yet invoiced. Read from the clearing account of the published goods-receipt mapping, else the settings.
+      let clearingId = '';
+      try {
+        const resolved = await defaultGlMappingService.resolve(companyId, 'accounting.grn_mapping');
+        clearingId = (resolved.accounts.purchases_clearing_account_id || '').trim();
+      } catch {
+        clearingId = '';
+      }
+      if (clearingId === '') {
+        const st = await tx.query<{ id: string | null }>(
+          `SELECT purchases_clearing_account_id::text AS id FROM company_settings WHERE company_id = $1`,
+          [companyId]
+        );
+        clearingId = (st.rows[0]?.id || '').trim();
+      }
+      let grniUnits = BigInt(0);
+      let grniCode: string | null = null;
+      if (clearingId !== '') {
+        const g = await tx.query<{ code: string | null; net: string }>(
+          `SELECT a.code AS code, COALESCE(SUM(l.credit - l.debit), 0)::text AS net
+             FROM accounts a
+             LEFT JOIN journal_lines l ON l.account_id = a.id AND l.company_id = a.company_id
+             LEFT JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+            WHERE a.id = $1 AND a.company_id = $2 AND (l.id IS NULL OR e.id IS NOT NULL)
+            GROUP BY a.code`,
+          [clearingId, companyId]
+        );
+        if (g.rows[0]) {
+          grniCode = g.rows[0].code;
+          grniUnits = toMinorUnits(g.rows[0].net, 2);
+          if (grniUnits < BigInt(0)) grniUnits = BigInt(0);
+        }
+      }
+
       const arTotalUnits = toMinorUnits(arReport.grandTotalOpen, 2);
       const ar030 = toMinorUnits(arReport.grandTotal0To30, 2);
       const ar3160 = toMinorUnits(arReport.grandTotal31To60, 2);
@@ -281,6 +319,8 @@ export class OperationalReportsService {
           bucket31To60: fromMinorUnits(ap3160, 2),
           bucket61Plus: fromMinorUnits(ap61Plus, 2),
           suppliers,
+          receivedNotInvoiced: fromMinorUnits(grniUnits, 2),
+          receivedNotInvoicedAccountCode: grniCode,
         },
         netReceivablesMinusPayables: fromMinorUnits(arTotalUnits - apTotalUnits, 2),
       };

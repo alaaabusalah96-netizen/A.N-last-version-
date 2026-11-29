@@ -738,6 +738,13 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                       ))}
                     </tbody>
                   </table>
+                  <div className="mt-3 text-xs bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3" data-testid="ap-grni-line">
+                    <div>
+                      <div className="text-slate-200 font-semibold">بضاعة مستلمة ولم تُفوتر بعد</div>
+                      <div className="text-slate-500 text-[11px]">التزام على استلام بضاعة قبل وصول فاتورة المورد{opsAgingData.ap.receivedNotInvoicedAccountCode ? ` (حساب ${opsAgingData.ap.receivedNotInvoicedAccountCode})` : ''}. ليس ضمن إجمالي المستحق المفوتر أعلاه، ويظهر منفصلاً في الميزانية.</div>
+                    </div>
+                    <div className="font-mono tabular-nums font-bold text-amber-400 text-sm">{opsAgingData.ap.receivedNotInvoiced ?? '0.00'}</div>
+                  </div>
                 </div>
               </div>
             </div>

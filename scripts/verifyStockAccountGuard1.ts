@@ -17,6 +17,7 @@ import { defaultStockService } from '../src/server/inventory/stockService.js';
 import { defaultStockDocumentService } from '../src/server/inventory/stockDocumentService.js';
 import { defaultConfigService } from '../src/server/config-platform/configService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
+import { defaultOperationalReportsService } from '../src/server/accounting/operationalReportsService.js';
 import { defaultInventoryValuationRepository } from '../src/server/inventory/inventoryValuationRepository.js';
 
 console.log('=== VERIFYING AN-ERP: STOCK ACCOUNT GUARD (inventory never on cash/bank/other roles) ===');
@@ -123,6 +124,12 @@ async function run() {
     const lines9 = (await withTenantTransaction(companyId, (tx) => tx.query<any>(
       `SELECT a.code, sum(l.debit)::numeric AS d FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.company_id = $1 AND l.entry_id = $2 GROUP BY a.code ORDER BY a.code`, [companyId, r9.lines[0].journalEntryId]))).rows;
     await check('SG-9 with the published goods-receipt mapping (1410) and settings (1400), the manual receipt debits 1410, the same account as a goods receipt', Number(lines9.find((x: any) => x.code === '1410')?.d) === 20 && !lines9.some((x: any) => x.code === '1400' && Number(x.d) > 0), JSON.stringify(lines9));
+
+    // SG-10: GRNI (received, not invoiced) is its own AP report line, not folded into the invoiced total (Main decision, option 1).
+    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: clr.id }, user.id);
+    await doc(2);
+    const apRep = await defaultOperationalReportsService.getArApAgingSummary(companyId);
+    await check('SG-10 AP report: invoiced open total stays 0.00 and the received-not-invoiced line shows the clearing account credits (one 2-line receipt worth 20 credited to the published clearing account 2105, same 20 as SG-9 debits)', apRep.ap.totalOpen === '0.00' && apRep.ap.receivedNotInvoiced === '20.00' && apRep.ap.receivedNotInvoicedAccountCode === '2105', JSON.stringify(apRep.ap));
   } finally {
     const cleanupUrl = process.env.MIGRATION_DATABASE_URL || dbUrl;
     if (cleanupUrl && companyIds.length > 0) {
