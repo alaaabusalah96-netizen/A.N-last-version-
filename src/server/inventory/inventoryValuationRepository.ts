@@ -18,6 +18,7 @@ import {
   CostingMethod,
 } from './inventoryValuationTypes.js';
 import { toDecimal } from '../lib/numeric.js';
+import { attachDocumentNumbers } from './documentNumbers.js';
 
 function mapProfile(r: any): CostingProfile {
   return {
@@ -872,7 +873,9 @@ export class InventoryValuationRepository {
          ORDER BY cl.effective_date ASC, cl.created_at ASC, cl.id ASC;`,
         params
       );
-      return res.rows.map(mapLayer);
+      const out = res.rows.map(mapLayer);
+      await attachDocumentNumbers(executor, companyId, out as any[]);
+      return out;
     };
     if (customExecutor) return await run(customExecutor);
     return await withTenantTransaction(companyId, run);
@@ -1112,7 +1115,9 @@ export class InventoryValuationRepository {
          LIMIT $${params.length};`,
         params
       );
-      return res.rows.map(mapMovement);
+      const out = res.rows.map(mapMovement);
+      await attachDocumentNumbers(executor, companyId, out as any[]);
+      return out;
     };
     if (customExecutor) return await run(customExecutor);
     return await withTenantTransaction(companyId, run);
@@ -1369,7 +1374,9 @@ export class InventoryValuationRepository {
          ORDER BY ca.created_at DESC;`,
         [companyId]
       );
-      return res.rows.map(mapAdjustment);
+      const out = res.rows.map(mapAdjustment);
+      await attachDocumentNumbers(executor, companyId, out as any[]);
+      return out;
     };
     if (customExecutor) return await run(customExecutor);
     return await withTenantTransaction(companyId, run);
@@ -1514,7 +1521,9 @@ export class InventoryValuationRepository {
          ORDER BY ov.created_at DESC;`,
         [companyId]
       );
-      return res.rows.map(mapOpening);
+      const out = res.rows.map(mapOpening);
+      await attachDocumentNumbers(executor, companyId, out as any[]);
+      return out;
     };
     if (customExecutor) return await run(customExecutor);
     return await withTenantTransaction(companyId, run);

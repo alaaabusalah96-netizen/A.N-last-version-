@@ -54,6 +54,8 @@ export interface ValuationBalance {
 }
 
 export interface CostLayer {
+  sourceNo?: string | null;
+  originSourceNo?: string | null;
   id: string;
   companyId: string;
   warehouseId: string;
@@ -79,6 +81,8 @@ export interface CostLayer {
 }
 
 export interface ValuationMovement {
+  sourceNo?: string | null;
+  journalEntryNo?: string | null;
   id: string;
   companyId: string;
   warehouseId: string;
@@ -116,6 +120,7 @@ export interface CostAllocationRecord {
 }
 
 export interface CostAdjustmentRecord {
+  journalEntryNo?: string | null;
   id: string;
   companyId: string;
   sourceType: string;
@@ -160,6 +165,7 @@ export interface OpeningValuationInput {
 }
 
 export interface OpeningValuationRecord {
+  journalEntryNo?: string | null;
   id: string;
   companyId: string;
   warehouseId: string;

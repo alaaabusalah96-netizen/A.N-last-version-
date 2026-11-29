@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { docNo } from '../docNo.js';
+import { docNo, sourceLabelAr } from '../docNo.js';
 
 describe('docNo', () => {
   it('shows the number when there is one', () => {
@@ -15,6 +15,14 @@ describe('docNo', () => {
   });
 });
 
+describe('sourceLabelAr', () => {
+  it('names the kind in Arabic and adds the number when there is one, never an id', () => {
+    expect(sourceLabelAr('GRN', 'GRN-000005')).toBe('استلام GRN-000005');
+    expect(sourceLabelAr('WAREHOUSE_TRANSFER', null)).toBe('تحويل مخزني');
+    expect(sourceLabelAr('SOMETHING_NEW', '')).toBe('مستند آخر');
+  });
+});
+
 describe('screens never show an id fragment as a document number', () => {
   const walk = (d: string, acc: string[] = []): string[] => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
@@ -23,12 +31,12 @@ describe('screens never show an id fragment as a document number', () => {
     }
     return acc;
   };
-  it('no "<something>No || <id>.slice(0, 8)" fallback and no draft label built from an id', () => {
+  it('no id fragment (slice(0, 8)) of any kind and no draft label built from an id', () => {
     const bad: string[] = [];
     for (const f of walk('src/components')) {
       const src = fs.readFileSync(f, 'utf8');
       src.split('\n').forEach((line, i) => {
-        if (/(No|no)\)?\s*\|\|\s*[^|]*\.slice\(0, ?8\)/.test(line) || /مسودة \(\$\{/.test(line)) bad.push(`${f}:${i + 1}`);
+        if (/\.slice\(0, ?8\)/.test(line) || /مسودة \(\$\{/.test(line)) bad.push(`${f}:${i + 1}`);
       });
     }
     expect(bad).toEqual([]);

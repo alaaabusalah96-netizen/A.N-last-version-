@@ -16,6 +16,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo, sourceLabelAr } from '../../lib/docNo.js';
 
 interface ValuationBalance {
   warehouseId: string;
@@ -96,6 +97,8 @@ interface CostLayer {
   totalCost: number;
   sourceType: string;
   sourceId: string;
+  sourceNo?: string | null;
+  originSourceNo?: string | null;
   originLayerId?: string | null;
   originSourceType?: string | null;
   originSourceId?: string | null;
@@ -117,6 +120,8 @@ interface ValuationMovement {
   totalCost: number;
   sourceType: string;
   sourceId: string;
+  sourceNo?: string | null;
+  journalEntryNo?: string | null;
   journalEntryId?: string | null;
   reason?: string | null;
   costSource?: string | null;
@@ -152,6 +157,7 @@ interface CostAdjustment {
   status: string;
   reason?: string | null;
   journalEntryId?: string | null;
+  journalEntryNo?: string | null;
   createdAt: string;
 }
 
@@ -172,6 +178,7 @@ interface OpeningValuation {
   evidenceRef?: string | null;
   rejectionReason?: string | null;
   journalEntryId?: string | null;
+  journalEntryNo?: string | null;
   createdAt: string;
 }
 
@@ -461,7 +468,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'فشل اعتماد التقييم الافتتاحي');
 
-      setSuccess(`تم اعتماد التقييم الافتتاحي وترحيل القيد المحاسبي (${data.opening.journalEntryId || '—'})`);
+      setSuccess(`تم اعتماد التقييم الافتتاحي وترحيل القيد المحاسبي`);
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطأ أثناء اعتماد التقييم الافتتاحي');
@@ -994,10 +1001,10 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                         <td className="py-3 px-4">{l.warehouseNameAr}</td>
                         <td className="py-3 px-4 font-mono">{l.itemCode}</td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-300">
-                          {l.sourceType}:{l.sourceId.slice(0, 8)}
+                          {sourceLabelAr(l.sourceType, l.sourceNo)}
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] text-purple-300">
-                          {l.originSourceType || l.sourceType}:{(l.originSourceId || l.sourceId).slice(0, 8)}
+                          {l.originSourceType ? sourceLabelAr(l.originSourceType, l.originSourceNo) : sourceLabelAr(l.sourceType, l.sourceNo)}
                         </td>
                         <td className="py-3 px-4 text-center font-mono">{l.originalQty}</td>
                         <td className="py-3 px-4 text-center font-mono font-bold text-emerald-400">{l.remainingQty}</td>
@@ -1063,11 +1070,11 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                       <td className="py-3 px-4 text-center font-mono">{m.qty}</td>
                       <td className="py-3 px-4 text-center font-mono font-bold text-white">{m.totalCost}</td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-300">
-                        {m.sourceType}:{m.sourceId.slice(0, 8)}
+                        {sourceLabelAr(m.sourceType, m.sourceNo)}
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px]">
                         {m.journalEntryId ? (
-                          <span className="text-emerald-400">{m.journalEntryId.slice(0, 8)}</span>
+                          <span className="text-emerald-400">{docNo(m.journalEntryNo, '—')}</span>
                         ) : m.movementType === 'TRANSFER_IN' || m.movementType === 'TRANSFER_OUT' ? (
                           <span className="text-slate-500">تحويل داخلي</span>
                         ) : (
@@ -1132,7 +1139,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                       <td className="py-3 px-4 text-center font-mono text-indigo-300">{adj.remainingAllocation}</td>
                       <td className="py-3 px-4 text-center font-mono text-amber-300">{adj.consumedAllocation}</td>
                       <td className="py-3 px-4 font-mono text-[11px] text-emerald-400">
-                        {adj.journalEntryId ? adj.journalEntryId.slice(0, 8) : 'غير مربوط'}
+                        {adj.journalEntryId ? docNo(adj.journalEntryNo, '—') : 'غير مربوط'}
                       </td>
                     </tr>
                   ))
@@ -1223,7 +1230,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                             </div>
                           ) : (
                             <span className="font-mono text-[11px] text-slate-400">
-                              {o.journalEntryId ? `JE: ${o.journalEntryId.slice(0, 8)}` : '—'}
+                              {o.journalEntryId ? `قيد ${docNo(o.journalEntryNo, '—')}` : '—'}
                             </span>
                           )}
                         </td>
