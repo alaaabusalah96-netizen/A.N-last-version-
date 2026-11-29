@@ -6,7 +6,7 @@ import { defaultAuditService } from '../audit/auditService.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
 import { defaultJournalService } from '../accounting/journalService.js';
 import { defaultStandardsService } from '../standards/standardsService.js';
-import { DeprAsset, DeprMethod, DeprReview, RateBasis, StartConvention, isMonthEnd, monthlyChargeWithReviews, monthIndex } from './depreciation.js';
+import { DeprAsset, DeprMethod, DeprReview, RateBasis, StartConvention, isMonthEnd, monthlyChargeWithReviews, monthIndex, fullSchedule } from './depreciation.js';
 
 const METHODS: DeprMethod[] = ['straight_line', 'declining_balance'];
 const RATE_BASES: RateBasis[] = ['annual_effective', 'nominal_monthly'];
@@ -19,7 +19,8 @@ const ASSET_COLS = `a.id, a.class_id as "classId", c.code as "classCode", c.name
   (COALESCE((SELECT l.accumulated_after FROM fixed_asset_depr_lines l WHERE l.asset_id = a.id ORDER BY l.period_end DESC LIMIT 1),0)
     - COALESCE((SELECT sum(r.accumulated_removed) FROM fixed_asset_part_replacements r WHERE r.asset_id = a.id
         AND r.after_period_end IS NOT DISTINCT FROM (SELECT max(l2.period_end) FROM fixed_asset_depr_lines l2 WHERE l2.asset_id = a.id)),0))::float8 as "accumulated",
-  COALESCE((SELECT sum(i.loss) FROM fixed_asset_impairments i WHERE i.asset_id = a.id),0)::float8 as "impaired"`;
+  (COALESCE((SELECT sum(i.loss) FROM fixed_asset_impairments i WHERE i.asset_id = a.id),0)
+    - COALESCE((SELECT sum(v.amount) FROM fixed_asset_impairment_reversals v WHERE v.asset_id = a.id),0))::float8 as "impaired"`;
 const c2 = (n: number) => Math.round(n * 100) / 100;
 
 function validDate(s: unknown, label: string): string {
@@ -150,7 +151,7 @@ export class FixedAssetService {
         `SELECT r.id, to_char(r.effective_month,'YYYY-MM-DD') as "effectiveMonth", r.reason, r.remaining_life_months as life, r.salvage_value::float8 as salvage, r.method,
                 r.declining_rate::float8 as rate, r.rate_basis as basis, r.prev_remaining_life_months as "storedPrevLife", r.prev_salvage_value::float8 as "storedPrevSalvage",
                 r.prev_method as "storedPrevMethod", r.prev_declining_rate::float8 as "storedPrevRate", r.prev_rate_basis as "storedPrevBasis",
-                r.created_at as "createdAt", u.username as "createdByName", (SELECT count(*) FROM fixed_asset_impairments i WHERE i.review_id = r.id)::int as "fromImpairment"
+                r.created_at as "createdAt", u.username as "createdByName", ((SELECT count(*) FROM fixed_asset_impairments i WHERE i.review_id = r.id) + (SELECT count(*) FROM fixed_asset_impairment_reversals v WHERE v.review_id = r.id))::int as "fromImpairment"
            FROM fixed_asset_reviews r LEFT JOIN platform_users u ON u.id = r.created_by WHERE r.asset_id = $1 ORDER BY r.effective_month`, [assetId])).rows;
       const snap = (life: number, salvage: number, method: string, rate: number | null, basis: string | null) => ({ life, salvage, method, rate: method === 'declining_balance' ? rate : null, basis: method === 'declining_balance' ? basis : null });
       const original = snap(a.usefulLifeMonths, a.salvageValue, a.method, a.decliningRate, a.rateBasis);
@@ -236,7 +237,7 @@ export class FixedAssetService {
   /**
    * Impairment loss (IAS 36 para 59-63, opened on ifrs.org): the company enters the recoverable amount; the loss is carrying amount less recoverable
    * amount, posted to profit or loss, and depreciation is revised for the future from a month the company enters (new remaining life and residual value).
-   * Reversal of an impairment loss is not built.
+   * Reversal of an impairment loss: see reverseImpairment.
    */
   async recordImpairment(companyId: string, assetId: string, input: any, actorId: string, isPlatformAdmin = false) {
     if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
@@ -273,6 +274,73 @@ export class FixedAssetService {
          VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [companyId, assetId, date, carrying, recoverable, loss, basis.slice(0, 2000), input.lossAccountId, jid, rev.id, actorId]);
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_IMPAIRED', entityType: 'fixed_asset_impairments', entityId: ins.rows[0].id, metadata: { assetId, loss, recoverable } }, { executor: tx });
       return { id: ins.rows[0].id, journalEntryId: jid, carryingBefore: carrying, recoverableAmount: recoverable, loss };
+    });
+  }
+
+  async listImpairmentReversals(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT v.id, a.asset_no as "assetNo", a.name_ar as "assetNameAr", to_char(v.test_date,'YYYY-MM-DD') as "testDate", v.carrying_before::float8 as "carryingBefore",
+              v.recoverable_amount::float8 as "recoverableAmount", v.cap_carrying::float8 as "capCarrying", v.amount::float8 as amount, v.basis, v.journal_entry_id as "journalEntryId", v.created_at as "createdAt"
+         FROM fixed_asset_impairment_reversals v JOIN fixed_assets a ON a.id = v.asset_id ORDER BY v.test_date DESC, v.created_at DESC`)).rows);
+  }
+
+  /**
+   * Reversal of an impairment loss (IAS 36 para 110-121, AASB 136 equivalent). Allowed only when the company states that an estimate used for the
+   * recoverable amount changed since the last loss (para 114), not merely the passing of time (para 116). The reversal is limited so the carrying amount
+   * does not exceed what it would have been, net of depreciation, had no impairment been recognised (para 117): the cap is the cost less the accumulated
+   * depreciation of the ORIGINAL schedule up to the last posted month. Profit or loss (para 119). Depreciation is revised for the future (para 121).
+   * Assets whose schedule cannot be replayed safely (a manual review that is not from an impairment, part replacements) are refused, not guessed.
+   * Goodwill is never reversed (para 124): the system holds no goodwill asset, and the class code of the asset is checked as well.
+   */
+  async reverseImpairment(companyId: string, assetId: string, input: any, actorId: string, isPlatformAdmin = false) {
+    if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
+    const date = validDate(input?.testDate, 'تاريخ تقدير الرد');
+    const recoverable = money(input?.recoverableAmount, 'المبلغ القابل للاسترداد الجديد', false);
+    const basis = String(input?.basis ?? '').trim();
+    if (!basis) throw new ValidationError('أساس الرد مطلوب: ما التقدير الذي تغيّر منذ آخر خسارة اضمحلال (مثلاً: ارتفاع القيمة العادلة، تحسّن الأداء المتوقع، تعديل معدل الخصم لسبب غير مرور الوقت)');
+    if (/^\s*(مرور\s+(ال)?وقت|تقادم|time\s+passing|unwinding)\s*$/i.test(basis)) throw new ValidationError('مرور الوقت وحده لا يبرر رد الاضمحلال. اذكر التقدير الذي تغيّر فعلاً');
+    if (typeof input?.gainAccountId !== 'string' || !isUuid(input.gainAccountId)) throw new ValidationError('اختر حساب إيراد رد خسارة الاضمحلال');
+    const p = this.parseReview(assetId, { effectiveMonth: input?.effectiveMonth, reason: 'رد اضمحلال: ' + basis, remainingLifeMonths: input?.remainingLifeMonths, salvageValue: input?.salvageValue, method: input?.method, decliningRate: input?.decliningRate, rateBasis: input?.rateBasis });
+    return withTenantTransaction(companyId, async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      const a = (await tx.query<any>(
+        `SELECT ${ASSET_COLS}, c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      if (!a) throw new NotFoundError('الأصل غير موجود');
+      if (/goodwill|شهرة/i.test(String(a.classCode) + ' ' + String(a.classNameAr) + ' ' + String(a.nameAr))) throw new ValidationError('خسارة اضمحلال الشهرة لا تُرد أبداً');
+      if (a.status !== 'active') throw new ValidationError('رد الاضمحلال لأصل نشط (غير مستبعد وغير مهلك بالكامل)');
+      if (a.impaired <= 0) throw new ValidationError('لا توجد خسارة اضمحلال قائمة على هذا الأصل ليُرد منها شيء');
+      if (date < a.acquisitionDate) throw new ValidationError('تاريخ التقدير لا يسبق تاريخ الاقتناء');
+      const repl = await tx.query(`SELECT 1 FROM fixed_asset_part_replacements WHERE asset_id = $1 LIMIT 1`, [assetId]);
+      if (repl.rows.length) throw new ValidationError('لهذا الأصل استبدال أجزاء. حدّ الرد غير قابل للحساب الآلي، راجع المحاسب');
+      const manual = await tx.query(`SELECT 1 FROM fixed_asset_reviews r WHERE r.asset_id = $1
+        AND NOT EXISTS (SELECT 1 FROM fixed_asset_impairments i WHERE i.review_id = r.id) AND NOT EXISTS (SELECT 1 FROM fixed_asset_impairment_reversals v WHERE v.review_id = r.id) LIMIT 1`, [assetId]);
+      if (manual.rows.length) throw new ValidationError('لهذا الأصل مراجعة يدوية للعمر أو التخريدية غير مرتبطة باضمحلال. حدّ الرد غير قابل للحساب الآلي، راجع المحاسب');
+      const last = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d;
+      if (last && date < last) throw new ValidationError('تاريخ التقدير يسبق إهلاكاً مرحَّلاً لهذا الأصل. القيمة الدفترية تُحتسب بعد آخر إهلاك مرحَّل');
+      const testMonthEnd = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).toISOString().slice(0, 10);
+      const depStarted = monthIndex({ inServiceDate: a.inServiceDate, startConvention: a.startConvention }, testMonthEnd) >= 0;
+      if (depStarted && (!last || last < testMonthEnd)) throw new ValidationError('رحّل إهلاك شهر تاريخ التقدير أولاً. القيمة الدفترية تُحتسب بعد الإهلاك حتى التاريخ');
+      const carrying = c2(a.cost - a.accumulated - a.impaired);
+      const hyp = fullSchedule({ cost: a.cost, salvageValue: a.salvageValue, usefulLifeMonths: a.usefulLifeMonths, method: a.method, decliningRate: a.decliningRate, rateBasis: a.rateBasis, startConvention: a.startConvention, inServiceDate: a.inServiceDate } as any)
+        .filter((x) => !!last && x.periodEnd <= last).reduce((m, x) => Math.max(m, x.accumulated), 0);
+      const cap = c2(a.cost - hyp);
+      if (recoverable <= carrying) throw new ValidationError(`لا يوجد ما يُرد: المبلغ القابل للاسترداد الجديد ${recoverable.toFixed(2)} لا يزيد على القيمة الدفترية ${carrying.toFixed(2)}`);
+      if (cap <= carrying) throw new ValidationError(`القيمة الدفترية ${carrying.toFixed(2)} بلغت الحد الأقصى للرد ${cap.toFixed(2)} (القيمة التي كانت ستكون بلا اضمحلال)`);
+      const target = Math.min(recoverable, cap);
+      const amount = c2(target - carrying);
+      const capped = recoverable > cap;
+      await this.checkAccount(companyId, input.gainAccountId, ['revenue'], 'حساب إيراد رد الاضمحلال', tx);
+      const rev = await this.insertReviewTx(companyId, assetId, p, actorId, tx, -amount);
+      const draft = await defaultJournalService.createDraftEntry(companyId, { entryDate: date, memo: `رد اضمحلال أصل ثابت ${a.assetNo} ${a.nameAr}`, lines: [
+        { accountId: a.accumAccountId, debit: amount, credit: 0, lineMemo: 'رد مجمع اضمحلال الأصل' },
+        { accountId: input.gainAccountId, debit: 0, credit: amount, lineMemo: 'إيراد رد خسارة اضمحلال' }] } as any, actorId, isPlatformAdmin, tx);
+      const posted = await defaultJournalService.postEntry(companyId, draft.id, actorId, isPlatformAdmin, tx);
+      const jid = (posted as any).id ?? draft.id;
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_asset_impairment_reversals (company_id, asset_id, test_date, carrying_before, recoverable_amount, cap_carrying, amount, basis, gain_account_id, journal_entry_id, review_id, created_by)
+         VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [companyId, assetId, date, carrying, recoverable, cap, amount, basis.slice(0, 2000), input.gainAccountId, jid, rev.id, actorId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_IMPAIRMENT_REVERSED', entityType: 'fixed_asset_impairment_reversals', entityId: ins.rows[0].id, metadata: { assetId, amount, cap, capped } }, { executor: tx });
+      return { id: ins.rows[0].id, journalEntryId: jid, carryingBefore: carrying, capCarrying: cap, recoverableAmount: recoverable, amount, capped };
     });
   }
 
@@ -558,7 +626,7 @@ export class FixedAssetService {
       for (const l of lines) {
         await tx.query(`INSERT INTO fixed_asset_depr_lines (company_id, run_id, asset_id, period_end, amount, accumulated_after) VALUES ($1,$2,$3,$4::date,$5,$6)`,
           [companyId, run.rows[0].id, l.assetId, periodEnd, l.amount, l.accumulatedAfter]);
-        const a = (await tx.query<any>(`SELECT cost::float8 as cost, salvage_value::float8 as s, COALESCE((SELECT sum(i.loss) FROM fixed_asset_impairments i WHERE i.asset_id = fixed_assets.id),0)::float8 as imp FROM fixed_assets WHERE id = $1`, [l.assetId])).rows[0];
+        const a = (await tx.query<any>(`SELECT cost::float8 as cost, salvage_value::float8 as s, (COALESCE((SELECT sum(i.loss) FROM fixed_asset_impairments i WHERE i.asset_id = fixed_assets.id),0) - COALESCE((SELECT sum(v.amount) FROM fixed_asset_impairment_reversals v WHERE v.asset_id = fixed_assets.id),0))::float8 as imp FROM fixed_assets WHERE id = $1`, [l.assetId])).rows[0];
         if (c2(a.cost - a.s - l.accumulatedAfter - a.imp) <= 0) await tx.query(`UPDATE fixed_assets SET status = 'fully_depreciated' WHERE id = $1`, [l.assetId]);
       }
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_DEPRECIATION_POSTED', entityType: 'fixed_asset_depr_runs', entityId: run.rows[0].id, metadata: { periodEnd, total, assets: lines.length } }, { executor: tx });

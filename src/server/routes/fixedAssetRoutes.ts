@@ -88,6 +88,14 @@ fixedAssetRoutes.get('/impairments', requireAuth, wrap(async (req: Authenticated
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
   return res.status(200).json({ status: 'ok', impairments: await defaultFixedAssetService.listImpairments(companyId) });
 }));
+fixedAssetRoutes.get('/impairment-reversals', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
+  return res.status(200).json({ status: 'ok', reversals: await defaultFixedAssetService.listImpairmentReversals(companyId) });
+}));
+fixedAssetRoutes.post('/:id/impairment-reversal', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
+  return res.status(201).json({ status: 'ok', reversal: await defaultFixedAssetService.reverseImpairment(companyId, String(req.params.id), req.body || {}, req.user!.id, isPA(req)) });
+}));
 fixedAssetRoutes.post('/:id/impairment', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
   return res.status(201).json({ status: 'ok', impairment: await defaultFixedAssetService.recordImpairment(companyId, String(req.params.id), req.body || {}, req.user!.id, isPA(req)) });

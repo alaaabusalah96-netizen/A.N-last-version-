@@ -5,11 +5,13 @@ const COMPANY = process.env.E2E_COMPANY_NAME || 'شركة e2e أصول';
 const ADMIN = process.env.E2E_ASSETS_ADMIN_USERNAME || '';
 const PASS = process.env.E2E_ASSETS_PASSWORD || '';
 
-async function openAssets(page: Page, user: string, pass: string) {
+async function openAssets(page: Page, user: string, pass: string, relogin = true) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.locator('input[type="text"]').fill(user);
-  await page.locator('input[type="password"]').fill(pass);
-  await page.locator('button[type="submit"]').click();
+  if (relogin) {
+    await page.locator('input[type="text"]').fill(user);
+    await page.locator('input[type="password"]').fill(pass);
+    await page.locator('button[type="submit"]').click();
+  }
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
   await page.locator('aside').getByRole('button', { name: 'الأصول الثابتة', exact: true }).click();
   const sel = page.getByLabel('الشركة').first();
@@ -112,6 +114,39 @@ test('sale of an asset from the screen shows the gain', async ({ page }) => {
   await expect.poll(() => msg(page), { timeout: 20_000 }).toContain('تم استبعاد الأصل');
   expect(await msg(page)).toContain('القيمة الدفترية 57000.00'); expect(await msg(page)).toContain('ربح 1000.00');
   await expect(page.locator('[data-testid=fa-disposal] tbody')).toContainText('SELL-1');
+});
+
+test('impairment reversal from the screen: refusal in plain Arabic, then a reversal that stops at the cap', async ({ page }) => {
+  await openAssets(page, ADMIN, PASS);
+  const companies = await api(page, 'GET', '/api/companies');
+  const co = (companies.j.companies || []).find((c: any) => String(c.nameAr).includes(COMPANY));
+  expect(co, 'seeded company exists').toBeTruthy();
+  const run = await api(page, 'POST', '/api/fixed-assets/depreciation/run', { companyId: co.id, periodEnd: '2026-04-30' });
+  expect(run.s, JSON.stringify(run.j).slice(0, 200)).toBe(201);
+  await openAssets(page, ADMIN, PASS, false);
+  const sec = page.locator('[data-testid=fa-impairment]');
+  await sec.getByLabel('الأصل المضمحل').selectOption({ label: 'IMP-1 IMP-1' }).catch(async () => {
+    const o = await sec.getByLabel('الأصل المضمحل').locator('option').allTextContents();
+    await sec.getByLabel('الأصل المضمحل').selectOption({ label: o.find((x) => x.startsWith('IMP-1'))! });
+  });
+  await sec.getByLabel('تاريخ اختبار الاضمحلال').fill('2026-04-30');
+  await sec.getByLabel('المبلغ القابل للاسترداد').fill('20000');
+  await sec.getByRole('button', { name: 'رد خسارة اضمحلال' }).click();
+  await expect.poll(() => msg(page), { timeout: 20_000 }).toContain('أساس الرد مطلوب');
+  expect(await msg(page)).not.toMatch(/content\.|undefined|\[object|Error:/);
+  await sec.getByLabel('أساس التقدير').fill('ارتفاع القيمة العادلة بعد تغيّر سعر السوق');
+  await sec.getByRole('button', { name: 'رد خسارة اضمحلال' }).click();
+  await expect.poll(() => msg(page), { timeout: 20_000 }).toContain('حساب إيراد');
+  const go = await sec.getByLabel('حساب إيراد رد الاضمحلال').locator('option').allTextContents();
+  await sec.getByLabel('حساب إيراد رد الاضمحلال').selectOption({ label: go.find((x) => x.startsWith('4410'))! });
+  await sec.getByLabel('أول شهر للإهلاك بعد الاضمحلال').fill('2026-05-01');
+  await sec.getByLabel('العمر المتبقي بعد الاضمحلال بالأشهر').fill('8');
+  await sec.getByLabel('طريقة الإهلاك بعد الاضمحلال').selectOption('straight_line');
+  await sec.getByRole('button', { name: 'رد خسارة اضمحلال' }).click();
+  await expect.poll(() => msg(page), { timeout: 20_000 }).toContain('تم رد خسارة اضمحلال 3000.00');
+  expect(await msg(page)).toContain('الحد الأقصى');
+  await expect(page.locator('[data-testid=fa-reversals] tbody')).toContainText('IMP-1');
+  await expect(page.locator('[data-testid=fa-reversals] tbody')).toContainText('8000.00');
 });
 
 test('a read-only user sees the tables but no write forms', async ({ page, browser }: { page: Page; browser: Browser }) => {

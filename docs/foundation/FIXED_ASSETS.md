@@ -45,7 +45,8 @@ See MIGRATIONS_RUNBOOK.md, 089.
 - The company enters the recoverable amount and its basis. The system does not compute value in use and has no default rates.
 - Entry: debit the company's impairment expense account, credit the class accumulated depreciation account. The asset carries `impaired` separately from accumulated depreciation; carrying amount = cost - accumulated depreciation - impaired. Disposal uses both.
 - A review (new remaining life, residual value, method) is saved in the same transaction and applies from a month with no posted depreciation, so later months depreciate the revised carrying amount.
-- NOT BUILT: reversal of an impairment loss (the paragraphs were not retrieved), cash-generating units and goodwill, revalued assets, EAS impairment text (not verified).
+- BUILT (migration 098, scripts/verifyFixedAssets8.ts): reversal of an impairment loss. Source read in full: AASB 136 "Reversing an impairment loss" (para 110-125, https://standards.aasb.gov.au/node/3224), the Australian equivalent of IAS 36 in these paragraphs. The ifrs.org text itself was not read, so the paragraph numbers are NOT VERIFIED against IFRS. Rules applied: the company states what estimate changed (time passing alone is refused); the reversal stops at the carrying amount the asset would have had without the impairment (the cap is replayed from the original schedule); profit or loss; depreciation revised for the future; goodwill never reversed. Assets with a manual review not linked to an impairment, or with part replacements, are refused (cap not computable automatically).
+- NOT BUILT: reversal for a cash-generating unit (pro rata allocation, excluding goodwill), revalued assets, revalued assets, EAS impairment text (not verified).
 
 ## Hardening (after C4a-4)
 - Impairment requires posted depreciation through the test month for an asset that has started depreciating. Earlier live test data (LT-002 impairment dated 2026-12-01) was booked before this rule.

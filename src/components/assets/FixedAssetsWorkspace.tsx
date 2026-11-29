@@ -48,12 +48,13 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
   const [disposals, setDisposals] = useState<Disposal[]>([]);
   const kf0 = { parentId: '', assetNo: '', nameAr: '', cost: '', classId: '', usefulLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '', startConvention: '', note: '' };
   const [kf, setKf] = useState(kf0);
-  const mf0 = { assetId: '', testDate: '', recoverableAmount: '', basis: '', lossAccountId: '', effectiveMonth: '', remainingLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '' };
+  const mf0 = { assetId: '', testDate: '', recoverableAmount: '', basis: '', lossAccountId: '', gainAccountId: '', effectiveMonth: '', remainingLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '' };
   const [mf, setMf] = useState(mf0);
   const pf0 = { assetId: '', replacementDate: '', removedCost: '', costBasis: '', accumulatedRemoved: '', proceeds: '0', proceedsAccountId: '', gainLossAccountId: '', newAssetNo: '', newNameAr: '', newCost: '', newClassId: '', newLife: '', newSalvage: '0', newMethod: '', newDecliningRate: '', newRateBasis: '', newConvention: '', note: '' };
   const [pf, setPf] = useState(pf0);
   const [partReps, setPartReps] = useState<PartRep[]>([]);
   const [impairments, setImpairments] = useState<Impairment[]>([]);
+  const [reversals, setReversals] = useState<Array<{ id: string; assetNo: string; assetNameAr: string; testDate: string; carryingBefore: number; recoverableAmount: number; capCarrying: number; amount: number; basis: string }>>([]);
   const [components, setComponents] = useState<Component[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [history, setHistory] = useState<History | null>(null);
@@ -71,9 +72,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const q = `companyId=${encodeURIComponent(companyId)}`;
     setErr('');
     try {
-      const [c, a, r, ac, dp, cp, ip, pr] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
-        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] })), call(`/api/fixed-assets/components?${q}`).catch(() => ({ components: [] })), call(`/api/fixed-assets/impairments?${q}`).catch(() => ({ impairments: [] })), call(`/api/fixed-assets/part-replacements?${q}`).catch(() => ({ replacements: [] }))]);
-      setDisposals(dp.disposals || []); setComponents(cp.components || []); setImpairments(ip.impairments || []); setPartReps(pr.replacements || []);
+      const [c, a, r, ac, dp, cp, ip, pr, rv] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
+        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] })), call(`/api/fixed-assets/components?${q}`).catch(() => ({ components: [] })), call(`/api/fixed-assets/impairments?${q}`).catch(() => ({ impairments: [] })), call(`/api/fixed-assets/part-replacements?${q}`).catch(() => ({ replacements: [] })), call(`/api/fixed-assets/impairment-reversals?${q}`).catch(() => ({ reversals: [] }))]);
+      setDisposals(dp.disposals || []); setComponents(cp.components || []); setImpairments(ip.impairments || []); setPartReps(pr.replacements || []); setReversals(rv.reversals || []);
       setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []); setAccounts(ac.accounts || []);
     } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التحميل'); }
   }, [companyId]);
@@ -144,6 +145,14 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     if (mf.method === 'declining_balance') { body.decliningRate = mf.decliningRate.trim(); body.rateBasis = mf.rateBasis || undefined; }
     const d = await call(`/api/fixed-assets/${mf.assetId}/impairment`, { method: 'POST', body: JSON.stringify(body) });
     setMsg(`تم تسجيل خسارة الاضمحلال ${d.impairment.loss.toFixed(2)} من قيمة دفترية ${d.impairment.carryingBefore.toFixed(2)}، وسيُحسب الإهلاك على القيمة الجديدة من الشهر المحدد`);
+    setMf(mf0); await load();
+  });
+  const saveReversal = () => guard(async () => {
+    const body: any = { companyId, testDate: mf.testDate, recoverableAmount: mf.recoverableAmount.trim(), basis: mf.basis, gainAccountId: mf.gainAccountId || undefined, effectiveMonth: mf.effectiveMonth,
+      remainingLifeMonths: mf.remainingLifeMonths === '' ? undefined : Number(mf.remainingLifeMonths), salvageValue: mf.salvageValue.trim() || '0', method: mf.method || undefined };
+    if (mf.method === 'declining_balance') { body.decliningRate = mf.decliningRate.trim(); body.rateBasis = mf.rateBasis || undefined; }
+    const d = await call(`/api/fixed-assets/${mf.assetId}/impairment-reversal`, { method: 'POST', body: JSON.stringify(body) });
+    setMsg(`تم رد خسارة اضمحلال ${d.reversal.amount.toFixed(2)} إلى الإيراد` + (d.reversal.capped ? ` (توقف الرد عند الحد الأقصى ${d.reversal.capCarrying.toFixed(2)}، وهي القيمة الدفترية التي كانت ستكون لو لم يحدث اضمحلال)` : '') + '، وسيُحسب الإهلاك على القيمة الجديدة من الشهر المحدد');
     setMf(mf0); await load();
   });
   const doPreview = () => guard(async () => { const d = await call(`/api/fixed-assets/depreciation/preview?companyId=${encodeURIComponent(companyId)}&periodEnd=${encodeURIComponent(periodEnd)}`); setPreview(d.preview); });
@@ -326,11 +335,17 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
       </section>
 
       <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-impairment">
-        <div className="text-slate-200 font-bold">اضمحلال قيمة أصل (تُدخل المبلغ القابل للاسترداد من تقييمك. إلغاء الاضمحلال غير متاح بعد)</div>
+        <div className="text-slate-200 font-bold">اضمحلال قيمة أصل (تُدخل المبلغ القابل للاسترداد من تقييمك. لرد خسارة سابقة اكتب في أساس التقدير التقدير الذي تغيّر، واختر حساب إيراد الرد، ثم اضغط رد خسارة اضمحلال. الرد يتوقف تلقائياً عند القيمة التي كانت ستكون بلا اضمحلال، ولا يُرد اضمحلال الشهرة)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>تاريخ الاختبار</th><th>القيمة الدفترية قبل</th><th>المبلغ القابل للاسترداد</th><th>الخسارة</th><th>الأساس</th></tr></thead>
           <tbody>
             {impairments.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد خسائر اضمحلال</td></tr>}
             {impairments.map((i) => <tr key={i.id} className="border-t border-slate-800 text-slate-200"><td>{i.assetNo} {i.assetNameAr}</td><td>{i.testDate}</td><td>{i.carryingBefore.toFixed(2)}</td><td>{i.recoverableAmount.toFixed(2)}</td><td>{i.loss.toFixed(2)}</td><td>{i.basis}</td></tr>)}
+          </tbody></table>
+        <div className="text-slate-300 font-bold pt-2">ردود خسائر الاضمحلال</div>
+        <table className="w-full text-right" data-testid="fa-reversals"><thead><tr className="text-slate-400"><th>الأصل</th><th>التاريخ</th><th>القيمة الدفترية قبل</th><th>الحد الأقصى للرد</th><th>المردود</th><th>الأساس</th></tr></thead>
+          <tbody>
+            {reversals.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد ردود اضمحلال</td></tr>}
+            {reversals.map((v) => <tr key={v.id} className="border-t border-slate-800 text-slate-200"><td>{v.assetNo} {v.assetNameAr}</td><td>{v.testDate}</td><td>{v.carryingBefore.toFixed(2)}</td><td>{v.capCarrying.toFixed(2)}</td><td>{v.amount.toFixed(2)}</td><td>{v.basis}</td></tr>)}
           </tbody></table>
         {canWrite && (
           <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
@@ -345,6 +360,8 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
             <select aria-label="طريقة الإهلاك بعد الاضمحلال" value={mf.method} onChange={(e) => setMf({ ...mf, method: e.target.value })} className={inp}><option value="">اختر الطريقة</option><option value="straight_line">القسط الثابت</option><option value="declining_balance">القسط المتناقص</option></select>
             {mf.method === 'declining_balance' && <input aria-label="المعدل المتناقص بعد الاضمحلال" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={mf.decliningRate} onChange={(e) => setMf({ ...mf, decliningRate: e.target.value })} className={inp} />}
             {mf.method === 'declining_balance' && <select aria-label="أساس معدل ما بعد الاضمحلال" value={mf.rateBasis} onChange={(e) => setMf({ ...mf, rateBasis: e.target.value })} className={inp}><option value="">أساس المعدل (إلزامي)</option><option value="annual_effective">سنوي فعلي</option><option value="nominal_monthly">شهري (المعدل ÷ 12)</option></select>}
+            <select aria-label="حساب إيراد رد الاضمحلال" value={mf.gainAccountId} onChange={(e) => setMf({ ...mf, gainAccountId: e.target.value })} className={inp}><option value="">حساب إيراد رد الاضمحلال (للرد فقط)</option>{optAcc(['revenue']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <button type="button" disabled={busy} onClick={() => void saveReversal()} className="bg-amber-600 hover:bg-amber-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">رد خسارة اضمحلال</button>
             <button type="button" disabled={busy} onClick={() => void saveImpairment()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل الاضمحلال</button>
           </div>
         )}
