@@ -105,6 +105,16 @@ interface InventoryWorkspaceProps {
   permissions?: string[];
 }
 
+/** Plain Arabic name for a stock or valuation movement code, so normal users never see an enum code. */
+export function movementTypeLabel(code: string | undefined | null): string {
+  const map: Record<string, string> = {
+    receive: 'استلام', issue: 'صرف', opening: 'رصيد افتتاحي', adjustment: 'تسوية', write_off: 'إعدام', damage: 'تالف', internal_consumption: 'استهلاك داخلي',
+    sales_delivery: 'تسليم مبيعات', purchase_return: 'مرتجع مشتريات', transfer_out: 'تحويل صادر', transfer_in: 'تحويل وارد', transfer: 'تحويل', return: 'مرتجع',
+  };
+  const k = String(code || '').trim().toLowerCase();
+  return map[k] || 'حركة مخزون';
+}
+
 /** True when the search text is empty or appears in the item code or name (case-insensitive). */
 export function matchesItemSearch(searchText: string, code?: string, name?: string): boolean {
   const q = (searchText || '').trim().toLowerCase();
@@ -1130,7 +1140,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                       ) : m.movementType === 'adjustment' || m.movementType === 'write_off' || m.movementType === 'damage' || m.movementType === 'internal_consumption' ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-950/60 border border-purple-800/80 text-purple-300">
                           <Layers className="w-3 h-3" />
-                          <span>{m.movementType}</span>
+                          <span>{movementTypeLabel(m.movementType)}</span>
                         </span>
                       ) : m.movementType === 'transfer_out' ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-950/60 border border-amber-800/80 text-amber-400">
