@@ -1,0 +1,22 @@
+import { test, expect } from 'playwright/test';
+
+// Needs scripts/seedE2eSupplierCredit.ts, then the company's purchasesClearingAccountId set to NULL (owner SQL).
+const USER = process.env.E2E_SCA_USER || '';
+const PASS = process.env.E2E_SCA_PASSWORD || '';
+const SHOTS = process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots';
+
+test('receipt form warns when the purchases-clearing account is not configured', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.locator('input[type="text"]').fill(USER);
+  await page.locator('input[type="password"]').fill(PASS);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  await page.locator('aside').getByRole('button', { name: 'المخزون', exact: true }).click();
+  await page.getByRole('button', { name: 'إذن استلام' }).first().click();
+  const warn = page.getByTestId('receipt-no-clearing-warning');
+  await expect(warn).toBeVisible({ timeout: 15_000 });
+  await expect(warn).toContainText('المشتريات المعلقة');
+  await page.screenshot({ path: `${SHOTS}/4-receipt-warning.png` });
+  await page.locator('select').filter({ hasText: 'جرد فعلي معتمد' }).selectOption('PHYSICAL_COUNT');
+  await expect(warn).toHaveCount(0);
+});

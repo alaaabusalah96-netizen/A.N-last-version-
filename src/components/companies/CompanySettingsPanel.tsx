@@ -299,7 +299,7 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-400">
                   <Settings className="w-3.5 h-3.5 text-indigo-400" />
-                  حساب مقاصة المشتريات
+                  حساب مقاصة المشتريات (بضاعة مستلمة لم تُفوتر)
                 </label>
                 <select
                   value={settings.purchasesClearingAccountId || ''}

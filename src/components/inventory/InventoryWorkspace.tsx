@@ -157,6 +157,17 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       .catch(() => {});
     return () => { live = false; };
   }, [selectedCompanyId]);
+  // A113: tell the user when a bought-stock receipt would fall back to the adjustments account.
+  const [clearingConfigured, setClearingConfigured] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!selectedCompanyId) return;
+    let live = true;
+    apiFetch(`/api/companies/${selectedCompanyId}/settings`)
+      .then((r) => r.json())
+      .then((d) => { if (live && d && d.settings) setClearingConfigured(!!d.settings.purchasesClearingAccountId); })
+      .catch(() => { if (live) setClearingConfigured(null); });
+    return () => { live = false; };
+  }, [selectedCompanyId]);
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showDocumentModal, setShowDocumentModal] = useState(false);
@@ -1492,6 +1503,11 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                       <option value="PURCHASE_ORDER">أمر شراء (PURCHASE_ORDER)</option>
                       <option value="PHYSICAL_COUNT">جرد فعلي معتمد (PHYSICAL_COUNT)</option>
                     </select>
+                    {clearingConfigured === false && movementCostSource !== 'PHYSICAL_COUNT' && !movementExpenseAccountId && (
+                      <p className="mt-1 text-[11px] text-amber-300" data-testid="receipt-no-clearing-warning">
+                        حساب "المشتريات المعلقة" غير مضبوط في إعدادات الشركة، فسيُقيَّد مقابل هذا الاستلام على حساب التسويات. اضبطه من إعدادات الشركة أو اختر الحساب المقابل بنفسك.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الصلاحية (اختياري، يترك فارغا للأصناف بدون صلاحية)</label>
