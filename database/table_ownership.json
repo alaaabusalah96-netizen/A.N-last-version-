@@ -570,6 +570,11 @@
     "reason": "Append-only record of each significant part split out of an asset with the carved cost and its reclassification journal"
   },
   {
+    "table": "inventory_nrv_writedowns",
+    "scope": "tenant",
+    "reason": "Append-only record of each inventory write-down to net realisable value and each reversal, with basis and its journal entry"
+  },
+  {
     "table": "fixed_asset_impairments",
     "scope": "tenant",
     "reason": "Append-only record of each impairment test that found a loss with recoverable amount, basis, loss and its journal entry"

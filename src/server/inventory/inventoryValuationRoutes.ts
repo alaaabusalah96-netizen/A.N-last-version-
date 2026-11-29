@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest, requireAuth } from '../auth/authMiddleware.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 import { defaultInventoryValuationService } from './inventoryValuationService.js';
+import { defaultNrvService } from './nrvService.js';
 import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
@@ -335,3 +336,20 @@ inventoryValuationRoutes.post(
     return res.status(201).json({ status: 'ok', reconciliation });
   })
 );
+
+const isPlatformAdminReq = (req: AuthenticatedRequest) => (req.user as any)?.role === 'platform_admin';
+inventoryValuationRoutes.get('/nrv/review', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = (req.query.companyId as string) || '';
+  await assertValuationPermission(req.user!, PERMISSIONS.INVENTORY_READ, companyId);
+  return res.status(200).json({ status: 'ok', rows: await defaultNrvService.review(companyId) });
+}));
+inventoryValuationRoutes.get('/nrv', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = (req.query.companyId as string) || '';
+  await assertValuationPermission(req.user!, PERMISSIONS.INVENTORY_READ, companyId);
+  return res.status(200).json({ status: 'ok', entries: await defaultNrvService.list(companyId) });
+}));
+inventoryValuationRoutes.post('/nrv', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = ((req.body?.companyId as string) || (req.query.companyId as string) || '');
+  await assertValuationPermission(req.user!, PERMISSIONS.INVENTORY_VALUATION_ADJUST, companyId);
+  return res.status(201).json({ status: 'ok', result: await defaultNrvService.assess(companyId, req.body || {}, req.user!.id, isPlatformAdminReq(req)) });
+}));

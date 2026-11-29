@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 342
+- **Total Mounted Endpoints**: 345
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 321
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 324
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -253,6 +253,9 @@
 | `/api/inventory` | `GET` | `/api/inventory/items/:id/movements` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `GET` | `/api/inventory/items/:id/stock` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `GET` | `/api/inventory/movements` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/routes/inventoryRoutes.ts` |
+| `/api/inventory` | `GET` | `/api/inventory/nrv` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/inventory/inventoryValuationRoutes.ts` |
+| `/api/inventory` | `POST` | `/api/inventory/nrv` | `true` | `PERMISSIONS.INVENTORY_VALUATION_ADJUST` | `src/server/inventory/inventoryValuationRoutes.ts` |
+| `/api/inventory` | `GET` | `/api/inventory/nrv/review` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/inventory/inventoryValuationRoutes.ts` |
 | `/api/inventory` | `GET` | `/api/inventory/opening-valuations` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/inventory/inventoryValuationRoutes.ts` |
 | `/api/inventory` | `POST` | `/api/inventory/opening-valuations` | `true` | `PERMISSIONS.INVENTORY_WRITE` | `src/server/inventory/inventoryValuationRoutes.ts` |
 | `/api/inventory` | `POST` | `/api/inventory/opening-valuations/:id/approve` | `true` | `PERMISSIONS.INVENTORY_OPENING_APPROVE` | `src/server/inventory/inventoryValuationRoutes.ts` |

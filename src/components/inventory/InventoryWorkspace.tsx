@@ -18,6 +18,7 @@ import {
 import { apiFetch } from '../../lib/apiClient.js';
 import { ItemCardPanel } from './ItemCardPanel.js';
 import { InventoryValuationPanel } from './InventoryValuationPanel.js';
+import { NrvPanel } from './NrvPanel.js';
 import { StocktakePanel } from './StocktakePanel.js';
 import { CostCenterIssuePanel } from './CostCenterIssuePanel.js';
 import { SupplyListPanel } from './SupplyListPanel.js';
@@ -113,7 +114,7 @@ export function matchesItemSearch(searchText: string, code?: string, name?: stri
 export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWorkspaceProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'balances' | 'warehouses' | 'items' | 'movements' | 'transfers' | 'valuation' | 'stocktake' | 'ccissues' | 'supply' | 'grouptransfers'>('balances');
+  const [activeTab, setActiveTab] = useState<'balances' | 'warehouses' | 'items' | 'movements' | 'transfers' | 'valuation' | 'nrv' | 'stocktake' | 'ccissues' | 'supply' | 'grouptransfers'>('balances');
   const [cardItemId, setCardItemId] = useState<string | null>(null);
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -738,6 +739,17 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
           <span>تقييم المخزون والتكلفة</span>
         </button>
         <button
+          onClick={() => setActiveTab('nrv')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === 'nrv'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
+              : 'bg-slate-900 text-slate-400 hover:text-white'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>صافي القيمة البيعية</span>
+        </button>
+        <button
           onClick={() => setActiveTab('stocktake')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
             activeTab === 'stocktake'
@@ -798,6 +810,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       {activeTab === 'stocktake' && (
         <StocktakePanel companyId={selectedCompanyId} userRole={userRole} permissions={permissions} />
       )}
+      {activeTab === 'nrv' && <NrvPanel companyId={selectedCompanyId} canAdjust={canAdjust} />}
       {activeTab === 'valuation' && (
         <InventoryValuationPanel companyId={selectedCompanyId} userRole={userRole} permissions={permissions} />
       )}
