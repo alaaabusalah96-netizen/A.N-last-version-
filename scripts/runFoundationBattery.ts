@@ -191,6 +191,7 @@ const scripts = [
   'scripts/verifyFixedAssets6.ts',
   'scripts/verifyFixedAssets7.ts',
   'scripts/verifyFixedAssets8.ts',
+  'scripts/verifyGrnPoLink1.ts',
   'scripts/verifyIncomeCategories1.ts',
   'scripts/verifyIncomeCategoriesUi1.ts',
   'scripts/verifyComparativeReports1.ts',

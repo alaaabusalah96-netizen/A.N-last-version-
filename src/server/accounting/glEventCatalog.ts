@@ -29,7 +29,7 @@ export const GL_EVENT_CATALOG: readonly GlEventDefinition[] = [
     wiringPoint: 'src/server/purchasing/grnService.ts#postGrn',
     fields: [
       { field: 'inventory_account_id', labelAr: 'حساب المخزون', allowedTypes: ['asset'], requirePostable: true },
-      { field: 'purchases_clearing_account_id', labelAr: 'حساب المشتريات المعلّقة', allowedTypes: ['liability'], requirePostable: true },
+      { field: 'purchases_clearing_account_id', labelAr: 'حساب بضاعة مستلمة غير مفوترة (المشتريات المعلّقة)', allowedTypes: ['liability'], requirePostable: true },
     ],
   },
   {
@@ -60,7 +60,7 @@ export const GL_EVENT_CATALOG: readonly GlEventDefinition[] = [
     status: 'wired',
     wiringPoint: 'src/server/purchasing/invoiceService.ts#postInvoice',
     fields: [
-      { field: 'purchases_clearing_account_id', labelAr: 'حساب المشتريات المعلّقة', allowedTypes: ['liability'], requirePostable: true },
+      { field: 'purchases_clearing_account_id', labelAr: 'حساب بضاعة مستلمة غير مفوترة (المشتريات المعلّقة)', allowedTypes: ['liability'], requirePostable: true },
       { field: 'accounts_payable_account_id', labelAr: 'حساب الدائنين (الموردون)', allowedTypes: ['liability'], requirePostable: true },
     ],
   },

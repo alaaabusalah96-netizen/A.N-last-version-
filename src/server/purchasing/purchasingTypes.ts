@@ -43,6 +43,7 @@ export interface GrnHeader {
   postedAt?: string | null;
   postedBy?: string | null;
   memo?: string | null;
+  poId?: string | null;
   createdBy?: string | null;
   createdAt: string;
   journalEntryId?: string | null;

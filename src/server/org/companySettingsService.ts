@@ -105,7 +105,7 @@ export class CompanySettingsService {
       // (Header accounts such as 1300 / 2200 can never be posted to, so saving them would break posting later.)
       const strictRules: Array<{ key: 'inventoryAccountId' | 'purchasesClearingAccountId' | 'accountsPayableAccountId' | 'cogsAccountId'; label: string; types: string[] }> = [
         { key: 'inventoryAccountId', label: 'حساب المخزون', types: ['asset'] },
-        { key: 'purchasesClearingAccountId', label: 'حساب المشتريات المعلّقة', types: ['liability'] },
+        { key: 'purchasesClearingAccountId', label: 'حساب بضاعة مستلمة غير مفوترة (المشتريات المعلّقة)', types: ['liability'] },
         { key: 'accountsPayableAccountId', label: 'حساب الدائنين (الموردون)', types: ['liability'] },
         { key: 'cogsAccountId', label: 'حساب تكلفة البضاعة المباعة', types: ['expense'] },
       ];

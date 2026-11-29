@@ -21,6 +21,7 @@ export class GrnRepository {
           g.posted_at as "postedAt", 
           g.posted_by as "postedBy", 
           g.journal_entry_id as "journalEntryId",
+          g.po_id as "poId",
           g.memo, 
           g.created_by as "createdBy", 
           g.created_at as "createdAt"
@@ -60,6 +61,7 @@ export class GrnRepository {
           g.posted_at as "postedAt", 
           g.posted_by as "postedBy", 
           g.journal_entry_id as "journalEntryId",
+          g.po_id as "poId",
           g.memo, 
           g.created_by as "createdBy", 
           g.created_at as "createdAt"
@@ -119,6 +121,7 @@ export class GrnRepository {
         posted_at as "postedAt", 
         posted_by as "postedBy", 
         journal_entry_id as "journalEntryId",
+        po_id as "poId",
         memo, 
         created_by as "createdBy", 
         created_at as "createdAt"
