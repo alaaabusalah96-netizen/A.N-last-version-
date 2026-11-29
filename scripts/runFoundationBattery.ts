@@ -199,6 +199,7 @@ const scripts = [
   'scripts/verifyPurchGrnPoLink1.ts',
   'scripts/verifyPurchPoCi1.ts',
   'scripts/verifyPurchInvoice1.ts',
+  'scripts/verifyPurchInvoiceOverQty1.ts',
   'scripts/verifyPurch3Way1.ts',
   'scripts/verifyPurchReturn1.ts',
   'scripts/verifyApOpenItems1.ts',
