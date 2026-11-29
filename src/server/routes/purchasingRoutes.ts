@@ -121,10 +121,10 @@ purchasingRoutes.post(
 
     await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
 
-    const { supplierId, warehouseId, memo, lines } = req.body;
+    const { supplierId, warehouseId, memo, lines, poId, purchaseOrderId } = req.body;
     const grn = await defaultGrnService.createGrn(
       companyId,
-      { supplierId, warehouseId, memo, lines },
+      { supplierId, warehouseId, memo, lines, poId, purchaseOrderId } as any,
       user.id
     );
 

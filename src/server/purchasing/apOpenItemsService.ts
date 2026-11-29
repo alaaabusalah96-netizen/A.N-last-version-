@@ -23,6 +23,8 @@ export interface ApOpenItemRow {
   paidPaymentTotal: number;
   remainingOpenAmount: number;
   supplierCreditAmount: number;
+  /** Remaining balance with its sign: negative when the supplier owes us (paid more than the invoice net of returns). */
+  signedBalance: number;
   paymentStatus: 'open' | 'partial' | 'paid';
   agingDays: number;
 }
@@ -37,6 +39,7 @@ export function computeApOpenAmounts(
   paidPaymentTotal: number;
   remainingOpenAmount: number;
   supplierCreditAmount: number;
+  signedBalance: number;
   paymentStatus: 'open' | 'partial' | 'paid';
 } {
   const invUnits = toMinorUnits(invoiceTotalRaw, MONEY_SCALE);
@@ -53,6 +56,8 @@ export function computeApOpenAmounts(
   const supplierCreditAmount =
     openUnits < BigInt(0) ? Number(fromMinorUnits(-openUnits, MONEY_SCALE)) : 0;
 
+  const signedBalance = Number(fromMinorUnits(openUnits, MONEY_SCALE));
+
   let paymentStatus: 'open' | 'partial' | 'paid' = 'open';
   if (remainingOpenAmount <= 0) {
     paymentStatus = 'paid';
@@ -66,6 +71,7 @@ export function computeApOpenAmounts(
     paidPaymentTotal,
     remainingOpenAmount,
     supplierCreditAmount,
+    signedBalance,
     paymentStatus,
   };
 }
@@ -153,6 +159,7 @@ export class ApOpenItemsService {
           paidPaymentTotal: amounts.paidPaymentTotal,
           remainingOpenAmount: amounts.remainingOpenAmount,
           supplierCreditAmount: amounts.supplierCreditAmount,
+          signedBalance: amounts.signedBalance,
           paymentStatus: amounts.paymentStatus,
           agingDays,
         });

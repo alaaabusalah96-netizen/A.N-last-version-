@@ -1934,8 +1934,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-rose-400">{item.creditedReturnTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-emerald-400">{item.paidPaymentTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums font-bold text-amber-300 text-sm">
-                        {item.supplierCreditAmount > 0 ? (
-                          <span className="text-sky-300" data-testid="ap-negative-balance">{(-item.supplierCreditAmount).toFixed(2)}</span>
+                        {item.signedBalance < 0 ? (
+                          <span className="text-sky-300" data-testid="ap-negative-balance">{item.signedBalance.toFixed(2)}</span>
                         ) : (
                           item.remainingOpenAmount.toFixed(2)
                         )}
