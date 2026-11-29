@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, X } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo } from '../../lib/docNo.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
 import type { TripVehicle } from './FleetTripsPanel.js';
 
@@ -375,7 +376,7 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
             {act.action === 'custody' && (
               <label className="block text-xs text-slate-300">العهدة المفتوحة *
                 <select className={inp} value={actVal} onChange={(e) => setActVal(e.target.value)} data-testid="expense-custody-select">
-                  <option value="">-- اختر العهدة --</option>{custodies.map((c) => (<option key={c.id} value={c.id}>{c.custodyNo || c.id.slice(0, 8)} - {c.employeeUsername || ''} - {money(c.amount)}</option>))}
+                  <option value="">-- اختر العهدة --</option>{custodies.map((c) => (<option key={c.id} value={c.id}>{docNo(c.custodyNo)} - {c.employeeUsername || ''} - {money(c.amount)}</option>))}
                 </select></label>
             )}
             {act.action === 'custody' && custodyNote && <p className="text-[11px] text-amber-300" role="alert">{custodyNote}</p>}

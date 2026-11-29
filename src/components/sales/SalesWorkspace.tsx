@@ -14,6 +14,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 import { SalesReturnsPanel } from './SalesReturnsPanel.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
@@ -852,7 +853,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 ) : (
                   deliveries.map((del) => (
                     <tr key={del.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{del.deliveryNo || del.id.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(del.deliveryNo)}</td>
                       <td className="py-3.5 px-4 font-semibold">{del.customerNameAr || del.customerCode}</td>
                       <td className="py-3.5 px-4 text-slate-300">{del.warehouseNameAr || del.warehouseCode}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{del.deliveryDate}</td>
@@ -924,7 +925,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 ) : (
                   invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{inv.invoiceNo || inv.id.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(inv.invoiceNo)}</td>
                       <td className="py-3.5 px-4 font-semibold">{inv.customerNameAr || inv.customerCode}</td>
                       <td className="py-3.5 px-4 font-mono text-blue-400">{inv.deliveryNo || '—'}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{inv.invoiceDate}</td>
@@ -943,7 +944,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-cyan-300">
-                        {inv.journalEntryNo || inv.journalEntryId?.slice(0, 8) || '—'}
+                        {docNo(inv.journalEntryNo, '—')}
                       </td>
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
                         {inv.status === 'draft' && canPost && (
@@ -1003,9 +1004,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 ) : (
                   collections.map((col) => (
                     <tr key={col.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{col.collectionNo || col.id.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(col.collectionNo)}</td>
                       <td className="py-3.5 px-4 font-semibold">{col.customerNameAr || col.customerCode}</td>
-                      <td className="py-3.5 px-4 font-mono text-indigo-400">{col.invoiceNo || col.invoiceId.slice(0, 8)}
+                      <td className="py-3.5 px-4 font-mono text-indigo-400">{docNo(col.invoiceNo)}
                         {col.linesCount > 1 && (
                           <span data-testid="collection-lines-count" className="ms-1 px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-800 text-[10px] text-indigo-300">+{col.linesCount - 1} فاتورة</span>
                         )}
@@ -1027,7 +1028,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-cyan-300">
-                        {col.journalEntryNo || col.journalEntryId?.slice(0, 8) || '—'}
+                        {docNo(col.journalEntryNo, '—')}
                       </td>
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
                         {col.status === 'draft' && canPost && (
@@ -1426,7 +1427,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       .filter((d) => d.status === 'posted' && (!invCustomerId || d.customerId === invCustomerId))
                       .map((d) => (
                         <option key={d.id} value={d.id}>
-                          إذن رقم: {d.deliveryNo || d.id.slice(0, 8)} ({d.deliveryDate})
+                          إذن رقم: {docNo(d.deliveryNo)} ({d.deliveryDate})
                         </option>
                       ))}
                   </select>

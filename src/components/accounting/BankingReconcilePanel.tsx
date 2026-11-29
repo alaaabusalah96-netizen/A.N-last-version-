@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 import { usableAccounts } from '../../lib/accountRules.js';
 
@@ -746,7 +747,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                               <td className="py-2.5 px-3">
                                 <div className="font-mono text-slate-300">{gl.entryDate}</div>
                                 <div className="text-[10px] font-mono text-indigo-400">
-                                  {gl.entryNo || gl.entryId.slice(0, 8)}
+                                  {docNo(gl.entryNo)}
                                 </div>
                               </td>
                               <td className="py-2.5 px-3 text-slate-200">

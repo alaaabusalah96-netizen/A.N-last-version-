@@ -17,6 +17,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo } from '../../lib/docNo.js';
 import { CustodyStatementPanel } from './CustodyStatementPanel.js';
 import { CustodyShortageAgeingPanel } from './CustodyShortageAgeingPanel.js';
 import { CustodyLimitPanel } from './CustodyLimitPanel.js';
@@ -669,7 +670,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || data.error || 'تعذر تنفيذ العملية على العهدة');
 
-      const label = data.custody?.custodyNo || custody.custodyNo || custody.id.slice(0, 8);
+      const label = data.custody?.custodyNo || docNo(custody.custodyNo);
       const verb = action === 'approve' ? 'اعتماد' : action === 'disburse' ? 'صرف' : 'إلغاء';
       setSuccess(`تم ${verb} العهدة (${label}) بنجاح`);
       await loadData();
@@ -1241,7 +1242,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                         <td className="py-3.5 px-4 font-mono tabular-nums font-bold text-indigo-300">
                           <span className="inline-flex items-center gap-1.5">
                             <Eye className="w-3.5 h-3.5 text-slate-400" />
-                            <span>{c.custodyNo || c.id.slice(0, 8)}</span>
+                            <span>{docNo(c.custodyNo)}</span>
                           </span>
                         </td>
                         <td className="py-3.5 px-4 font-medium text-white">{c.employeeUsername || c.employeeUserId}</td>
@@ -2209,7 +2210,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div>
                 <h4 className="font-bold text-white text-sm">
-                  تفصيل وحركة العهدة ({detailCustody.custodyNo || detailCustody.id.slice(0, 8)})
+                  تفصيل وحركة العهدة ({docNo(detailCustody.custodyNo)})
                 </h4>
                 <p className="text-xs text-slate-400 mt-0.5">
                   {detailCustody.employeeUsername || detailCustody.employeeUserId} ·{' '}

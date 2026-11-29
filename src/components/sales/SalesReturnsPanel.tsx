@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Plus, Check, X, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 
 const MAX_LINES = 100;
@@ -223,7 +224,7 @@ export function SalesReturnsPanel({ companyId, canWrite, canPost, invoices, ware
               ) : (
                 returns.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-800/30">
-                    <td className="py-3.5 px-4 font-mono font-bold text-white">{r.returnNo || r.id.slice(0, 8)}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(r.returnNo)}</td>
                     <td className="py-3.5 px-4">{r.customerNameAr || r.customerCode}</td>
                     <td className="py-3.5 px-4 font-mono text-blue-400">{r.invoiceNo || '—'}</td>
                     <td className="py-3.5 px-4 text-center font-mono">{r.returnDate}</td>
@@ -286,7 +287,7 @@ export function SalesReturnsPanel({ companyId, canWrite, canPost, invoices, ware
               <select aria-label="فاتورة المبيعات" value={invoiceId} onChange={(e) => void pickInvoice(e.target.value)} className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white">
                 <option value="">اختر فاتورة مرحّلة</option>
                 {postedInvoices.map((i) => (
-                  <option key={i.id} value={i.id}>{i.invoiceNo || i.id.slice(0, 8)} - {i.customerNameAr || i.customerCode} - {Number(i.totalAmount).toFixed(2)}</option>
+                  <option key={i.id} value={i.id}>{docNo(i.invoiceNo)} - {i.customerNameAr || i.customerCode} - {Number(i.totalAmount).toFixed(2)}</option>
                 ))}
               </select>
               <select aria-label="المستودع" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white">

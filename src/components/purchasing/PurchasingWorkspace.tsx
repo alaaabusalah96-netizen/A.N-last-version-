@@ -19,6 +19,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
+import { docNo } from '../../lib/docNo.js';
 import { useConfirm } from '../ui/useConfirm.js';
 import { PriceVarianceExceptionPanel } from './PriceVarianceExceptionPanel.js';
 import {
@@ -1004,7 +1005,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'فشل تحديث حالة أمر الشراء');
 
-      const label = data.purchaseOrder?.poNo || data.purchaseOrder?.id?.slice(0, 8) || poId.slice(0, 8);
+      const label = docNo(data.purchaseOrder?.poNo);
       const verb = action === 'approve' ? 'اعتماد' : action === 'close' ? 'إغلاق' : 'إلغاء';
       setSuccess(`تم ${verb} أمر الشراء (${label}) بنجاح`);
       await loadData();
@@ -1422,7 +1423,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   purchaseOrders.map((po) => (
                     <tr key={po.id} className="hover:bg-slate-800/30 transition">
                       <td className="py-3.5 px-4 font-mono tabular-nums font-bold text-indigo-300">
-                        {po.poNo || `مسودة (${po.id.slice(0, 8)}...)`}
+                        {docNo(po.poNo)}
                       </td>
                       <td className="py-3.5 px-4 text-slate-200">{po.supplierNameAr}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-[11px] text-slate-400">
@@ -1519,7 +1520,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   grns.map((g) => (
                     <tr key={g.id} className="hover:bg-slate-800/30 transition">
                       <td className="py-3.5 px-4 font-mono tabular-nums font-bold text-indigo-300">
-                        {g.grnNo || `مسودة (${g.id.slice(0, 8)}...)`}
+                        {docNo(g.grnNo)}
                       </td>
                       <td className="py-3.5 px-4 text-slate-200">{g.supplierNameAr}</td>
                       <td className="py-3.5 px-4 text-slate-200">{g.warehouseNameAr}</td>
@@ -1584,9 +1585,9 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 ) : (
                   invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{inv.invoiceNo || inv.id.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(inv.invoiceNo)}</td>
                       <td className="py-3.5 px-4 font-mono font-bold text-violet-400">{inv.supplierInvoiceNo}</td>
-                      <td className="py-3.5 px-4 font-semibold">{inv.supplierNameAr || inv.supplierId.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-semibold">{inv.supplierNameAr || inv.supplierCode || '—'}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{inv.invoiceDate?.slice(0, 10)}</td>
                       <td className="py-3.5 px-4 text-center">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
@@ -1600,7 +1601,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-indigo-300">
-                        {inv.journalEntryNo || inv.journalEntryId?.slice(0, 8) || '—'}
+                        {docNo(inv.journalEntryNo, '—')}
                       </td>
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
                         <button
@@ -1844,10 +1845,10 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 ) : (
                   returnsList.map((ret) => (
                     <tr key={ret.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{ret.returnNo || ret.id.slice(0, 8)}</td>
-                      <td className="py-3.5 px-4 font-semibold">{ret.supplierNameAr || ret.supplierCode || ret.supplierId.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(ret.returnNo)}</td>
+                      <td className="py-3.5 px-4 font-semibold">{ret.supplierNameAr || ret.supplierCode || '—'}</td>
                       <td className="py-3.5 px-4">{ret.warehouseNameAr || ret.warehouseCode || 'مستودع'}</td>
-                      <td className="py-3.5 px-4 font-mono text-amber-300">{ret.grnNo || ret.grnId.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono text-amber-300">{docNo(ret.grnNo)}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{ret.returnDate?.slice(0, 10)}</td>
                       <td className="py-3.5 px-4 text-center">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
@@ -1859,7 +1860,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-indigo-300">
-                        {ret.journalEntryNo || ret.journalEntryId?.slice(0, 8) || '—'}
+                        {docNo(ret.journalEntryNo, '—')}
                       </td>
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
                         {ret.status === 'draft' && canWrite && (
@@ -1926,7 +1927,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         {item.supplierNameAr} <span className="font-mono text-slate-400">({item.supplierCode})</span>
                       </td>
                       <td className="py-3.5 px-4 font-mono font-bold text-violet-400">{item.supplierInvoiceNo}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-400">{item.invoiceNo || item.invoiceId.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-400">{docNo(item.invoiceNo)}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{item.invoiceDate}</td>
                       <td className="py-3.5 px-4 text-center font-mono text-slate-400">{item.dueDate || <span className="text-slate-500" title="لم يُدخل تاريخ استحقاق للفاتورة. العمر محسوب من تاريخ الفاتورة.">لم يُحدد (العمر من تاريخ الفاتورة)</span>}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums">{item.invoiceTotal.toFixed(2)}</td>
@@ -2010,9 +2011,9 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 ) : (
                   supplierPayments.map((pay) => (
                     <tr key={pay.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{pay.paymentNo || pay.id.slice(0, 8)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(pay.paymentNo)}</td>
                       <td className="py-3.5 px-4 font-semibold">{pay.supplierNameAr || pay.supplierCode || 'مورد'}</td>
-                      <td className="py-3.5 px-4 font-mono text-violet-400">{pay.supplierInvoiceNo || (pay.invoiceId || '').slice(0, 8)}{Number(pay.linesCount) > 1 && (<span data-testid="payment-lines-badge" className="mr-1 px-1.5 py-0.5 rounded bg-violet-950/60 border border-violet-800/80 text-violet-300 text-[10px]">+{Number(pay.linesCount) - 1} فاتورة</span>)}</td>
+                      <td className="py-3.5 px-4 font-mono text-violet-400">{docNo(pay.supplierInvoiceNo, '—')}{Number(pay.linesCount) > 1 && (<span data-testid="payment-lines-badge" className="mr-1 px-1.5 py-0.5 rounded bg-violet-950/60 border border-violet-800/80 text-violet-300 text-[10px]">+{Number(pay.linesCount) - 1} فاتورة</span>)}</td>
                       <td className="py-3.5 px-4 font-medium text-amber-300">{pay.registerNameAr || pay.registerCode || 'صندوق'}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{pay.paymentDate?.slice(0, 10)}</td>
                       <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400 text-sm">
@@ -2028,7 +2029,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-indigo-300">
-                        {pay.journalEntryNo || pay.journalEntryId?.slice(0, 8) || '—'}
+                        {docNo(pay.journalEntryNo, '—')}
                       </td>
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
                         {pay.status === 'draft' && canWrite && (
@@ -2287,7 +2288,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     .filter((p) => p.status === 'approved')
                     .map((po) => (
                       <option key={po.id} value={po.id}>
-                        {po.poNo || po.id.slice(0, 8)} - {po.supplierNameAr}
+                        {docNo(po.poNo)} - {po.supplierNameAr}
                       </option>
                     ))}
                 </select>
