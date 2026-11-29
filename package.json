@@ -224,6 +224,8 @@
     "seed:e2e-assets": "tsx scripts/seedE2eAssets.ts",
     "test:e2e-purchasing": "playwright test e2e/purchasing.spec.ts",
     "seed:e2e-purchasing": "tsx scripts/seedE2ePurchasing.ts",
+    "test:e2e-sales": "playwright test e2e/sales.spec.ts",
+    "seed:e2e-sales": "tsx scripts/seedE2eSales.ts",
     "test:endpoint-matrix": "tsx scripts/verifyEndpointPermissionMatrix.ts",
     "perf:seed": "tsx scripts/perf/seedSynthetic.ts",
     "perf:load": "tsx scripts/perf/loadModel.ts",
