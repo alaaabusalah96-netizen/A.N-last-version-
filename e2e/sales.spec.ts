@@ -69,3 +69,19 @@ test('sales cycle through the screens', async ({ page }) => {
   await expect(page.locator('main table').first()).toContainText('5600.00', { timeout: 20_000 });
   await expect(page.locator('main table').first()).toContainText('REG-E2ES');
 });
+
+test('a delivery above the stock on hand is refused at posting', async ({ page }) => {
+  await openSales(page);
+  await tab(page, /أذون التسليم والصرف/);
+  await page.getByRole('button', { name: 'إذن تسليم جديد' }).click();
+  await modal(page).locator('select').nth(0).selectOption({ index: 1 });
+  await modal(page).locator('select').nth(1).selectOption({ index: 1 });
+  await modal(page).locator('select').nth(2).selectOption({ index: 1 });
+  await modal(page).getByPlaceholder('الكمية').fill('500');
+  await modal(page).locator('button[type=submit]').click();
+  await expect.poll(() => banner(page)).toContain('تم إنشاء مسودة إذن التسليم بنجاح');
+  await page.locator('main table').last().getByRole('button', { name: 'ترحيل وصرف' }).first().click();
+  // the posting must be refused: a red banner, never the success text
+  await expect(page.locator('main div.text-red-300, main div.text-rose-300').first()).toBeVisible({ timeout: 15_000 });
+  expect(await banner(page)).not.toContain('تم ترحيل إذن التسليم وخصم المخزون بنجاح');
+});
