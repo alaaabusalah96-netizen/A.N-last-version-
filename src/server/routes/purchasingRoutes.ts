@@ -3,6 +3,7 @@ import { AuthenticatedRequest, requireAuth } from '../auth/authMiddleware.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 import { defaultSupplierService } from '../purchasing/supplierService.js';
 import { defaultGrnService } from '../purchasing/grnService.js';
+import { defaultSupplierCreditApplicationService } from '../purchasing/supplierCreditApplicationService.js';
 import { defaultPurchaseOrderService } from '../purchasing/purchaseOrderService.js';
 import { defaultInvoiceService } from '../purchasing/invoiceService.js';
 import { defaultPriceVarianceExceptionService } from '../purchasing/priceVarianceExceptionService.js';
@@ -596,6 +597,37 @@ purchasingRoutes.get(
     await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_READ, companyId);
     const openItems = await defaultApOpenItemsService.listOpenItems(companyId, supplierId);
     return res.status(200).json({ status: 'ok', openItems });
+  })
+);
+
+// 7b. Supplier credit applications (credit left on an invoice after a return that followed full payment, applied to another open invoice)
+purchasingRoutes.get(
+  '/ap/credit-applications',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    const supplierId = (req.query.supplierId as string) || undefined;
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_READ, companyId);
+    const applications = await defaultSupplierCreditApplicationService.list(companyId, supplierId);
+    return res.status(200).json({ status: 'ok', applications });
+  })
+);
+
+purchasingRoutes.post(
+  '/ap/credit-applications',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
+    const { sourceInvoiceId, targetInvoiceId, amount, applicationDate, memo } = req.body || {};
+    const application = await defaultSupplierCreditApplicationService.apply(
+      companyId,
+      { sourceInvoiceId, targetInvoiceId, amount, applicationDate, memo },
+      user.id
+    );
+    return res.status(201).json({ status: 'ok', application });
   })
 );
 

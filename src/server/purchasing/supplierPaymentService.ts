@@ -11,7 +11,7 @@ import { defaultConfigService, ConfigService } from '../config-platform/configSe
 import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
 import { GlMappingService } from '../accounting/glMappingService.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
-import { POSTED_PAYMENT_ALLOCATIONS_SQL } from './paymentAllocationSql.js';
+import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql } from './paymentAllocationSql.js';
 import type { DbExecutor } from '../db/types.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { NotFoundError, ValidationError } from '../http/errors.js';
@@ -165,7 +165,8 @@ export class SupplierPaymentService {
       `SELECT si.id, si.status, si.supplier_id,
          COALESCE((SELECT SUM(qty * unit_cost) FROM purch_supplier_invoice_lines WHERE company_id = $1 AND invoice_id = si.id), 0) AS total,
          COALESCE((SELECT SUM(prl.qty * prl.unit_cost) FROM purch_return_lines prl INNER JOIN purch_returns pr ON pr.id = prl.return_id AND pr.company_id = prl.company_id WHERE pr.company_id = $1 AND pr.status = 'posted' AND pr.invoice_id = si.id), 0) AS credited,
-         COALESCE((SELECT SUM(a.amount) FROM ${POSTED_PAYMENT_ALLOCATIONS_SQL} a WHERE a.invoice_id = si.id AND a.payment_id <> $3), 0) AS paid
+         COALESCE((SELECT SUM(a.amount) FROM ${POSTED_PAYMENT_ALLOCATIONS_SQL} a WHERE a.invoice_id = si.id AND a.payment_id <> $3), 0) AS paid,
+         ${creditAppliedNetSql('si.id')} AS applied
        FROM purch_supplier_invoices si
        WHERE si.company_id = $1 AND si.id = ANY($2::uuid[])
        ${opts.lock ? 'ORDER BY si.id FOR UPDATE OF si' : ''}`,
@@ -176,7 +177,7 @@ export class SupplierPaymentService {
       m.set(r.id, {
         status: r.status,
         supplierId: r.supplier_id,
-        open: Math.max(0, toDecimal(r.total || 0, 2) - toDecimal(r.credited || 0, 2) - toDecimal(r.paid || 0, 2)),
+        open: Math.max(0, toDecimal(r.total || 0, 2) - toDecimal(r.credited || 0, 2) - toDecimal(r.paid || 0, 2) - toDecimal(r.applied || 0, 2)),
       });
     }
     return m;

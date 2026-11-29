@@ -14,3 +14,13 @@ export const POSTED_PAYMENT_ALLOCATIONS_SQL = `(
   WHERE p.company_id = $1 AND p.status = 'posted'
     AND NOT EXISTS (SELECT 1 FROM purch_supplier_payment_lines l WHERE l.company_id = p.company_id AND l.payment_id = p.id)
 )`;
+
+/**
+ * Net supplier credit applied to an invoice (migration 099): credit received from another invoice of the same supplier minus credit given away.
+ * Usage: replace INVOICE with the invoice id expression. Parameter $1 must be the company id.
+ */
+export const creditAppliedNetSql = (invoiceIdExpr: string): string => `COALESCE((
+  SELECT SUM(CASE WHEN ca.target_invoice_id = ${invoiceIdExpr} THEN ca.amount ELSE -ca.amount END)
+  FROM purch_supplier_credit_applications ca
+  WHERE ca.company_id = $1 AND (ca.target_invoice_id = ${invoiceIdExpr} OR ca.source_invoice_id = ${invoiceIdExpr})
+), 0)`;

@@ -570,6 +570,16 @@
     "reason": "Append-only record of each significant part split out of an asset with the carved cost and its reclassification journal"
   },
   {
+    "table": "purch_supplier_credit_applications",
+    "scope": "tenant",
+    "reason": "Append-only record of a supplier credit (return after full payment) applied to another open invoice of the same supplier"
+  },
+  {
+    "table": "purch_grn_po_backfill_log",
+    "scope": "tenant",
+    "reason": "Log of goods receipts whose purchase order link was restored by migration 100, so the data fix can be undone exactly"
+  },
+  {
     "table": "inventory_nrv_writedowns",
     "scope": "tenant",
     "reason": "Append-only record of each inventory write-down to net realisable value and each reversal, with basis and its journal entry"

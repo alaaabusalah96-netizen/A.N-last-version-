@@ -347,6 +347,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const [supplierPayments, setSupplierPayments] = useState<any[]>([]);
   const [cashRegisters, setCashRegisters] = useState<any[]>([]);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [creditApply, setCreditApply] = useState<{ source: any; targetId: string; amount: string } | null>(null);
   const [paySupplierId, setPaySupplierId] = useState('');
   const [payLines, setPayLines] = useState<Array<{ invoiceId: string; amount: string }>>([{ invoiceId: '', amount: '' }]);
   const payBaseOpts = React.useMemo(
@@ -526,6 +527,32 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       await loadData();
     } catch (err: any) {
       setError(err.message || 'فشل إنشاء سند السداد');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleApplySupplierCredit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCompanyId || !creditApply) return;
+    setActionLoading(true);
+    setError(null);
+    try {
+      await apiCall('/api/purchasing/ap/credit-applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyId: selectedCompanyId,
+          sourceInvoiceId: creditApply.source.invoiceId,
+          targetInvoiceId: creditApply.targetId,
+          amount: Number(creditApply.amount),
+        }),
+      });
+      setSuccess('تم تطبيق رصيد المورد على الفاتورة المختارة');
+      setCreditApply(null);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'فشل تطبيق رصيد المورد');
     } finally {
       setActionLoading(false);
     }
@@ -1977,6 +2004,22 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                             <span>سداد</span>
                           </button>
                         )}
+                        {item.signedBalance < 0 && canWrite && (
+                          <button
+                            data-testid="apply-supplier-credit"
+                            onClick={() => {
+                              const targets = apOpenItems.filter((o) => o.supplierId === item.supplierId && o.invoiceId !== item.invoiceId && o.remainingOpenAmount > 0);
+                              setCreditApply({
+                                source: item,
+                                targetId: targets[0]?.invoiceId || '',
+                                amount: targets[0] ? String(Math.min(item.supplierCreditAmount, targets[0].remainingOpenAmount)) : '',
+                              });
+                            }}
+                            className="mr-1 px-2.5 py-1 bg-sky-700 hover:bg-sky-600 text-white rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                          >
+                            تطبيق الرصيد على فاتورة أخرى
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -2737,6 +2780,72 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       )}
 
       {/* Supplier Cash Payment Modal */}
+      {creditApply && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-testid="apply-credit-modal">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h4 className="font-bold text-white text-sm">تطبيق رصيد المورد على فاتورة أخرى</h4>
+              <button onClick={() => setCreditApply(null)} className="text-slate-400 hover:text-white cursor-pointer" aria-label="إغلاق">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300">
+              رصيد لنا عند المورد على الفاتورة {creditApply.source.supplierInvoiceNo}: {creditApply.source.supplierCreditAmount.toFixed(2)}
+            </p>
+            {(() => {
+              const targets = apOpenItems.filter((o) => o.supplierId === creditApply.source.supplierId && o.invoiceId !== creditApply.source.invoiceId && o.remainingOpenAmount > 0);
+              if (targets.length === 0) {
+                return <p className="text-xs text-amber-300">لا توجد فاتورة أخرى مفتوحة لنفس المورد لتطبيق الرصيد عليها.</p>;
+              }
+              const tgt = targets.find((o) => o.invoiceId === creditApply.targetId);
+              const maxAmt = tgt ? Math.min(creditApply.source.supplierCreditAmount, tgt.remainingOpenAmount) : 0;
+              return (
+                <form onSubmit={handleApplySupplierCredit} className="flex flex-col gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">الفاتورة المراد تخفيض مستحقها *</label>
+                    <select
+                      required
+                      value={creditApply.targetId}
+                      onChange={(e) => {
+                        const t = targets.find((o) => o.invoiceId === e.target.value);
+                        setCreditApply({ ...creditApply, targetId: e.target.value, amount: t ? String(Math.min(creditApply.source.supplierCreditAmount, t.remainingOpenAmount)) : '' });
+                      }}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white cursor-pointer"
+                    >
+                      {targets.map((o) => (
+                        <option key={o.invoiceId} value={o.invoiceId}>
+                          {o.supplierInvoiceNo} | المستحق {o.remainingOpenAmount.toFixed(2)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {maxAmt.toFixed(2)}) *</label>
+                    <input
+                      required
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={maxAmt}
+                      value={creditApply.amount}
+                      onChange={(e) => setCreditApply({ ...creditApply, amount: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    تطبيق الرصيد
+                  </button>
+                </form>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
       {showPaymentModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl p-6 flex flex-col gap-4">
