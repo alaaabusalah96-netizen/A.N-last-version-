@@ -130,6 +130,13 @@ async function run() {
     await doc(2);
     const apRep = await defaultOperationalReportsService.getArApAgingSummary(companyId);
     await check('SG-10 AP report: invoiced open total stays 0.00 and the received-not-invoiced line shows the clearing account credits (one 2-line receipt worth 20 credited to the published clearing account 2105, same 20 as SG-9 debits)', apRep.ap.totalOpen === '0.00' && apRep.ap.receivedNotInvoiced === '20.00' && apRep.ap.receivedNotInvoicedAccountCode === '2105', JSON.stringify(apRep.ap));
+
+    // SG-11: the goods-receipt mapping form could publish 1100 (cash) as the inventory account (tester finding).
+    await defaultConfigService.saveDraft(companyId, 'accounting.grn_mapping', { content: { inventory_account_id: cash.id, purchases_clearing_account_id: clr.id } }, user.id).catch(() => undefined);
+    const m11 = await tryErr(() => defaultConfigService.publishDraft(companyId, 'accounting.grn_mapping', { changeSummary: 'bad cash inventory' }, user.id));
+    await check('SG-11 publishing the goods-receipt mapping with cash 1100 as the inventory account is refused with the Arabic reason', m11.includes('نقدية') && m11.includes('1100'), m11);
+    const picker = fs.readFileSync(path.join(process.cwd(), 'src/lib/accountRules.ts'), 'utf8');
+    await check('SG-12 the picker applies the role exclusions to catalog rule objects too', picker.includes('DEFAULT_FIELD_RULES[base.field]'));
   } finally {
     const cleanupUrl = process.env.MIGRATION_DATABASE_URL || dbUrl;
     if (cleanupUrl && companyIds.length > 0) {

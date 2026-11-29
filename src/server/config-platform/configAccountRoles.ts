@@ -50,7 +50,9 @@ export type AccountLookup = (companyId: string, accountId: string) => Promise<Ac
  * ReferentialChecker مبني على قواعد الدور.
  * بياخد lookup محقون، عشان يبقى قابل للاختبار بدون قاعدة بيانات.
  */
-export function createAccountRoleChecker(key: string, lookup: AccountLookup) {
+export type StockAccountCheck = (companyId: string, account: Account, label: string) => Promise<string | null>;
+
+export function createAccountRoleChecker(key: string, lookup: AccountLookup, stockCheck?: StockAccountCheck) {
   return async (companyId: string, path: string, value: string): Promise<void> => {
     const account = await lookup(companyId, value);
     if (!account) {
@@ -78,6 +80,13 @@ export function createAccountRoleChecker(key: string, lookup: AccountLookup) {
         `${path}: ${rule.labelAr} لازم يكون من نوع (${rule.allowedTypes.join(' / ')}) — `
         + `الحساب ${account.code} (${account.nameAr}) نوعه ${account.accountType}`
       );
+    }
+
+    // Stock value can never sit on cash/bank or on an account the system uses for another role (found on a tester
+    // company: 1100 was published as the goods-receipt inventory account). Same rule as the company settings.
+    if (field === 'inventory_account_id' && stockCheck) {
+      const problem = await stockCheck(companyId, account, rule.labelAr);
+      if (problem) throw new ValidationError(`${path}: ${problem}`);
     }
   };
 }

@@ -109,8 +109,19 @@ export function usableAccounts(
   list: AccountOption[],
   fieldOrRule: string | AccountRoleFieldRule
 ): AccountOption[] {
-  const rule = typeof fieldOrRule === 'string' ? DEFAULT_FIELD_RULES[fieldOrRule] : fieldOrRule;
-  if (!rule) return list;
+  const base = typeof fieldOrRule === 'string' ? DEFAULT_FIELD_RULES[fieldOrRule] : fieldOrRule;
+  if (!base) return list;
+  // A rule object that comes from the server catalog carries only types; the role exclusions (cash, bank, customers,
+  // reserved accounts) live in the default rule of the same field, so they are always applied to it.
+  const extra = typeof fieldOrRule === 'string' ? undefined : (base.field ? DEFAULT_FIELD_RULES[base.field] : undefined);
+  const rule: AccountRoleFieldRule = extra
+    ? {
+        ...base,
+        excludeCodes: [...(base.excludeCodes || []), ...(extra.excludeCodes || [])],
+        excludeNamePattern: base.excludeNamePattern || extra.excludeNamePattern,
+        excludeReserved: base.excludeReserved || extra.excludeReserved,
+      }
+    : base;
   const requirePostable = rule.requirePostable !== false;
   return list.filter(
     (a) =>

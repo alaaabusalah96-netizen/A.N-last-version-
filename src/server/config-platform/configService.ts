@@ -4,6 +4,7 @@ import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import { ValidationError, NotFoundError, ConflictError } from '../http/errors.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
+import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { createAccountRoleChecker, validateCrossField } from './configAccountRoles.js';
 import {
   ConfigDefinition,
@@ -25,7 +26,8 @@ export type AccountCheckerFactory = (key: string, tx: DbExecutor) => Referential
  */
 export function defaultAccountCheckerFactory(key: string, tx: DbExecutor): ReferentialChecker {
   return createAccountRoleChecker(key, (companyId: string, accountId: string) =>
-    defaultAccountRepository.findById(companyId, accountId, tx)
+    defaultAccountRepository.findById(companyId, accountId, tx),
+    (companyId, account, label) => stockAccountProblem(companyId, account, label, tx)
   );
 }
 

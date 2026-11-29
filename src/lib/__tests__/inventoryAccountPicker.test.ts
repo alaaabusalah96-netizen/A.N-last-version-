@@ -14,4 +14,10 @@ describe('inventory account picker', () => {
     const list = [e('g', '5100', 'المصروفات العمومية والإدارية'), e('a', '5210', 'فروق الجرد وتسويات المخزون'), e('k', '5000', 'تكلفة البضاعة المباعة')];
     expect(usableAccounts(list, 'cogs_account_id').map((x) => x.id)).toEqual(['k']);
   });
+
+  it('a catalog rule object (the goods-receipt mapping form) gets the same exclusions as the field name', () => {
+    const list = [acc('c', '1100', 'النقدية وما في حكمها'), acc('r', '1200', 'العملاء'), acc('t', 'TSA-CASH', 'نقدية اختبار'), acc('i', '1400', 'المخزون')];
+    const catalogRule = { field: 'inventory_account_id', labelAr: 'حساب المخزون', allowedTypes: ['asset'], requirePostable: true };
+    expect(usableAccounts(list, catalogRule).map((a) => a.id)).toEqual(['i']);
+  });
 });

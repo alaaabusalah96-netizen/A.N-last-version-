@@ -13,6 +13,15 @@ import { runRestore } from './restoreDb.js';
 import { runMigrations } from '../../src/server/db/migrationRunner.js';
 import { checkPgToolCompatibility } from '../helpers/pgPrerequisites.js';
 
+// An idle pooled connection is terminated by design when the drill force-drops its throwaway databases.
+// Without an error listener that termination surfaced as an unhandled 'error' event and failed a drill that had passed.
+function newDrillPool(connectionString: string): pg.Pool {
+  const pool = new pg.Pool({ connectionString });
+  pool.on('error', () => { /* idle client terminated by DROP DATABASE ... WITH (FORCE): expected */ });
+  return pool;
+}
+
+
 function replaceUrlDatabase(parsed: URL, dbName: string): string {
   const clone = new URL(parsed.toString());
   clone.pathname = `/${dbName}`;
@@ -44,7 +53,7 @@ export async function runDisposableDrill(): Promise<void> {
   const dstDb = assertSafePgIdentifier(`an_drill_dst_${stamp}`);
   const workDir = path.resolve(process.cwd(), '.phase_tmp', `drill_${stamp}`);
 
-  const adminPool = new pg.Pool({ connectionString: adminUrl });
+  const adminPool = newDrillPool(adminUrl);
   const srcUrl = replaceUrlDatabase(parsedAdmin, srcDb);
   const dstUrl = replaceUrlDatabase(parsedAdmin, dstDb);
   const origMigUrl = process.env.MIGRATION_DATABASE_URL;
@@ -72,7 +81,7 @@ export async function runDisposableDrill(): Promise<void> {
     await runMigrations();
 
     // 2) Insert disposable verification marker inside companies table
-    const srcPool = new pg.Pool({ connectionString: srcUrl });
+    const srcPool = newDrillPool(srcUrl);
     try {
       await srcPool.query(
         `INSERT INTO companies (code, name_ar, name_en, is_active) VALUES ($1, $2, $3, true)`,
@@ -97,7 +106,7 @@ export async function runDisposableDrill(): Promise<void> {
     });
 
     // 5) Confirm marker row survived backup->restore cycle
-    const dstPool = new pg.Pool({ connectionString: dstUrl });
+    const dstPool = newDrillPool(dstUrl);
     try {
       const checkRes = await dstPool.query<{ code: string }>(
         'SELECT code FROM companies WHERE code = $1',
@@ -111,8 +120,8 @@ export async function runDisposableDrill(): Promise<void> {
     }
 
     // 6) Deeper source-vs-target equality: row counts, FK orphans, read-only smoke
-    const eqSrcPool = new pg.Pool({ connectionString: srcUrl });
-    const eqDstPool = new pg.Pool({ connectionString: dstUrl });
+    const eqSrcPool = newDrillPool(srcUrl);
+    const eqDstPool = newDrillPool(dstUrl);
     try {
       for (const t of ['companies', 'accounts', 'journal_entries', 'journal_lines', 'schema_migrations']) {
         const srcCnt = await eqSrcPool.query<{ cnt: string }>(`SELECT COUNT(*)::text AS cnt FROM ${t}`);
@@ -164,7 +173,7 @@ export async function runDisposableDrill(): Promise<void> {
       throw new Error('runRestore did not reject the tampered backup payload with a checksum error');
     }
     const intactCheck = await (async () => {
-      const pool = new pg.Pool({ connectionString: dstUrl });
+      const pool = newDrillPool(dstUrl);
       try {
         return await pool.query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM companies WHERE code = $1', [`DRILL_${stamp}`]);
       } finally {
@@ -187,7 +196,7 @@ export async function runDisposableDrill(): Promise<void> {
       throw new Error('runRestore did not refuse a non-empty target without --confirm-non-empty-target');
     }
     const srcIntact = await (async () => {
-      const pool = new pg.Pool({ connectionString: srcUrl });
+      const pool = newDrillPool(srcUrl);
       try {
         return await pool.query<{ cnt: string }>('SELECT COUNT(*)::text AS cnt FROM companies WHERE code = $1', [`DRILL_${stamp}`]);
       } finally {
