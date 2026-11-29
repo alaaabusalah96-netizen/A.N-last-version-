@@ -1536,13 +1536,13 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">الحساب المقابل (اختياري — افتراضي حساب التسويات)</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">الحساب المقابل (اختياري — الافتراضي: المشتريات المعلقة للبضاعة المشتراة، وحساب التسويات للجرد)</label>
                 <select
                   value={movementExpenseAccountId}
                   onChange={(e) => setMovementExpenseAccountId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="">-- استخدام حساب تسويات المخزون الافتراضي --</option>
+                  <option value="">-- استخدام الحساب الافتراضي حسب نوع العملية --</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} - {a.nameAr}

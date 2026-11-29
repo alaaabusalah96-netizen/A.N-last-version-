@@ -263,6 +263,8 @@ accountingRoutes.post(
 
     await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_JOURNALS_POST, companyId);
 
+    const { assertJournalNotStockLinked } = await import('../accounting/stockLinkedJournalGuard.js');
+    await assertJournalNotStockLinked(companyId, id);
     const { defaultJournalService } = await import('../accounting/journalService.js');
     const reversal = await defaultJournalService.reverseEntry(
       companyId,

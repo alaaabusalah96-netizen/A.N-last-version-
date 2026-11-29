@@ -73,7 +73,8 @@ export async function stockAccountProblem(
   companyId: string,
   account: AccountLike,
   label: string,
-  executor: any
+  executor: any,
+  extraAllowedRoles: string[] = []
 ): Promise<string | null> {
   const resolve = await buildReservedRoleResolver(companyId, executor);
   const role = resolve(account);
@@ -88,7 +89,7 @@ export async function stockAccountProblem(
     return `${label}: الحساب ${account.code} (${name}) حساب نقدية أو بنك، ولا يصلح لقيود المخزون. اختر حساب مخزون أو حساب تسويات مخصصاً.`;
   }
   const nameSaysInventory = /(مخزون|بضاعة)/.test(name);
-  if (role && role !== 'المخزون' && role !== 'تسويات المخزون' && !nameSaysInventory) {
+  if (role && role !== 'المخزون' && role !== 'تسويات المخزون' && !extraAllowedRoles.includes(role) && !nameSaysInventory) {
     return `${label}: الحساب ${account.code} (${name}) مخصص في النظام كحساب ${role}، ولا يصلح لقيود المخزون. اختر حساباً آخر.`;
   }
   return null;

@@ -1254,7 +1254,7 @@ async function run() {
     // Open period stock receive accepted
     const s7OpenRecv = await defaultStockService.receiveStock(
       companyId,
-      { warehouseId: wh1.id, itemId: itemPeriod.id, qty: 5, unitCost: 12, costSource: 'APPROVED_COST', reason: 'استلام في فترة مفتوحة', entryDate: todayStr },
+      { warehouseId: wh1.id, itemId: itemPeriod.id, qty: 5, unitCost: 12, costSource: 'APPROVED_COST', reason: 'استلام في فترة مفتوحة', entryDate: todayStr, expenseAccountId: adjAcc.id },
       user.id
     );
     const s7OpenRecvGl = await verifyJournalEntryExact(companyId, s7OpenRecv.journalEntryId as string, S7_EXPECTED.openReceiptGl);

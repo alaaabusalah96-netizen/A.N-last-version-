@@ -200,7 +200,7 @@ export class StockService {
 
     const invProblem = await stockAccountProblem(companyId, invAcc, 'حساب المخزون', tx);
     if (invProblem) throw new ValidationError(invProblem);
-    const contraProblem = await stockAccountProblem(companyId, contraAcc, 'الحساب المقابل لحركة المخزون', tx);
+    const contraProblem = await stockAccountProblem(companyId, contraAcc, 'الحساب المقابل لحركة المخزون', tx, ['المشتريات المعلقة', 'رصيد أول المدة']);
     if (contraProblem) throw new ValidationError(contraProblem);
 
     return { inventoryAccountId: invAcc.id, contraAccountId: contraAcc.id };
@@ -271,7 +271,15 @@ export class StockService {
 
       // Enforce explicit costing profile before modifying balances or posting GL
       await this.valuationService.getItemCostingMethod(companyId, input.itemId, tx);
-      const gl = await this.resolveInventoryAccountingAccounts(companyId, input.expenseAccountId, tx);
+      // A108: a manual receipt that is bought stock (not a count result) is "received, not yet invoiced":
+      // when the company has a purchases-clearing (GRNI) account, that is the default counter-account.
+      // Counts and opening stock keep the adjustments account. An explicit choice always wins.
+      let receiptContraId = input.expenseAccountId;
+      if (!receiptContraId && !['PHYSICAL_COUNT', 'opening_count'].includes(costSource)) {
+        const st = await this.settingsRepo.getByCompanyId(companyId, tx);
+        receiptContraId = st?.purchasesClearingAccountId || undefined;
+      }
+      const gl = await this.resolveInventoryAccountingAccounts(companyId, receiptContraId, tx);
 
       const preStock = await this.stockRepo.getBalanceForUpdate(companyId, input.warehouseId, input.itemId, tx);
 
