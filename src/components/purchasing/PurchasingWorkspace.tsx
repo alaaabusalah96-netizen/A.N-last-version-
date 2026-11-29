@@ -975,7 +975,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'فشل إنشاء مسودة أمر الشراء');
 
-      setSuccess('تم إنشاء مسودة أمر الشراء (PO) بنجاح');
+      setSuccess('تم إنشاء مسودة أمر الشراء بنجاح');
       setShowPoModal(false);
       setPoSupplierId('');
       setPoExpectedDate('');
@@ -1081,7 +1081,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'فشل إنشاء مسودة سند الاستلام');
 
-      setSuccess('تم إنشاء مسودة سند استلام البضائع (GRN) بنجاح');
+      setSuccess('تم إنشاء مسودة سند استلام البضائع بنجاح');
       setShowGrnModal(false);
       setGrnPoId('');
       setGrnSupplierId('');
@@ -1129,8 +1129,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <ShoppingBag className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-white">إدارة المشتريات والاستلام (Purchasing Core)</h3>
-            <p className="text-xs text-slate-400">إدارة دليل الموردين وأوامر الشراء وسندات استلام البضائع (GRN)</p>
+            <h3 className="text-base font-bold text-white">إدارة المشتريات والاستلام</h3>
+            <p className="text-xs text-slate-400">إدارة دليل الموردين وأوامر الشراء وسندات استلام البضائع</p>
           </div>
         </div>
 
@@ -1293,7 +1293,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           }`}
         >
           <FileCheck className="w-4 h-4" />
-          <span>سندات استلام البضائع GRN ({grns.length})</span>
+          <span>سندات استلام البضائع ({grns.length})</span>
         </button>
 
         <button
@@ -1317,7 +1317,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           }`}
         >
           <Scale className="w-4 h-4" />
-          <span>المطابقة الثلاثية (3-Way)</span>
+          <span>المطابقة الثلاثية</span>
         </button>
 
         <button
@@ -1341,7 +1341,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           }`}
         >
           <Receipt className="w-4 h-4" />
-          <span>المستحقات المفتوحة (AP) ({apOpenItems.length})</span>
+          <span>المستحقات المفتوحة ({apOpenItems.length})</span>
         </button>
 
         <button
@@ -1718,8 +1718,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <thead>
                     <tr className="bg-slate-950/40 border-b border-slate-800 text-slate-400 font-semibold">
                       <th className="py-3 px-4">الصنف</th>
-                      <th className="py-3 px-4 text-center">أمر الشراء (PO)</th>
-                      <th className="py-3 px-4 text-center">الاستلام (GRN)</th>
+                      <th className="py-3 px-4 text-center">أمر الشراء</th>
+                      <th className="py-3 px-4 text-center">الاستلام</th>
                       <th className="py-3 px-4 text-center">الفاتورة (Invoice)</th>
                       <th className="py-3 px-4 text-center">فارق السعر (%)</th>
                       <th className="py-3 px-4 text-center">فارق الكمية</th>
@@ -2121,7 +2121,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h4 className="font-bold text-white text-sm">إنشاء أمر شراء جديد (PO)</h4>
+              <h4 className="font-bold text-white text-sm">إنشاء أمر شراء جديد</h4>
               <button onClick={() => setShowPoModal(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
@@ -2269,7 +2269,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h4 className="font-bold text-white text-sm">إنشاء سند استلام بضائع (GRN)</h4>
+              <h4 className="font-bold text-white text-sm">إنشاء سند استلام بضائع</h4>
               <button onClick={() => setShowGrnModal(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
@@ -2432,7 +2432,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h4 className="font-bold text-white text-sm">إنشاء فاتورة مورد جديدة (AP Invoice)</h4>
+              <h4 className="font-bold text-white text-sm">إنشاء فاتورة مورد جديدة</h4>
               <button onClick={() => setShowInvoiceModal(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
@@ -2481,7 +2481,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الاستحقاق (Due Date)</label>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الاستحقاق</label>
                   <input
                     type="date"
                     value={invDueDate}
@@ -2586,7 +2586,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <RotateCcw className="w-5 h-5 text-rose-400" />
-                <h4 className="font-bold text-white text-sm">إنشاء مسودة مرتجع مشتريات (Purchase Return)</h4>
+                <h4 className="font-bold text-white text-sm">إنشاء مسودة مرتجع مشتريات</h4>
               </div>
               <button onClick={() => setShowReturnModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />
@@ -2620,7 +2620,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">سند الاستلام (GRN) المردود منه *</label>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">سند الاستلام المردود منه *</label>
                   <select
                     required
                     value={returnGrnId}
@@ -2738,7 +2738,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-emerald-400" />
-                <h4 className="font-bold text-white text-sm">سداد مورد نقداً من الصندوق (Cash Payment)</h4>
+                <h4 className="font-bold text-white text-sm">سداد مورد نقداً من الصندوق</h4>
               </div>
               <button onClick={() => setShowPaymentModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />

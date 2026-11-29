@@ -220,6 +220,8 @@
     "test:e2e-smoke": "playwright test e2e/smoke.spec.ts",
     "test:e2e-assets": "playwright test e2e/assets.spec.ts",
     "seed:e2e-assets": "tsx scripts/seedE2eAssets.ts",
+    "test:e2e-purchasing": "playwright test e2e/purchasing.spec.ts",
+    "seed:e2e-purchasing": "tsx scripts/seedE2ePurchasing.ts",
     "test:endpoint-matrix": "tsx scripts/verifyEndpointPermissionMatrix.ts",
     "perf:seed": "tsx scripts/perf/seedSynthetic.ts",
     "perf:load": "tsx scripts/perf/loadModel.ts",
