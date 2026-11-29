@@ -7,6 +7,7 @@ interface AssetClass { id: string; code: string; nameAr: string; assetAccountId:
 interface Asset { id: string; assetNo: string; nameAr: string; classCode: string; inServiceDate: string; cost: number; salvageValue: number; usefulLifeMonths: number; method: string; decliningRate: number | null; rateBasis: string; startConvention: string; status: string; accumulated: number; parentAssetId?: string | null }
 interface Review { id: string; effectiveMonth: string; reason: string; openingAccumulated: number; remainingLifeMonths: number; salvageValue: number; method: string; decliningRate: number | null; rateBasis: string; prevRemainingLifeMonths: number | null; prevSalvageValue: number | null; prevMethod: string | null }
 interface Disposal { id: string; assetNo: string; assetNameAr: string; disposalDate: string; disposalType: string; proceeds: number; carryingAmount: number; gainLoss: number }
+interface PartRep { id: string; assetNo: string; assetNameAr: string; newPartAssetNo: string; replacementDate: string; costRemoved: number; accumulatedRemoved: number; carryingRemoved: number; proceeds: number; gainLoss: number; replacementCost: number; allocation: string }
 interface Component { id: string; parentAssetNo: string; componentAssetNo: string; componentNameAr: string; carvedCost: number; parentCostBefore: number; reclassJournalId: string | null }
 interface Impairment { id: string; assetNo: string; assetNameAr: string; testDate: string; carryingBefore: number; recoverableAmount: number; loss: number; basis: string }
 interface Run { id: string; periodEnd: string; journalEntryId: string; totalAmount: number }
@@ -45,6 +46,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
   const [kf, setKf] = useState(kf0);
   const mf0 = { assetId: '', testDate: '', recoverableAmount: '', basis: '', lossAccountId: '', effectiveMonth: '', remainingLifeMonths: '', salvageValue: '0', method: '', decliningRate: '', rateBasis: '' };
   const [mf, setMf] = useState(mf0);
+  const pf0 = { assetId: '', replacementDate: '', removedCost: '', costBasis: '', accumulatedRemoved: '', proceeds: '0', proceedsAccountId: '', gainLossAccountId: '', newAssetNo: '', newNameAr: '', newCost: '', newClassId: '', newLife: '', newSalvage: '0', newMethod: '', newDecliningRate: '', newRateBasis: '', newConvention: '', note: '' };
+  const [pf, setPf] = useState(pf0);
+  const [partReps, setPartReps] = useState<PartRep[]>([]);
   const [impairments, setImpairments] = useState<Impairment[]>([]);
   const [components, setComponents] = useState<Component[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -62,9 +66,9 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const q = `companyId=${encodeURIComponent(companyId)}`;
     setErr('');
     try {
-      const [c, a, r, ac, dp, cp, ip] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
-        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] })), call(`/api/fixed-assets/components?${q}`).catch(() => ({ components: [] })), call(`/api/fixed-assets/impairments?${q}`).catch(() => ({ impairments: [] }))]);
-      setDisposals(dp.disposals || []); setComponents(cp.components || []); setImpairments(ip.impairments || []);
+      const [c, a, r, ac, dp, cp, ip, pr] = await Promise.all([call(`/api/fixed-assets/classes?${q}`), call(`/api/fixed-assets?${q}`), call(`/api/fixed-assets/runs?${q}`),
+        call(`/api/accounting/accounts?${q}`).catch(() => ({ accounts: [] })), call(`/api/fixed-assets/disposals?${q}`).catch(() => ({ disposals: [] })), call(`/api/fixed-assets/components?${q}`).catch(() => ({ components: [] })), call(`/api/fixed-assets/impairments?${q}`).catch(() => ({ impairments: [] })), call(`/api/fixed-assets/part-replacements?${q}`).catch(() => ({ replacements: [] }))]);
+      setDisposals(dp.disposals || []); setComponents(cp.components || []); setImpairments(ip.impairments || []); setPartReps(pr.replacements || []);
       setClasses(c.classes || []); setAssets(a.assets || []); setRuns(r.runs || []); setAccounts(ac.accounts || []);
     } catch (e) { setErr(e instanceof Error ? e.message : 'تعذر التحميل'); }
   }, [companyId]);
@@ -113,6 +117,20 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
     const d = await call(`/api/fixed-assets/${kf.parentId}/components`, { method: 'POST', body: JSON.stringify(body) });
     setMsg(`تم فصل المكوّن ${d.component.componentAssetNo}. تكلفة الأصل الرئيسي بعد الفصل ${d.component.parentCostAfter.toFixed(2)}${d.component.reclassJournalId ? ' وسُجّل قيد نقل التكلفة إلى حساب فئة المكوّن' : ''}`);
     setKf(kf0); await load();
+  });
+  const savePartReplacement = () => guard(async () => {
+    const newPart: any = { assetNo: pf.newAssetNo, nameAr: pf.newNameAr, cost: pf.newCost.trim(), salvageValue: pf.newSalvage.trim() || '0', usefulLifeMonths: pf.newLife === '' ? undefined : Number(pf.newLife), startConvention: pf.newConvention || undefined };
+    if (pf.newClassId) newPart.classId = pf.newClassId;
+    if (pf.newMethod) newPart.method = pf.newMethod;
+    if (pf.newMethod === 'declining_balance') { newPart.decliningRate = pf.newDecliningRate.trim(); newPart.rateBasis = pf.newRateBasis || undefined; }
+    const body: any = { companyId, replacementDate: pf.replacementDate, removedCost: pf.removedCost.trim(), costBasis: pf.costBasis, proceeds: pf.proceeds.trim() || '0', note: pf.note || undefined, newPart };
+    if (pf.accumulatedRemoved.trim()) body.accumulatedRemoved = pf.accumulatedRemoved.trim();
+    if (pf.proceedsAccountId) body.proceedsAccountId = pf.proceedsAccountId;
+    if (pf.gainLossAccountId) body.gainLossAccountId = pf.gainLossAccountId;
+    const d = await call(`/api/fixed-assets/${pf.assetId}/replace-part`, { method: 'POST', body: JSON.stringify(body) });
+    const r = d.replacement; const gl = r.gainLoss;
+    setMsg(`تم استبدال الجزء. القيمة الدفترية للجزء القديم ${r.carryingRemoved.toFixed(2)}، ${gl > 0 ? `ربح ${gl.toFixed(2)}` : gl < 0 ? `خسارة ${(-gl).toFixed(2)}` : 'بلا ربح ولا خسارة'}. تكلفة الأصل بعد الاستبدال ${r.parentCostAfter.toFixed(2)} والجزء الجديد ${r.newPartAssetNo}`);
+    setPf(pf0); await load();
   });
   const saveImpairment = () => guard(async () => {
     const body: any = { companyId, testDate: mf.testDate, recoverableAmount: mf.recoverableAmount.trim(), basis: mf.basis, lossAccountId: mf.lossAccountId || undefined, effectiveMonth: mf.effectiveMonth,
@@ -234,6 +252,38 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         )}
       </section>
 
+      <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-part-replacement">
+        <div className="text-slate-200 font-bold">استبدال جزء من أصل بدأ إهلاكه (يُستبعد الجزء القديم ويُسجل ربحه أو خسارته، ويُضاف الجزء الجديد كأصل مستقل)</div>
+        <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>التاريخ</th><th>تكلفة الجزء القديم</th><th>حصته من مجمع الإهلاك</th><th>الربح أو الخسارة</th><th>الجزء الجديد</th></tr></thead>
+          <tbody>
+            {partReps.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد عمليات استبدال</td></tr>}
+            {partReps.map((x) => <tr key={x.id} className="border-t border-slate-800 text-slate-200"><td>{x.assetNo} {x.assetNameAr}</td><td>{x.replacementDate}</td><td>{x.costRemoved.toFixed(2)}</td><td>{x.accumulatedRemoved.toFixed(2)}{x.allocation === 'manual' ? ' (مدخلة يدوياً)' : ' (بالتناسب)'}</td><td>{x.gainLoss > 0 ? `ربح ${x.gainLoss.toFixed(2)}` : x.gainLoss < 0 ? `خسارة ${(-x.gainLoss).toFixed(2)}` : '0.00'}</td><td>{x.newPartAssetNo} ({x.replacementCost.toFixed(2)})</td></tr>)}
+          </tbody></table>
+        {canWrite && (
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-2 items-end">
+            <select aria-label="الأصل الذي يُستبدل جزء منه" value={pf.assetId} onChange={(e) => setPf({ ...pf, assetId: e.target.value })} className={inp}><option value="">اختر الأصل</option>{assets.filter((a) => a.status === 'active' && !a.parentAssetId && a.accumulated > 0).map((a) => <option key={a.id} value={a.id}>{a.assetNo} {a.nameAr}</option>)}</select>
+            <input aria-label="تاريخ الاستبدال" type="date" value={pf.replacementDate} onChange={(e) => setPf({ ...pf, replacementDate: e.target.value })} className={inp} />
+            <input aria-label="تكلفة الجزء القديم" inputMode="decimal" placeholder="تكلفة الجزء القديم الأصلية" value={pf.removedCost} onChange={(e) => setPf({ ...pf, removedCost: e.target.value })} className={inp} />
+            <input aria-label="أساس تكلفة الجزء القديم" placeholder="من أين جاءت التكلفة (فاتورة أو تقدير وسببه)" value={pf.costBasis} onChange={(e) => setPf({ ...pf, costBasis: e.target.value })} className={inp} />
+            <input aria-label="حصة الجزء القديم من مجمع الإهلاك" inputMode="decimal" placeholder="حصته من المجمع (اتركه فارغاً للتوزيع بالتناسب)" value={pf.accumulatedRemoved} onChange={(e) => setPf({ ...pf, accumulatedRemoved: e.target.value })} className={inp} />
+            <input aria-label="قيمة بيع الجزء القديم" inputMode="decimal" placeholder="قيمة بيع الجزء القديم" value={pf.proceeds} onChange={(e) => setPf({ ...pf, proceeds: e.target.value })} className={inp} />
+            <select aria-label="حساب استلام قيمة بيع الجزء القديم" value={pf.proceedsAccountId} onChange={(e) => setPf({ ...pf, proceedsAccountId: e.target.value })} className={inp}><option value="">حساب استلام القيمة (إن بيع الجزء)</option>{optAcc(['asset']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <select aria-label="حساب ربح أو خسارة الاستبدال" value={pf.gainLossAccountId} onChange={(e) => setPf({ ...pf, gainLossAccountId: e.target.value })} className={inp}><option value="">حساب الربح أو الخسارة</option>{optAcc(['revenue', 'expense']).map((a) => <option key={a.id} value={a.id}>{a.code} {a.nameAr}</option>)}</select>
+            <input aria-label="رقم الجزء الجديد" placeholder="رقم الجزء الجديد" value={pf.newAssetNo} onChange={(e) => setPf({ ...pf, newAssetNo: e.target.value })} className={inp} />
+            <input aria-label="اسم الجزء الجديد" placeholder="اسم الجزء الجديد" value={pf.newNameAr} onChange={(e) => setPf({ ...pf, newNameAr: e.target.value })} className={inp} />
+            <input aria-label="تكلفة الجزء الجديد" inputMode="decimal" placeholder="تكلفة الجزء الجديد" value={pf.newCost} onChange={(e) => setPf({ ...pf, newCost: e.target.value })} className={inp} />
+            <select aria-label="فئة الجزء الجديد" value={pf.newClassId} onChange={(e) => setPf({ ...pf, newClassId: e.target.value })} className={inp}><option value="">نفس فئة الأصل</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.code} {c.nameAr}</option>)}</select>
+            <input aria-label="عمر الجزء الجديد بالأشهر" inputMode="numeric" placeholder="العمر بالأشهر" value={pf.newLife} onChange={(e) => setPf({ ...pf, newLife: e.target.value })} className={inp} />
+            <input aria-label="القيمة التخريدية للجزء الجديد" inputMode="decimal" placeholder="القيمة التخريدية" value={pf.newSalvage} onChange={(e) => setPf({ ...pf, newSalvage: e.target.value })} className={inp} />
+            <select aria-label="طريقة إهلاك الجزء الجديد" value={pf.newMethod} onChange={(e) => setPf({ ...pf, newMethod: e.target.value })} className={inp}><option value="">حسب اختيار الشركة</option><option value="straight_line">القسط الثابت</option><option value="declining_balance">القسط المتناقص</option></select>
+            {pf.newMethod === 'declining_balance' && <input aria-label="المعدل المتناقص للجزء الجديد" inputMode="decimal" placeholder="المعدل السنوي (0.2 = 20%)" value={pf.newDecliningRate} onChange={(e) => setPf({ ...pf, newDecliningRate: e.target.value })} className={inp} />}
+            {pf.newMethod === 'declining_balance' && <select aria-label="أساس معدل الجزء الجديد" value={pf.newRateBasis} onChange={(e) => setPf({ ...pf, newRateBasis: e.target.value })} className={inp}><option value="">أساس المعدل (إلزامي)</option><option value="annual_effective">سنوي فعلي</option><option value="nominal_monthly">شهري (المعدل ÷ 12)</option></select>}
+            <select aria-label="بدء إهلاك الجزء الجديد" value={pf.newConvention} onChange={(e) => setPf({ ...pf, newConvention: e.target.value })} className={inp}><option value="">متى يبدأ الإهلاك؟</option>{Object.entries(CONV_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <input aria-label="ملاحظة الاستبدال" placeholder="ملاحظة" value={pf.note} onChange={(e) => setPf({ ...pf, note: e.target.value })} className={inp} />
+            <button type="button" disabled={busy} onClick={() => void savePartReplacement()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">استبدال الجزء</button>
+          </div>
+        )}
+      </section>
       <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-components">
         <div className="text-slate-200 font-bold">مكونات الأصل (جزء مهم بعمر مختلف يُهلك منفصلاً: يُفصل قبل أول ترحيل إهلاك للأصل)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل الرئيسي</th><th>المكوّن</th><th>التكلفة المفصولة</th><th>تكلفة الأصل الرئيسي قبل الفصل</th><th>نقل بين حسابات</th></tr></thead>

@@ -575,6 +575,11 @@
     "reason": "Append-only record of each impairment test that found a loss with recoverable amount, basis, loss and its journal entry"
   },
   {
+    "table": "fixed_asset_part_replacements",
+    "scope": "tenant",
+    "reason": "Append-only record of each replacement of a part of a depreciating asset with the removed cost and accumulated depreciation, loss or gain and its journal entry"
+  },
+  {
     "table": "account_pl_categories",
     "scope": "tenant",
     "reason": "Company mapping of an income or expense account to an IFRS 18 profit or loss category"

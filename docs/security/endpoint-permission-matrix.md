@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 339
+- **Total Mounted Endpoints**: 341
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 318
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 320
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -165,6 +165,7 @@
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/components` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/dispose` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/impairment` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/replace-part` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/:id/reviews` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/:id/reviews` | `true` | `PERMISSIONS.ASSETS_WRITE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/classes` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
@@ -174,6 +175,7 @@
 | `/api/fixed-assets` | `POST` | `/api/fixed-assets/depreciation/run` | `true` | `PERMISSIONS.ASSETS_DEPRECIATE` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/disposals` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/impairments` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
+| `/api/fixed-assets` | `GET` | `/api/fixed-assets/part-replacements` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fixed-assets` | `GET` | `/api/fixed-assets/runs` | `true` | `PERMISSIONS.ASSETS_READ` | `src/server/routes/fixedAssetRoutes.ts` |
 | `/api/fleet` | `GET` | `/api/fleet/drivers` | `true` | `PERMISSIONS.FLEET_READ` | `src/server/routes/fleetRoutes.ts` |
 | `/api/fleet` | `POST` | `/api/fleet/drivers` | `true` | `PERMISSIONS.FLEET_MANAGE` | `src/server/routes/fleetRoutes.ts` |

@@ -1,3 +1,8 @@
+## Replacement of a part of an asset after depreciation started (migration 095, additive)
+- New table fixed_asset_part_replacements (append-only, tenant RLS). Rollback is in the migration header and the migrations runbook.
+- Fixed assets screen: replace a part of an active asset. The user states the old part's original cost and where that figure comes from, the share of accumulated depreciation (proportional to cost unless entered), any sale proceeds, the loss or gain account, and the new part (own class, life, method). One journal entry derecognises the old part; the loss or gain goes to the account the user picks. The new part is a separate asset linked to the asset.
+- Depreciation continues from the reduced cost and accumulated depreciation, prospectively; assets with no replacement are unchanged (tested). Assets with impairment or a recorded review are refused with a reason.
+
 ## One inventory account, sales field guard, stock document error alert (no migration)
 - One place (inventoryAccountResolver) decides which account holds stock value: the published goods-receipt mapping, otherwise company settings. Manual receipts, issues, adjustments, sales cost of goods, sales returns and valuation now agree with goods receipts.
 - Sales invoice API refuses fields it does not use (taxAmount, totalAmount...) with a clear Arabic message instead of ignoring them.

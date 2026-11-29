@@ -72,6 +72,14 @@ fixedAssetRoutes.post('/:id/components', requireAuth, wrap(async (req: Authentic
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
   return res.status(201).json({ status: 'ok', component: await defaultFixedAssetService.createComponent(companyId, String(req.params.id), req.body || {}, req.user!.id, isPA(req)) });
 }));
+fixedAssetRoutes.get('/part-replacements', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
+  return res.status(200).json({ status: 'ok', replacements: await defaultFixedAssetService.listPartReplacements(companyId) });
+}));
+fixedAssetRoutes.post('/:id/replace-part', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
+  const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_WRITE, companyId);
+  return res.status(201).json({ status: 'ok', replacement: await defaultFixedAssetService.replacePart(companyId, String(req.params.id), req.body || {}, req.user!.id, isPA(req)) });
+}));
 fixedAssetRoutes.get('/impairments', requireAuth, wrap(async (req: AuthenticatedRequest, res: Response) => {
   const companyId = cid(req); await assertPermission(req.user, PERMISSIONS.ASSETS_READ, companyId);
   return res.status(200).json({ status: 'ok', impairments: await defaultFixedAssetService.listImpairments(companyId) });

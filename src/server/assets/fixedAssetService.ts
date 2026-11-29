@@ -16,7 +16,9 @@ const ASSET_COLS = `a.id, a.class_id as "classId", c.code as "classCode", c.name
   to_char(a.acquisition_date,'YYYY-MM-DD') as "acquisitionDate", to_char(a.in_service_date,'YYYY-MM-DD') as "inServiceDate",
   a.cost::float8 as cost, a.salvage_value::float8 as "salvageValue", a.useful_life_months as "usefulLifeMonths", a.method,
   a.declining_rate::float8 as "decliningRate", a.rate_basis as "rateBasis", a.start_convention as "startConvention", a.status, a.note, a.parent_asset_id as "parentAssetId",
-  COALESCE((SELECT l.accumulated_after FROM fixed_asset_depr_lines l WHERE l.asset_id = a.id ORDER BY l.period_end DESC LIMIT 1),0)::float8 as "accumulated",
+  (COALESCE((SELECT l.accumulated_after FROM fixed_asset_depr_lines l WHERE l.asset_id = a.id ORDER BY l.period_end DESC LIMIT 1),0)
+    - COALESCE((SELECT sum(r.accumulated_removed) FROM fixed_asset_part_replacements r WHERE r.asset_id = a.id
+        AND r.after_period_end IS NOT DISTINCT FROM (SELECT max(l2.period_end) FROM fixed_asset_depr_lines l2 WHERE l2.asset_id = a.id)),0))::float8 as "accumulated",
   COALESCE((SELECT sum(i.loss) FROM fixed_asset_impairments i WHERE i.asset_id = a.id),0)::float8 as "impaired"`;
 const c2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -282,6 +284,93 @@ export class FixedAssetService {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [companyId, parentId, comp.id, carved, p.cost, reclassId, note, actorId]);
       await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_COMPONENT_SPLIT', entityType: 'fixed_asset_components', entityId: ins.rows[0].id, metadata: { parentId, componentId: comp.id, carved, reclass: !!reclassId } }, { executor: tx });
       return { id: ins.rows[0].id, componentAssetId: comp.id, componentAssetNo: comp.assetNo, carvedCost: carved, parentCostAfter: c2(p.cost - carved), reclassJournalId: reclassId };
+    });
+  }
+
+  async listPartReplacements(companyId: string) {
+    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+      `SELECT r.id, r.asset_id as "assetId", a.asset_no as "assetNo", a.name_ar as "assetNameAr", r.new_part_asset_id as "newPartAssetId", n.asset_no as "newPartAssetNo",
+              to_char(r.replacement_date,'YYYY-MM-DD') as "replacementDate", r.cost_removed::float8 as "costRemoved", r.accumulated_removed::float8 as "accumulatedRemoved",
+              r.carrying_removed::float8 as "carryingRemoved", r.allocation, r.cost_basis as "costBasis", r.proceeds::float8 as proceeds, r.gain_loss::float8 as "gainLoss",
+              r.replacement_cost::float8 as "replacementCost", r.journal_entry_id as "journalEntryId"
+         FROM fixed_asset_part_replacements r JOIN fixed_assets a ON a.id = r.asset_id JOIN fixed_assets n ON n.id = r.new_part_asset_id ORDER BY r.replacement_date DESC, a.asset_no`)).rows);
+  }
+
+  /**
+   * Replacement of a part of an asset that already depreciates (IAS 16 para 13, 68, 70). The replaced part is derecognised:
+   * its cost leaves the asset and its share of accumulated depreciation is released; the difference to the proceeds (if the old
+   * part is sold) is a gain or loss in profit or loss, in an account the user picks. The new part is a new asset (own class, life,
+   * method) linked to the asset. The user states the original cost of the replaced part and the basis of that figure (an invoice or
+   * an estimate, para 70: the cost of the replacement may be the indication). The share of accumulated depreciation is proportional
+   * to cost unless the user enters it. Depreciation of the asset then continues from the reduced cost and accumulated depreciation,
+   * prospectively (IAS 8.36); nothing posted is recalculated. The purchase of the new part is posted by its own document.
+   * Not supported yet, and refused with a reason: assets with impairment losses or reviews, and assets that are components.
+   */
+  async replacePart(companyId: string, assetId: string, input: any, actorId: string, isPlatformAdmin = false) {
+    if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
+    const date = validDate(input?.replacementDate, 'تاريخ الاستبدال');
+    const costRemoved = money(input?.removedCost, 'تكلفة الجزء المستبدل', false);
+    const basis = String(input?.costBasis ?? '').trim();
+    if (!basis) throw new ValidationError('اكتب أساس تكلفة الجزء المستبدل (فاتورة الشراء الأصلية أو تقدير مع سببه)');
+    const proceeds = money(input?.proceeds ?? 0, 'قيمة بيع الجزء القديم', true);
+    const note = input?.note ? String(input.note).slice(0, 2000) : null;
+    const np = input?.newPart || {};
+    return withTenantTransaction(companyId, async (tx) => {
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      const a = (await tx.query<any>(
+        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      if (!a) throw new NotFoundError('الأصل غير موجود');
+      if (a.status !== 'active') throw new ValidationError('يُستبدل جزء من أصل نشط فقط');
+      if (a.parentAssetId) throw new ValidationError('هذا الأصل مكوّن. استبدل الجزء من الأصل الرئيسي أو استبعد المكوّن كاملاً');
+      if (a.impaired > 0) throw new ValidationError('لهذا الأصل خسارة اضمحلال مسجلة. استبدال الأجزاء لأصل مضمحل غير مدعوم بعد، فاستبعد الأصل أو راجع المحاسب');
+      const reviewed = await tx.query(`SELECT 1 FROM fixed_asset_reviews WHERE asset_id = $1 LIMIT 1`, [assetId]);
+      if (reviewed.rows.length) throw new ValidationError('لهذا الأصل مراجعة مسجلة للعمر أو التخريدية. استبدال الأجزاء لأصل راجَعته غير مدعوم بعد');
+      if (date < a.acquisitionDate) throw new ValidationError('تاريخ الاستبدال لا يسبق تاريخ الاقتناء');
+      const last = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_lines WHERE asset_id = $1`, [assetId])).rows[0]?.d ?? null;
+      if (last && date <= last) throw new ValidationError('تاريخ الاستبدال يقع في شهر مرحَّل إهلاكه. اختر تاريخاً في شهر لم يُرحَّل إهلاكه بعد');
+      const anyRun = (await tx.query<{ d: string | null }>(`SELECT to_char(max(period_end),'YYYY-MM-DD') as d FROM fixed_asset_depr_runs`)).rows[0]?.d ?? null;
+      if (anyRun && date <= anyRun) throw new ValidationError('تاريخ الاستبدال يقع في شهر مرحَّل إهلاكه في الشركة. اختر تاريخاً بعده');
+      if (costRemoved >= a.cost) throw new ValidationError('تكلفة الجزء المستبدل يجب أن تكون أقل من تكلفة الأصل. لاستبدال الأصل كاملاً استخدم الاستبعاد');
+      if (c2(a.cost - costRemoved) <= a.salvageValue) throw new ValidationError('تكلفة الجزء تترك الأصل بتكلفة لا تزيد على قيمته التخريدية');
+      const accTotal = c2(a.accumulated);
+      let accRemoved: number; let allocation: 'proportional' | 'manual';
+      if (input?.accumulatedRemoved === undefined || input?.accumulatedRemoved === null || input?.accumulatedRemoved === '') {
+        accRemoved = c2(accTotal * costRemoved / a.cost); allocation = 'proportional';
+      } else {
+        accRemoved = money(input.accumulatedRemoved, 'حصة الجزء من مجمع الإهلاك', true); allocation = 'manual';
+        if (accRemoved > costRemoved) throw new ValidationError('حصة الجزء من المجمع لا تزيد على تكلفته');
+        if (accRemoved > accTotal) throw new ValidationError('حصة الجزء من المجمع لا تزيد على مجمع إهلاك الأصل');
+      }
+      const carrying = c2(costRemoved - accRemoved);
+      const gainLoss = c2(proceeds - carrying);
+      let proceedsAcc: string | null = null;
+      if (proceeds > 0) { await this.checkAccount(companyId, input.proceedsAccountId, ['asset'], 'حساب استلام قيمة بيع الجزء', tx); proceedsAcc = input.proceedsAccountId; }
+      let glAcc: string | null = null;
+      if (gainLoss !== 0) {
+        await this.checkAccount(companyId, input.gainLossAccountId, gainLoss > 0 ? ['revenue'] : ['expense'], gainLoss > 0 ? 'حساب ربح استبدال الجزء (حساب إيراد/ربح)' : 'حساب خسارة استبدال الجزء (حساب مصروف/خسارة)', tx);
+        glAcc = input.gainLossAccountId;
+      }
+      const replacementCost = money(np.cost, 'تكلفة الجزء الجديد', false);
+      const newPart = await this.createAssetTx(companyId, {
+        ...np, cost: replacementCost, classId: np.classId ?? a.classId, acquisitionDate: np.acquisitionDate ?? date, inServiceDate: np.inServiceDate ?? date,
+      }, actorId, tx);
+      const jl: any[] = [];
+      if (accRemoved > 0) jl.push({ accountId: a.accumAccountId, debit: accRemoved, credit: 0, lineMemo: 'إقفال حصة الجزء المستبدل من مجمع الإهلاك' });
+      if (proceeds > 0) jl.push({ accountId: proceedsAcc, debit: proceeds, credit: 0, lineMemo: 'قيمة بيع الجزء القديم' });
+      if (gainLoss < 0) jl.push({ accountId: glAcc, debit: -gainLoss, credit: 0, lineMemo: 'خسارة استبدال جزء من أصل' });
+      jl.push({ accountId: a.assetAccountId, debit: 0, credit: costRemoved, lineMemo: 'استبعاد تكلفة الجزء المستبدل' });
+      if (gainLoss > 0) jl.push({ accountId: glAcc, debit: 0, credit: gainLoss, lineMemo: 'ربح استبدال جزء من أصل' });
+      const draft = await defaultJournalService.createDraftEntry(companyId, { entryDate: date, memo: `استبدال جزء من الأصل ${a.assetNo} ${a.nameAr} بالجزء ${newPart.assetNo}`, lines: jl } as any, actorId, isPlatformAdmin, tx);
+      const posted = await defaultJournalService.postEntry(companyId, draft.id, actorId, isPlatformAdmin, tx);
+      const jid = (posted as any).id ?? draft.id;
+      await tx.query(`UPDATE fixed_assets SET cost = cost - $2 WHERE id = $1`, [assetId, costRemoved]);
+      await tx.query(`UPDATE fixed_assets SET parent_asset_id = $2 WHERE id = $1`, [newPart.id, assetId]);
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO fixed_asset_part_replacements (company_id, asset_id, new_part_asset_id, replacement_date, after_period_end, cost_removed, accumulated_removed, carrying_removed, allocation, cost_basis, proceeds, gain_loss, replacement_cost, journal_entry_id, note, created_by)
+         VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+        [companyId, assetId, newPart.id, date, last, costRemoved, accRemoved, carrying, allocation, basis.slice(0, 2000), proceeds, gainLoss, replacementCost, jid, note, actorId]);
+      await defaultAuditService.record({ actorUserId: actorId, companyId, action: 'FIXED_ASSET_PART_REPLACED', entityType: 'fixed_asset_part_replacements', entityId: ins.rows[0].id, metadata: { assetId, newPartAssetId: newPart.id, costRemoved, accRemoved, gainLoss } }, { executor: tx });
+      return { id: ins.rows[0].id, journalEntryId: jid, newPartAssetId: newPart.id, newPartAssetNo: newPart.assetNo, costRemoved, accumulatedRemoved: accRemoved, carryingRemoved: carrying, gainLoss, allocation, parentCostAfter: c2(a.cost - costRemoved) };
     });
   }
 
