@@ -86,7 +86,7 @@ export function createAccountRoleChecker(key: string, lookup: AccountLookup, sto
     // company: 1100 was published as the goods-receipt inventory account). Same rule as the company settings.
     if (field === 'inventory_account_id' && stockCheck) {
       const problem = await stockCheck(companyId, account, rule.labelAr);
-      if (problem) throw new ValidationError(`${path}: ${problem}`);
+      if (problem) throw new ValidationError(problem); // the message already names the field in Arabic
     }
   };
 }

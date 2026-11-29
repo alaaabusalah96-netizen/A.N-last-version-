@@ -5,7 +5,7 @@ import { DbExecutor } from '../db/types.js';
 import { ValidationError, NotFoundError, ConflictError } from '../http/errors.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
 import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
-import { createAccountRoleChecker, validateCrossField } from './configAccountRoles.js';
+import { findRoleRule, createAccountRoleChecker, validateCrossField } from './configAccountRoles.js';
 import {
   ConfigDefinition,
   ConfigRegistryVersion,
@@ -282,6 +282,16 @@ export class ConfigService {
       // Structural validation on every save (fail fast, drafts are cheap)
       this.validation.validateAgainstSchema(input.content, definition.schema as never);
       validateCrossField(key, input.content, false);
+      // A draft that can never be published because its inventory account is cash/bank/another role is refused at save,
+      // so the invalid value is not left behind after a refused publish.
+      const invId = typeof input.content['inventory_account_id'] === 'string' ? (input.content['inventory_account_id'] as string).trim() : '';
+      if (invId !== '' && findRoleRule(key, 'inventory_account_id')) {
+        const acc = await defaultAccountRepository.findById(companyId, invId, tx);
+        if (acc) {
+          const problem = await stockAccountProblem(companyId, acc, 'حساب المخزون', tx);
+          if (problem) throw new ValidationError(problem);
+        }
+      }
       return await this.repo.upsertDraft(companyId, definition.id, input.content, status, actorId, tx);
     });
   }
