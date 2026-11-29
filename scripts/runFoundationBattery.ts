@@ -180,6 +180,7 @@ const scripts = [
   'scripts/verifyGroupTransfers1.ts',
   'scripts/verifyIntegratedCycle1.ts',
   'scripts/verifyNrv1.ts',
+  'scripts/verifyNrvHttp1.ts',
   'scripts/verifyStandards1.ts',
   'scripts/verifyStandards2.ts',
   'scripts/verifyFixedAssets1.ts',
