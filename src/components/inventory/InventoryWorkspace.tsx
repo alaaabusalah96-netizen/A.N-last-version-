@@ -1188,7 +1188,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                           {new Date(m.createdAt).toLocaleString('ar-EG')}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-indigo-300 text-[11px]">
-                          {m.transferId ? `${m.transferId.slice(0, 8)}...` : '—'}
+                          {m.transferId ? 'تحويل مخزني' : '—'}
                         </td>
                         <td className="py-3.5 px-4">
                           {m.movementType === 'transfer_out' ? (
