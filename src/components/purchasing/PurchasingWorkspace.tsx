@@ -1934,6 +1934,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <th className="py-3.5 px-4 text-center">إجمالي الفاتورة</th>
                   <th className="py-3.5 px-4 text-center">المردودات</th>
                   <th className="py-3.5 px-4 text-center">المدفوع</th>
+                  <th className="py-3.5 px-4 text-center" title="رصيد مورد نُقل من فاتورة أخرى (موجب) أو منها (سالب)">رصيد مطبّق</th>
                   <th className="py-3.5 px-4 text-center font-bold text-amber-300">الرصيد المفتوح</th>
                   <th className="py-3.5 px-4 text-center">الحالة</th>
                   <th className="py-3.5 px-4 text-center">عمر الدين</th>
@@ -1943,7 +1944,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {apOpenItems.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="py-12 text-center text-slate-500">
+                    <td colSpan={13} className="py-12 text-center text-slate-500">
                       لا توجد مستحقات أو ذمم دائنة مفتوحة حالياً.
                     </td>
                   </tr>
@@ -1960,6 +1961,9 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums">{item.invoiceTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-rose-400">{item.creditedReturnTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-emerald-400">{item.paidPaymentTotal.toFixed(2)}</td>
+                      <td className="py-3.5 px-4 text-center font-mono tabular-nums text-sky-300" data-testid="ap-applied-credit">
+                        {Number(item.creditAppliedNet || 0) === 0 ? '—' : `${item.creditAppliedNet > 0 ? '+' : ''}${Number(item.creditAppliedNet).toFixed(2)}`}
+                      </td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums font-bold text-amber-300 text-sm">
                         {item.signedBalance < 0 ? (
                           <span className="text-sky-300" data-testid="ap-negative-balance">{item.signedBalance.toFixed(2)}</span>

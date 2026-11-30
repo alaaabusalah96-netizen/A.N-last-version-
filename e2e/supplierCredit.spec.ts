@@ -28,5 +28,7 @@ test('accountant applies a supplier credit to another invoice through the screen
   await expect.poll(() => banner(page), { timeout: 15_000 }).toContain('تم تطبيق رصيد المورد');
   await expect(page.getByTestId('ap-negative-balance')).toHaveCount(0);
   await expect(page.locator('main table').first()).toContainText('300.00');
+  const applied = await page.getByTestId('ap-applied-credit').allTextContents();
+  expect(applied.map((t) => t.trim()).sort()).toEqual(['+200.00', '-200.00']);
   await page.screenshot({ path: `${SHOTS}/3-after-application.png`, fullPage: false });
 });
