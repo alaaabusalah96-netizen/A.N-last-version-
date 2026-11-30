@@ -13,7 +13,7 @@ import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 import { defaultCustodyService } from '../src/server/cash/custodyService.js';
 import { defaultCustodyVoucherService } from '../src/server/cash/custodyVoucherService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
+import { ConflictError, ForbiddenError, SeparationOfDutiesError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
 import { defaultFleetService } from '../src/server/fleet/fleetService.js';
 import { defaultFleetExpenseService } from '../src/server/fleet/fleetExpenseService.js';
 
@@ -113,7 +113,7 @@ async function run() {
       (await rejects(() => svc.rejectExpense(compA.id, X1.id, 'x', approver.id), ConflictError)) &&
       (await rejects(() => svc.reverseExpense(compA.id, X1.id, 'x', approver.id), ConflictError)));
     await check('C5: the voucher submitter cannot approve their own voucher (separation of duties)',
-      await rejects(() => defaultCustodyVoucherService.approveVoucher(compA.id, vouchers[0].id, holder.id, false), ForbiddenError));
+      await rejects(() => defaultCustodyVoucherService.approveVoucher(compA.id, vouchers[0].id, holder.id, false), SeparationOfDutiesError));
     await defaultCustodyVoucherService.approveVoucher(compA.id, vouchers[0].id, approver.id, false);
     const X1c = await svc.getExpense(compA.id, X1.id);
     const vAfter = (await defaultCustodyVoucherService.listVouchers(compA.id, custody.id))[0];
