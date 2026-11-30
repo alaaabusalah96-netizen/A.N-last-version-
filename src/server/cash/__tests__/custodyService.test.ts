@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CustodyService } from '../custodyService.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../http/errors.js';
+import { ForbiddenError, NotFoundError, SeparationOfDutiesError, ValidationError } from '../../http/errors.js';
 import { CustodyRecord } from '../cashTypes.js';
 
 vi.mock('../../db/transactionManager.js', () => ({
@@ -278,7 +278,7 @@ describe('CustodyService Unit Tests (No DB)', () => {
         makeCustody({ status: 'pending', requestedBy: REQUESTER_ID })
       );
 
-      await expect(service.approveCustody(COMP_ID, CUSTODY_ID, REQUESTER_ID, false)).rejects.toThrow(ForbiddenError);
+      await expect(service.approveCustody(COMP_ID, CUSTODY_ID, REQUESTER_ID, false)).rejects.toThrow(SeparationOfDutiesError);
       await expect(service.approveCustody(COMP_ID, CUSTODY_ID, REQUESTER_ID, true)).rejects.toThrow(/فصل المهام/);
     });
 

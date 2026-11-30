@@ -21,7 +21,7 @@ import {
   SettleCustodyInput,
 } from './cashTypes.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../http/errors.js';
+import { ForbiddenError, NotFoundError, SeparationOfDutiesError, ValidationError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { toMoney } from '../lib/numeric.js';
 import { countPendingCustodyVouchers, getCustodySettledTotals } from './custodyVoucherService.js';
@@ -283,7 +283,7 @@ export class CustodyService {
       this.assertTransition(custody.status, 'approved');
 
       if (custody.requestedBy && custody.requestedBy === actorId && (await this.isSeparationEnforced(companyId, tx))) {
-        throw new ForbiddenError(
+        throw new SeparationOfDutiesError(
           'فصل المهام: لا يمكن لمقدّم طلب العهدة اعتماد طلبه بنفسه. الإعداد مفعّل افتراضياً ويسري حتى على مدير المنصة؛ يمكن تعطيله من إعدادات الشركة صراحةً.'
         );
       }
@@ -387,7 +387,7 @@ export class CustodyService {
       this.assertTransition(custody.status, 'open');
 
       if (custody.requestedBy && custody.requestedBy === actorId && (await this.isSeparationEnforced(companyId, tx))) {
-        throw new ForbiddenError(
+        throw new SeparationOfDutiesError(
           'فصل المهام: لا يمكن لمقدّم طلب العهدة صرفها بنفسه. الإعداد مفعّل افتراضياً ويسري حتى على مدير المنصة؛ يمكن تعطيله من إعدادات الشركة صراحةً.'
         );
       }
