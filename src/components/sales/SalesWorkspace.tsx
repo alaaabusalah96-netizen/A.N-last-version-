@@ -19,6 +19,7 @@ import { docNo, docStatusView } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 import { SalesReturnsPanel } from './SalesReturnsPanel.js';
 import { CustomerStatementPanel } from './CustomerStatementPanel.js';
+import { TaxCodesPanel } from './TaxCodesPanel.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
 import { useConfirm } from '../ui/useConfirm.js';
 
@@ -56,7 +57,7 @@ interface SalesWorkspaceProps {
   userRole?: string;
 }
 
-type SalesTab = 'customers' | 'deliveries' | 'invoices' | 'collections' | 'returns' | 'aging' | 'statement';
+type SalesTab = 'customers' | 'deliveries' | 'invoices' | 'collections' | 'returns' | 'aging' | 'statement' | 'taxcodes';
 
 function sumCollectionLines(rows: Array<{ amount: string }>): number {
   let t = 0;
@@ -142,6 +143,15 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   // Sales Data
   const [customers, setCustomers] = useState<any[]>([]);
+  const [taxCodes, setTaxCodes] = useState<Array<{ id: string; code: string; nameAr: string; rate: number; isActive: boolean }>>([]);
+  const loadTaxCodes = async () => {
+    if (!selectedCompanyId) return;
+    try {
+      const r = await apiFetch(`/api/sales/tax-codes?companyId=${selectedCompanyId}`);
+      if (r.ok) setTaxCodes(((await r.json()).taxCodes || []).filter((t: any) => t.isActive));
+    } catch { /* the line tax field still accepts a typed rate */ }
+  };
+  useEffect(() => { loadTaxCodes(); }, [selectedCompanyId]);
   const [deliveries, setDeliveries] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [outstandingInvoices, setOutstandingInvoices] = useState<any[]>([]);
@@ -806,6 +816,18 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           <FileText className="w-4 h-4" />
           <span>كشف حساب عميل</span>
         </button>
+        <button
+          onClick={() => setActiveTab('taxcodes')}
+          data-testid="tab-taxcodes"
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+            activeTab === 'taxcodes'
+              ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>رموز الضريبة</span>
+        </button>
       </div>
 
       {/* Tab 1: Customers */}
@@ -1141,6 +1163,10 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           invoices={invoices}
           warehouses={warehouses}
         />
+      )}
+
+      {activeTab === 'taxcodes' && (
+        <TaxCodesPanel companyId={selectedCompanyId} canWrite={canWrite} onChanged={loadTaxCodes} />
       )}
 
       {activeTab === 'statement' && (
@@ -1561,6 +1587,24 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       className="w-20 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
                       data-testid="inv-line-discount"
                     />
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const tc = taxCodes.find((t) => t.id === e.target.value);
+                        if (!tc) return;
+                        const updated = [...invLines];
+                        updated[idx].taxRate = tc.rate;
+                        setInvLines(updated);
+                      }}
+                      title="اختر رمز ضريبة لتعبئة النسبة"
+                      data-testid="inv-line-taxcode"
+                      className="w-24 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white"
+                    >
+                      <option value="">رمز الضريبة</option>
+                      {taxCodes.map((t) => (
+                        <option key={t.id} value={t.id}>{t.code} ({t.rate}%)</option>
+                      ))}
+                    </select>
                     <input
                       type="number"
                       step="0.01"

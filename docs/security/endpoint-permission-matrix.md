@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 354
+- **Total Mounted Endpoints**: 357
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 333
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 336
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -355,6 +355,9 @@
 | `/api/sales` | `DELETE` | `/api/sales/returns/:id` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/returns/:id` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/returns/:id/post` | `true` | `PERMISSIONS.SALES_POST` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `GET` | `/api/sales/tax-codes` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `POST` | `/api/sales/tax-codes` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `PUT` | `/api/sales/tax-codes/:id/active` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/standards` | `POST` | `/api/standards/dataset` | `true` | `requirePlatformAdmin` | `src/server/routes/standardsRoutes.ts` |
 | `/api/standards` | `GET` | `/api/standards/elections` | `true` | `PERMISSIONS.COMPANY_SETTINGS_READ` | `src/server/routes/standardsRoutes.ts` |
 | `/api/standards` | `PUT` | `/api/standards/elections` | `true` | `PERMISSIONS.COMPANY_SETTINGS_WRITE` | `src/server/routes/standardsRoutes.ts` |

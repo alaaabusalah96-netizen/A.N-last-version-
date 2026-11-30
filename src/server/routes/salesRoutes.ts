@@ -8,6 +8,7 @@ import { defaultSalesCollectionService } from '../sales/salesCollectionService.j
 import { defaultSalesReturnService } from '../sales/salesReturnService.js';
 import { defaultArAgingService } from '../sales/arAgingService.js';
 import { defaultCustomerStatementService } from '../sales/customerStatementService.js';
+import { defaultTaxCodeService } from '../sales/taxCodeService.js';
 import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
@@ -464,5 +465,43 @@ salesRoutes.get(
     const to = (req.query.to as string) || undefined;
     const statement = await defaultCustomerStatementService.getStatement(companyId, req.params.id, from, to);
     return res.status(200).json({ status: 'ok', statement });
+  })
+);
+
+// 8. Tax codes (named rates selectable on invoice lines)
+salesRoutes.get(
+  '/tax-codes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
+    const taxCodes = await defaultTaxCodeService.list(companyId);
+    return res.status(200).json({ status: 'ok', taxCodes });
+  })
+);
+
+salesRoutes.post(
+  '/tax-codes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    const { code, nameAr, rate } = req.body || {};
+    const taxCode = await defaultTaxCodeService.create(companyId, { code, nameAr, rate });
+    return res.status(201).json({ status: 'ok', taxCode });
+  })
+);
+
+salesRoutes.put(
+  '/tax-codes/:id/active',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    const taxCode = await defaultTaxCodeService.setActive(companyId, req.params.id, req.body?.isActive);
+    return res.status(200).json({ status: 'ok', taxCode });
   })
 );
