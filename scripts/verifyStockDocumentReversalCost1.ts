@@ -62,6 +62,10 @@ async function run() {
   await defaultStockDocumentService.reverseDocument(cid, ml.documentId, 'خطأ', user.id);
   await check('C5b: reversing the multi-line receipt restores GL exactly', (await glBal(inv)) === g5a);
   await check('C5c: valuation equals GL after multi-line reversal', (await val()) + 0 >= 0 && Math.abs((await glBal(inv)) - g5a) < 0.0001);
+  // C6: a multi-line document shares one journal entry across its lines. That is not a duplicate link.
+  const { defaultInventoryValuationService } = await import('../src/server/inventory/inventoryValuationService.js');
+  const rec: any = await defaultInventoryValuationService.runReconciliation(cid, {}, user.id);
+  await check('C6: a multi-line document (one journal entry for many lines) is not counted as a duplicate journal link', rec.duplicateJournalLinksCount === 0 && rec.unmatchedMovementsCount === 0);
 
   const { exitCode } = summary();
   await closeAllExecutors().catch(() => {});

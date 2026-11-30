@@ -3696,9 +3696,10 @@ export class InventoryValuationService {
           `SELECT COUNT(*)::int as cnt FROM (
              SELECT vm.journal_entry_id
              FROM inv_valuation_movements vm
+             LEFT JOIN inv_stock_movements dsm ON dsm.company_id = vm.company_id AND dsm.id::text = vm.source_id::text
              WHERE ${dupMovClauses.join(' AND ')}
              GROUP BY vm.journal_entry_id
-             HAVING COUNT(DISTINCT vm.source_id) > 1
+             HAVING COUNT(DISTINCT COALESCE(dsm.document_id::text, vm.source_id::text)) > 1
            ) x;`,
           dupMovParams
         );
@@ -3717,11 +3718,12 @@ export class InventoryValuationService {
         const dupRes = await tx.query<{ cnt: number }>(
           `SELECT (
              (SELECT COUNT(*)::int FROM (
-               SELECT journal_entry_id
-               FROM inv_valuation_movements
-               WHERE company_id = $1 AND journal_entry_id IS NOT NULL
-               GROUP BY journal_entry_id
-               HAVING COUNT(DISTINCT source_id) > 1
+               SELECT vm.journal_entry_id
+               FROM inv_valuation_movements vm
+               LEFT JOIN inv_stock_movements dsm ON dsm.company_id = vm.company_id AND dsm.id::text = vm.source_id::text
+               WHERE vm.company_id = $1 AND vm.journal_entry_id IS NOT NULL
+               GROUP BY vm.journal_entry_id
+               HAVING COUNT(DISTINCT COALESCE(dsm.document_id::text, vm.source_id::text)) > 1
              ) x)
              +
              (SELECT COUNT(*)::int FROM (
