@@ -69,6 +69,14 @@ async function run() {
   await check('R1: increase 4 x 50 adds 200 to inventory GL', (await glBal(inv)) === glBefore + 200);
   await defaultStockDocumentService.reverseDocument(cid, inc.documentId, 'عكس الزيادة', user.id);
   await check('R2 FIFO: reversing the increase removes exactly 200 (not the older 500-cost layer)', (await glBal(inv)) === glBefore);
+  const links = await withTenantTransaction(cid, (tx) => tx.query<any>(
+    `SELECT oe.reversed_by_entry_id AS rb, r.journal_entry_id AS rj
+       FROM inv_stock_documents o
+       JOIN inv_stock_document_reversals x ON x.company_id = o.company_id AND x.original_document_id = o.id
+       JOIN inv_stock_documents r ON r.company_id = o.company_id AND r.id = x.reversal_document_id
+       JOIN journal_entries oe ON oe.company_id = o.company_id AND oe.id = o.journal_entry_id
+      WHERE o.company_id = $1 AND o.id = $2`, [cid, inc.documentId]));
+  await check('R5: the original journal entry is linked to its reversing entry after a document reversal', links.rows.length === 1 && !!links.rows[0].rj && links.rows[0].rb === links.rows[0].rj);
   const maItem = await mk('MX');
   await postSingleLineDocument('receipt', cid, { warehouseId: wh.id, itemId: maItem.id, qty: 10, unitCost: 500, costSource: 'opening_count', reason: 'افتتاحي' }, user.id);
   const glMa = await glBal(inv);

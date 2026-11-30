@@ -3,6 +3,7 @@ import { DbExecutor } from '../db/types.js';
 import { ValidationError } from '../http/errors.js';
 import { defaultStockService, StockService, StockJournalCollector } from './stockService.js';
 import { defaultJournalService } from '../accounting/journalService.js';
+import { defaultJournalRepository } from '../accounting/journalRepository.js';
 import { defaultAuditService } from '../audit/auditService.js';
 import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
 import type { StockAdjustmentKind, StockAdjustmentDirection } from './inventoryTypes.js';
@@ -377,6 +378,17 @@ export class StockDocumentService {
          VALUES ($1,$2,$3,$4,$5)`,
         [companyId, documentId, posted.documentId, why, actorId || null]
       );
+      // Link the original journal entry to its reversing entry so the journal screen shows "reversed" and hides the reverse button.
+      if (doc.journal_entry_id) {
+        const rj = await tx.query<any>(
+          'SELECT journal_entry_id FROM inv_stock_documents WHERE company_id = $1 AND id = $2',
+          [companyId, posted.documentId]
+        );
+        const reversalJournalId = rj.rows[0]?.journal_entry_id;
+        if (reversalJournalId && reversalJournalId !== doc.journal_entry_id) {
+          await defaultJournalRepository.linkReversal(companyId, doc.journal_entry_id, reversalJournalId, tx);
+        }
+      }
       await defaultAuditService.record(
         {
           actorUserId: actorId || null, companyId, action: 'STOCK_DOCUMENT_REVERSE', entityType: 'inv_stock_document', entityId: documentId,

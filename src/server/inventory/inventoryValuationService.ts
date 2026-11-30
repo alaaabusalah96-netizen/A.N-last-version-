@@ -350,7 +350,7 @@ export class InventoryValuationService {
     const assignment = await this.valuationRepo.getItemAssignment(companyId, itemId, client);
     if (!assignment || !assignment.profileId || !assignment.costingMethod) {
       throw new ValidationError(
-        `COSTING_PROFILE_REQUIRED: الصنف غير مرتبط بملف تكلفة معتمد. يجب تعيين ملف تكلفة (FIFO أو PERPETUAL_MOVING_AVERAGE) للصنف قبل إجراء أي حركات مالية.`
+        'الصنف غير مرتبط بملف تكلفة. اربطه بملف تكلفة (الوارد أولاً صادر أولاً أو المتوسط المتحرك) من تبويب «تقييم المخزون والتكلفة» قبل أي حركة مخزون.'
       );
     }
     return { method: assignment.costingMethod, profileId: assignment.profileId };
@@ -372,7 +372,7 @@ export class InventoryValuationService {
       if (!a) {
         // Reuse the single-item path so the error text stays identical.
         await this.getItemCostingMethod(companyId, id, client);
-        throw new ValidationError('COSTING_PROFILE_REQUIRED');
+        throw new ValidationError('الصنف غير مرتبط بملف تكلفة. اربطه بملف تكلفة من تبويب «تقييم المخزون والتكلفة» قبل أي حركة مخزون.');
       }
       out.set(id, { method: a.costingMethod, profileId: a.profileId });
     }

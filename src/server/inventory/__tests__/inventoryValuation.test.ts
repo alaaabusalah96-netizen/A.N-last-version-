@@ -473,7 +473,7 @@ describe('Phase 1 — Core Inventory Valuation Engine Invariants', () => {
           'user-1',
           fakeTx
         )
-      ).rejects.toThrow(/COSTING_PROFILE_REQUIRED/);
+      ).rejects.toThrow(/غير مرتبط بملف تكلفة/);
     });
   });
 
