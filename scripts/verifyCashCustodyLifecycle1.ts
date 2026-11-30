@@ -11,7 +11,7 @@ import { defaultJournalRepository } from '../src/server/accounting/journalReposi
 import { defaultCashRegisterService } from '../src/server/cash/cashRegisterService.js';
 import { defaultCustodyService } from '../src/server/cash/custodyService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
+import { ForbiddenError, SeparationOfDutiesError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
 
 console.log('========================================================================');
 console.log('=== VERIFYING AN-CASH-CUSTODY-LIFECYCLE-21 (Custody Full Lifecycle)   ===');
@@ -220,9 +220,9 @@ async function run() {
     try {
       await defaultCustodyService.approveCustody(compA.id, custody.id, requesterA.id, false);
     } catch (err) {
-      if (err instanceof ForbiddenError) l13Rejected = true;
+      if (err instanceof SeparationOfDutiesError) l13Rejected = true;
     }
-    await check('L13: Approving own request without platform_admin throws ForbiddenError (SoD)', l13Rejected);
+    await check('L13: Approving own request without platform_admin throws SeparationOfDutiesError (SoD)', l13Rejected);
 
     // L2: approveCustody -> 'approved' and 0 movements, disburse_journal_entry_id IS NULL
     const approvedCustody = await defaultCustodyService.approveCustody(compA.id, custody.id, approverA.id, false);

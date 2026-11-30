@@ -15,7 +15,7 @@ import { defaultApprovalService } from '../src/server/approvals/approvalService.
 import { PERMISSIONS } from '../src/server/rbac/permissions.js';
 import { CustodyVoucherService, defaultCustodyVoucherService } from '../src/server/cash/custodyVoucherService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
+import { ForbiddenError, SeparationOfDutiesError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
 
 console.log('========================================================================');
 console.log('=== VERIFYING AN-ERP-C1-c (custody voucher approval engine)      ===');
@@ -176,7 +176,7 @@ async function run() {
 
     // P8: requester cannot approve own voucher
     await check('P8: submitter cannot approve own voucher under a policy',
-      await rejects(() => svc.approveVoucher(compA.id, p2.id, requester.id, false, allow), ForbiddenError));
+      await rejects(() => svc.approveVoucher(compA.id, p2.id, requester.id, false, allow), SeparationOfDutiesError));
 
     // P6: final step posts
     const rem0 = await remainingOf(custody.id);
