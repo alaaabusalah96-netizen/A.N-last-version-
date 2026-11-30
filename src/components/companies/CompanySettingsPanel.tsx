@@ -312,6 +312,15 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
                     <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>
                   ))}
                 </select>
+                {(() => {
+                  const sel = accounts.find((a) => a.id === settings.purchasesClearingAccountId);
+                  const sharesPayables = !!sel && (sel.id === settings.accountsPayableAccountId || /(موردون|الموردين|دائنون|ذمم دائنة)/.test(sel.nameAr || ''));
+                  return sharesPayables ? (
+                    <p className="text-[11px] text-amber-300" data-testid="clearing-shares-payables-warning">
+                      تنبيه: حساب مقاصة المشتريات هو نفسه حساب الموردين أو يحمل اسمه، فتختلط البضاعة المستلمة غير المفوترة مع ذمم الموردين. يُنصح بحساب مستقل (تنبيه فقط، لا يمنع الحفظ).
+                    </p>
+                  ) : null;
+                })()}
               </div>
 
               {/* Custody Receivable Account */}

@@ -45,4 +45,7 @@ describe('multi-line stock document UI wiring', () => {
     expect(read('src/server/routes/inventoryRoutes.ts')).toContain("'/nrv-accounts'");
     expect(read('src/server/inventory/nrvService.ts')).toContain('nrvAccountProblem');
   });
+  it('company settings warn when the purchases clearing account shares the payables account or name', () => {
+    expect(read('src/components/companies/CompanySettingsPanel.tsx')).toContain('clearing-shares-payables-warning');
+  });
 });
