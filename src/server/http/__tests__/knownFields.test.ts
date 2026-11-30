@@ -19,6 +19,6 @@ describe('assertOnlyKnownFields', () => {
   it('the sales invoice route applies it to the invoice and to every line', () => {
     const src = fs.readFileSync('src/server/routes/salesRoutes.ts', 'utf8');
     expect(src).toContain("assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'deliveryId', 'invoiceDate', 'dueDate', 'memo', 'lines', 'orgUnitId']");
-    expect(src).toContain("['itemId', 'deliveryLineId', 'qty', 'unitPrice', 'taxRate']");
+    expect(src).toContain("['itemId', 'deliveryLineId', 'qty', 'unitPrice', 'taxRate', 'discountRate']");
   });
 });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BankCsvImport } from './BankCsvImport.js';
 import {
   Landmark,
   Plus,
@@ -609,6 +610,17 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                     <Plus className="w-3.5 h-3.5" />
                     <span>إضافة حركة كشف بنك</span>
                   </button>
+                )}
+                {canWrite && selectedBankId && (
+                  <BankCsvImport
+                    companyId={companyId}
+                    bankAccountId={selectedBankId}
+                    onImported={async (n) => {
+                      setSuccess(`تم استيراد ${n} حركة من ملف CSV`);
+                      await loadWorkspace(selectedBankId, asOfDate);
+                      await loadBankAccounts();
+                    }}
+                  />
                 )}
               </div>
             </div>
