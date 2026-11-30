@@ -64,6 +64,16 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
       .catch(() => {});
   }, [companyId]);
   const [costSource, setCostSource] = useState('APPROVED_VALUATION');
+  // A113: tell the user when a bought-stock receipt would fall back to the adjustments account.
+  const [clearingConfigured, setClearingConfigured] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    apiFetch(`/api/companies/${encodeURIComponent(companyId)}/settings`)
+      .then((r) => r.json())
+      .then((d) => { if (live && d && d.settings) setClearingConfigured(!!d.settings.purchasesClearingAccountId); })
+      .catch(() => { if (live) setClearingConfigured(null); });
+    return () => { live = false; };
+  }, [companyId]);
   const [adjustmentType, setAdjustmentType] = useState<'adjustment' | 'write_off' | 'damage' | 'internal_consumption'>('adjustment');
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [pasteText, setPasteText] = useState('');
@@ -253,6 +263,11 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">مصدر التكلفة *</label>
                 <input required value={costSource} onChange={(e) => setCostSource(e.target.value)} className={inputCls} />
+                {docType === 'receipt' && clearingConfigured === false && !['PHYSICAL_COUNT', 'opening_count'].includes(costSource) && (
+                  <p className="mt-1 text-[11px] text-amber-300" data-testid="doc-receipt-no-clearing-warning">
+                    حساب "المشتريات المعلقة" غير مضبوط في إعدادات الشركة، فسيُقيَّد مقابل هذا الاستلام على حساب التسويات. اضبطه من إعدادات الشركة قبل تسجيل مشتريات حقيقية.
+                  </p>
+                )}
               </div>
             )}
           </div>

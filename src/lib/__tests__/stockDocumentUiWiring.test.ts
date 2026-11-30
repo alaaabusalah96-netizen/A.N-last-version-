@@ -19,4 +19,11 @@ describe('multi-line stock document UI wiring', () => {
     expect(src).toContain('setShowDocumentModal(true)');
     expect(src).toContain('await loadData()');
   });
+  it('document modal warns when a receipt would post to the adjustments account because no purchases-clearing account is set', () => {
+    const src = read('src/components/inventory/StockDocumentModal.tsx');
+    expect(src).toContain('purchasesClearingAccountId');
+    expect(src).toContain('doc-receipt-no-clearing-warning');
+    expect(src).toContain("docType === 'receipt' && clearingConfigured === false");
+    expect(src).toContain("['PHYSICAL_COUNT', 'opening_count'].includes(costSource)");
+  });
 });
