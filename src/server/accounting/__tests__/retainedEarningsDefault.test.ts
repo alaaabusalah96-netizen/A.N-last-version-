@@ -28,4 +28,11 @@ describe('year close retained earnings account', () => {
     expect(src).toContain('yc-re-account-note');
     expect(src).toContain('اختر حساب الأرباح المبقاة');
   });
+
+  it('year close dialog offers to create a retained earnings account when the chart has none', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/components/accounting/PeriodsPanel.tsx'), 'utf8');
+    expect(src).toContain('yc-no-re-account');
+    expect(src).toContain('yc-create-re-account');
+    expect(src).toContain('handleCreateRetainedEarnings');
+  });
 });

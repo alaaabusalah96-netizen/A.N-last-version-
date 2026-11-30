@@ -56,6 +56,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
   // Fiscal Year Close state (AN-YEAR-CLOSE-1)
   const [yearCloses, setYearCloses] = useState<any[]>([]);
   const [equityAccounts, setEquityAccounts] = useState<any[]>([]);
+  const [usedAccountCodes, setUsedAccountCodes] = useState<string[]>([]);
   const [showYearCloseModal, setShowYearCloseModal] = useState(false);
   const [ycForm, setYcForm] = useState({
     fiscalYearCode: `FY-${new Date().getFullYear()}`,
@@ -93,6 +94,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
           (a: any) => a.accountType === 'equity' && a.isPostable && a.isActive
         );
         setEquityAccounts(eq);
+        setUsedAccountCodes((accJson.accounts || []).map((a: any) => String(a.code)));
         // Default only to an account that is really retained earnings; never fall back to the first equity account (share capital).
         const re = eq.find((a: any) => isRetainedEarningsName(a.nameAr, a.nameEn));
         if (re && !ycForm.retainedEarningsAccountId) {
@@ -109,6 +111,29 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
   useEffect(() => {
     loadPeriods();
   }, [companyId]);
+
+  const handleCreateRetainedEarnings = async () => {
+    setActionLoading(true);
+    setError(null);
+    try {
+      let code = '3200';
+      for (let n = 3200; n < 3300 && usedAccountCodes.includes(code); n++) code = String(n + 1);
+      const res = await apiFetch('/api/accounting/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, code, nameAr: 'الأرباح المبقاة', nameEn: 'Retained Earnings', accountType: 'equity', isPostable: true }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || 'تعذر إنشاء حساب الأرباح المبقاة');
+      }
+      await loadPeriods();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إنشاء حساب الأرباح المبقاة');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handlePreviewYearClose = async () => {
     setActionLoading(true);
@@ -669,6 +694,20 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
                       )))
                     )}
                   </select>
+                  {!equityAccounts.some((a: any) => isRetainedEarningsName(a.nameAr, a.nameEn)) && (
+                    <div data-testid="yc-no-re-account" className="mt-2 text-amber-400 text-xs">
+                      <p>لا يوجد حساب أرباح مبقاة فى دليل حسابات هذه الشركة. أنشئه أولا ثم اخترته لإقفال السنة.</p>
+                      <button
+                        type="button"
+                        data-testid="yc-create-re-account"
+                        onClick={handleCreateRetainedEarnings}
+                        disabled={actionLoading}
+                        className="mt-1 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white rounded-lg font-semibold cursor-pointer"
+                      >
+                        إنشاء حساب الأرباح المبقاة
+                      </button>
+                    </div>
+                  )}
                   {ycForm.retainedEarningsAccountId && (() => {
                     const sel = equityAccounts.find((a: any) => a.id === ycForm.retainedEarningsAccountId);
                     return sel && !isRetainedEarningsName(sel.nameAr, sel.nameEn) ? (
