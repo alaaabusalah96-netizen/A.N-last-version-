@@ -4,8 +4,9 @@ import { X } from 'lucide-react';
 export interface EditField {
   key: string;
   label: string;
-  type?: 'text' | 'number' | 'checkbox';
+  type?: 'text' | 'number' | 'checkbox' | 'select';
   required?: boolean;
+  options?: { value: string; label: string }[];
 }
 
 interface Props {
@@ -60,6 +61,20 @@ export function EditRecordModal({ title, fields, initial, onSave, onClose }: Pro
                 onChange={(e) => setValues((p) => ({ ...p, [f.key]: e.target.checked }))}
               />
               {f.label}
+            </label>
+          ) : f.type === 'select' ? (
+            <label key={f.key} className="block text-xs text-slate-400 space-y-1">
+              <span>{f.label}</span>
+              <select
+                name={`edit-${f.key}`}
+                value={values[f.key] ?? ''}
+                onChange={(e) => setValues((p) => ({ ...p, [f.key]: e.target.value }))}
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+              >
+                {(f.options || []).map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
             </label>
           ) : (
             <label key={f.key} className="block text-xs text-slate-400 space-y-1">

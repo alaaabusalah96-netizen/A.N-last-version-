@@ -43,6 +43,7 @@ interface Warehouse {
   code: string;
   nameAr: string;
   nameEn?: string;
+  orgUnitId?: string | null;
   isActive: boolean;
 }
 
@@ -153,6 +154,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [costCenters, setCostCenters] = useState<{ id: string; code: string; nameAr: string }[]>([]);
+  const [branches, setBranches] = useState<{ id: string; code: string; nameAr: string }[]>([]);
   const [movementCostCenterId, setMovementCostCenterId] = useState('');
   const [movementExpiryDate, setMovementExpiryDate] = useState('');
   useEffect(() => {
@@ -161,6 +163,14 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
     apiFetch(`/api/inventory/cost-centers?companyId=${encodeURIComponent(selectedCompanyId)}`)
       .then((r) => r.json())
       .then((d) => { if (live && Array.isArray(d.costCenters)) setCostCenters(d.costCenters); })
+      .catch(() => {});
+    apiFetch(`/api/accounting/journals/org-units?companyId=${encodeURIComponent(selectedCompanyId)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!live) return;
+        const list = (d?.units || d?.orgUnits || []) as Array<{ id: string; code: string; nameAr: string; unitType?: string; isActive?: boolean }>;
+        setBranches(list.filter((u) => u.isActive !== false && u.unitType !== 'cost_center'));
+      })
       .catch(() => {});
     return () => { live = false; };
   }, [selectedCompanyId]);
@@ -183,6 +193,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
   // Form states
   const [whCode, setWhCode] = useState('');
   const [whNameAr, setWhNameAr] = useState('');
+  const [whOrgUnitId, setWhOrgUnitId] = useState('');
 
   const [itemCode, setItemCode] = useState('');
   const [itemNameAr, setItemNameAr] = useState('');
@@ -374,7 +385,12 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       const res = await apiFetch('/api/inventory/warehouses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId: selectedCompanyId, code: whCode, nameAr: whNameAr }),
+        body: JSON.stringify({
+          companyId: selectedCompanyId,
+          code: whCode,
+          nameAr: whNameAr,
+          orgUnitId: whOrgUnitId || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || data.error || 'فشل في إنشاء المستودع');
@@ -383,6 +399,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       setShowWarehouseModal(false);
       setWhCode('');
       setWhNameAr('');
+      setWhOrgUnitId('');
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطأ أثناء إنشاء المستودع');
@@ -959,6 +976,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 <tr className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-semibold">
                   <th className="py-3.5 px-4">الكود</th>
                   <th className="py-3.5 px-4">اسم المستودع</th>
+                  <th className="py-3.5 px-4">الفرع</th>
                   <th className="py-3.5 px-4 text-center">الحالة</th>
                   <th className="py-3.5 px-4 text-left">الإجراءات</th>
                 </tr>
@@ -966,15 +984,18 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {warehouses.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-12 text-center text-slate-500">
+                    <td colSpan={5} className="py-12 text-center text-slate-500">
                       لا توجد مستودعات مسجلة لهذه الشركة.
                     </td>
                   </tr>
                 ) : (
-                  warehouses.map((w) => (
+                  warehouses.map((w) => {
+                    const br = branches.find((b) => b.id === w.orgUnitId);
+                    return (
                     <tr key={w.id} className="hover:bg-slate-800/30 transition">
                       <td className="py-3.5 px-4 font-mono font-bold text-indigo-300">{w.code}</td>
                       <td className="py-3.5 px-4 font-medium text-slate-200">{w.nameAr}</td>
+                      <td className="py-3.5 px-4 text-slate-300">{br ? `${br.nameAr} (${br.code})` : '—'}</td>
                       <td className="py-3.5 px-4 text-center">
                         {w.isActive === false ? (
                           <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-950/60 border border-rose-800/80 text-rose-300">
@@ -997,7 +1018,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                         )}
                       </td>
                     </tr>
-                  ))
+                  );})
                 )}
               </tbody>
             </table>
@@ -1012,6 +1033,15 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
           fields={[
             { key: 'nameAr', label: 'اسم المستودع (عربي)', required: true },
             { key: 'nameEn', label: 'الاسم بالإنجليزية' },
+            {
+              key: 'orgUnitId',
+              label: 'الفرع / الوحدة التنظيمية',
+              type: 'select',
+              options: [
+                { value: '', label: '-- بدون فرع --' },
+                ...branches.map((b) => ({ value: b.id, label: `${b.nameAr} (${b.code})` })),
+              ],
+            },
             { key: 'isActive', label: 'نشط', type: 'checkbox' },
           ]}
           onClose={() => setEditingWarehouse(null)}
@@ -1022,6 +1052,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 companyId: selectedCompanyId,
                 nameAr: String(v.nameAr).trim(),
                 nameEn: String(v.nameEn || '').trim() || undefined,
+                orgUnitId: v.orgUnitId ? String(v.orgUnitId) : null,
                 isActive: !!v.isActive,
               }),
             });
@@ -1347,6 +1378,20 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                   onChange={(e) => setWhNameAr(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">الفرع / الوحدة التنظيمية (اختياري)</label>
+                <select
+                  value={whOrgUnitId}
+                  onChange={(e) => setWhOrgUnitId(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
+                  data-testid="warehouse-org-unit"
+                >
+                  <option value="">-- بدون فرع --</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>{b.nameAr} ({b.code})</option>
+                  ))}
+                </select>
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
                 <button

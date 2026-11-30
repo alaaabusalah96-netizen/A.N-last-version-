@@ -41,6 +41,7 @@ import { assertOptionalCalendarDate, resolveCompanyToday } from '../lib/calendar
  */
 export interface StockJournalCollector {
   entryDate?: string;
+  orgUnitId?: string | null;
   lines: Array<{ accountId: string; debit: number; credit: number; lineMemo?: string }>;
   valuationMovementIds: string[];
 }
@@ -120,7 +121,7 @@ export class StockService {
     tx: DbExecutor,
     actorId: string | undefined,
     collector: StockJournalCollector | undefined,
-    entry: { entryDate: string; memo: string; lines: Array<{ accountId: string; debit: number; credit: number; lineMemo?: string }> }
+    entry: { entryDate: string; memo: string; orgUnitId?: string; lines: Array<{ accountId: string; debit: number; credit: number; lineMemo?: string }> }
   ): Promise<{ id: string | null }> {
     if (collector) {
       collector.entryDate = collector.entryDate || entry.entryDate;
@@ -312,6 +313,7 @@ export class StockService {
 
       const postedJe = await this.emitJournal(companyId, tx, actorId, collector, {
           entryDate,
+          orgUnitId: warehouse.orgUnitId || undefined,
           memo: `استلام مخزني يدوي — ${item.code} (${reason})`,
           lines: [
             { accountId: gl.inventoryAccountId, debit: glAmount, credit: 0, lineMemo: `زيادة مخزون: ${item.nameAr}` },
@@ -501,6 +503,7 @@ export class StockService {
       if (glAmount > 0) {
         const postedJe = await this.emitJournal(companyId, tx, actorId, collector, {
             entryDate,
+            orgUnitId: warehouse.orgUnitId || undefined,
             memo: `صرف مخزني يدوي — ${item.code} (${reason})`,
             lines: [
               { accountId: gl.contraAccountId, debit: glAmount, credit: 0, lineMemo: `صرف مخزني: ${reason}` },
@@ -659,6 +662,7 @@ export class StockService {
 
         const postedJe = await this.emitJournal(companyId, tx, actorId, collector, {
             entryDate,
+            orgUnitId: warehouse.orgUnitId || undefined,
             memo: `تسوية مخزنية بالزيادة — ${item.code} (${reason})`,
             lines: [
               { accountId: gl.inventoryAccountId, debit: glAmount, credit: 0, lineMemo: `تسوية زيادة مخزون: ${item.nameAr}` },
@@ -778,6 +782,7 @@ export class StockService {
       if (glAmount > 0) {
         const postedJe = await this.emitJournal(companyId, tx, actorId, collector, {
             entryDate,
+            orgUnitId: warehouse.orgUnitId || undefined,
             memo: `${input.adjustmentType === 'internal_consumption' ? 'استهلاك داخلي' : 'تسوية/إتلاف مخزون'} — ${item.code} (${reason})`,
             lines: [
               { accountId: gl.contraAccountId, debit: glAmount, credit: 0, lineMemo: `${sourceTypeMap[input.adjustmentType]}: ${reason}` },

@@ -6,6 +6,7 @@ export interface Warehouse {
   code: string;
   nameAr: string;
   nameEn?: string | null;
+  orgUnitId?: string | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -14,11 +15,13 @@ export interface CreateWarehouseInput {
   code: string;
   nameAr: string;
   nameEn?: string;
+  orgUnitId?: string | null;
 }
 
 export interface UpdateWarehouseInput {
   nameAr?: string;
   nameEn?: string | null;
+  orgUnitId?: string | null;
   isActive?: boolean;
 }
 

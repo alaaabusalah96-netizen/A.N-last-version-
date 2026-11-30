@@ -1,11 +1,13 @@
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import { ValidationError } from '../http/errors.js';
+import { isUuid } from '../http/validators.js';
 import { defaultStockService, StockService, StockJournalCollector } from './stockService.js';
 import { defaultJournalService } from '../accounting/journalService.js';
 import { defaultJournalRepository } from '../accounting/journalRepository.js';
 import { defaultAuditService } from '../audit/auditService.js';
 import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
+import { defaultOrgUnitRepository } from '../org/orgUnitRepository.js';
 import type { StockAdjustmentKind, StockAdjustmentDirection } from './inventoryTypes.js';
 
 export type StockDocumentType = 'receipt' | 'issue' | 'adjustment' | 'transfer';
@@ -42,6 +44,7 @@ export interface StockDocumentInput {
   entryDate?: string;
   expenseAccountId?: string;
   costCenterId?: string;
+  orgUnitId?: string;
   adjustmentType?: StockAdjustmentKind;
   lines: StockDocumentLineInput[];
 }
@@ -137,13 +140,41 @@ export class StockDocumentService {
     this.validate(companyId, input);
 
     return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
+      let docOrgUnitId: string | null = null;
+      if (input.orgUnitId) {
+        if (!isUuid(input.orgUnitId)) {
+          throw new ValidationError('معرف الوحدة التنظيمية غير صالح');
+        }
+        const unit = await defaultOrgUnitRepository.findById(companyId, input.orgUnitId, tx);
+        if (!unit) {
+          throw new ValidationError('الوحدة التنظيمية (الفرع) المحددة غير موجودة');
+        }
+        if (!unit.isActive) {
+          throw new ValidationError('الوحدة التنظيمية (الفرع) المحددة غير نشطة');
+        }
+        docOrgUnitId = unit.id;
+      } else {
+        const whIds =
+          input.docType === 'transfer'
+            ? [...new Set([input.sourceWarehouseId, input.destWarehouseId].filter(Boolean) as string[])]
+            : [...new Set(input.lines.map((l) => l.warehouseId || input.warehouseId).filter(Boolean) as string[])];
+        if (whIds.length > 0) {
+          const whUnits = await tx.query<{ org_unit_id: string | null }>(
+            'SELECT org_unit_id FROM inv_warehouses WHERE company_id = $1 AND id = ANY($2::uuid[])',
+            [companyId, whIds]
+          );
+          const unique = new Set(whUnits.rows.map((r) => r.org_unit_id ?? null));
+          docOrgUnitId = unique.size === 1 ? ([...unique][0] ?? null) : null;
+        }
+      }
+
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`stockdoc:${companyId}`]);
       const cnt = await tx.query<any>('SELECT count(*)::int AS n FROM inv_stock_documents WHERE company_id = $1', [companyId]);
       const docNo = `${PREFIX[input.docType]}-${String((cnt.rows[0]?.n ?? 0) + 1).padStart(6, '0')}`;
       const ins = await tx.query<any>(
         `INSERT INTO inv_stock_documents
-           (company_id, doc_no, doc_type, entry_date, warehouse_id, dest_warehouse_id, reason, memo, line_count, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+           (company_id, doc_no, doc_type, entry_date, warehouse_id, dest_warehouse_id, org_unit_id, reason, memo, line_count, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
         [
           companyId,
           docNo,
@@ -151,6 +182,7 @@ export class StockDocumentService {
           input.entryDate || null,
           input.docType === 'transfer' ? input.sourceWarehouseId : input.warehouseId || null,
           input.docType === 'transfer' ? input.destWarehouseId : null,
+          docOrgUnitId,
           input.reason || null,
           input.memo || null,
           input.lines.length,
@@ -159,7 +191,7 @@ export class StockDocumentService {
       );
       const documentId: string = ins.rows[0].id;
       const out: StockDocumentResult['lines'] = [];
-      const collector: StockJournalCollector = { lines: [], valuationMovementIds: [] };
+      const collector: StockJournalCollector = { orgUnitId: docOrgUnitId, lines: [], valuationMovementIds: [] };
 
       for (let i = 0; i < input.lines.length; i++) {
         const l = input.lines[i];
@@ -229,6 +261,7 @@ export class StockDocumentService {
           {
             entryDate: collector.entryDate || input.entryDate || new Date().toISOString().slice(0, 10),
             memo: `مستند مخزني ${docNo} (${input.lines.length} سطر)`,
+            orgUnitId: docOrgUnitId || undefined,
             lines: collector.lines,
           },
           actorId,
@@ -297,7 +330,7 @@ export class StockDocumentService {
     if (!why) throw new ValidationError('سبب عكس المستند مطلوب');
     return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
       const d = await tx.query<any>(
-        'SELECT id, doc_no, doc_type, warehouse_id, dest_warehouse_id, journal_entry_id FROM inv_stock_documents WHERE company_id = $1 AND id = $2 FOR UPDATE',
+        'SELECT id, doc_no, doc_type, warehouse_id, dest_warehouse_id, org_unit_id, journal_entry_id FROM inv_stock_documents WHERE company_id = $1 AND id = $2 FOR UPDATE',
         [companyId, documentId]
       );
       const doc = d.rows[0];
@@ -372,6 +405,7 @@ export class StockDocumentService {
           }),
         };
       }
+      if (doc.org_unit_id) input.orgUnitId = doc.org_unit_id;
       const posted = await this.postDocument(companyId, input, actorId);
       await tx.query(
         `INSERT INTO inv_stock_document_reversals (company_id, original_document_id, reversal_document_id, reason, created_by)

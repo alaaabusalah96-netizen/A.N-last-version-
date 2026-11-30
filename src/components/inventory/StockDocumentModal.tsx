@@ -57,10 +57,19 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
   const [memo, setMemo] = useState('');
   const [costCenterId, setCostCenterId] = useState('');
   const [costCenters, setCostCenters] = useState<{ id: string; code: string; nameAr: string }[]>([]);
+  const [orgUnitId, setOrgUnitId] = useState('');
+  const [branches, setBranches] = useState<{ id: string; code: string; nameAr: string }[]>([]);
   useEffect(() => {
     apiFetch(`/api/inventory/cost-centers?companyId=${encodeURIComponent(companyId)}`)
       .then((r) => r.json())
       .then((d) => { if (Array.isArray(d.costCenters)) setCostCenters(d.costCenters); })
+      .catch(() => {});
+    apiFetch(`/api/accounting/journals/org-units?companyId=${encodeURIComponent(companyId)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        const list = (d?.units || d?.orgUnits || []) as Array<{ id: string; code: string; nameAr: string; unitType?: string; isActive?: boolean }>;
+        setBranches(list.filter((u) => u.isActive !== false && u.unitType !== 'cost_center'));
+      })
       .catch(() => {});
   }, [companyId]);
   const [costSource, setCostSource] = useState('APPROVED_VALUATION');
@@ -149,6 +158,7 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
       if (needsCost) body.costSource = costSource;
       if (docType === 'adjustment') body.adjustmentType = adjustmentType;
       if (docType === 'issue' && costCenterId) body.costCenterId = costCenterId;
+      if (orgUnitId) body.orgUnitId = orgUnitId;
       const large = real.length > 50;
       if (large) body.async = true;
       const res = await apiFetch('/api/inventory/documents', {
@@ -251,6 +261,15 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
                 </select>
               </div>
             )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">الفرع / الوحدة التنظيمية (اختياري)</label>
+              <select value={orgUnitId} onChange={(e) => setOrgUnitId(e.target.value)} className={inputCls} data-testid="doc-org-unit">
+                <option value="">-- حسب المستودع --</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.nameAr} ({b.code})</option>
+                ))}
+              </select>
+            </div>
             <div className={docType === 'transfer' ? 'md:col-span-2' : ''}>
               <label className="block text-xs font-semibold text-slate-300 mb-1">السبب {docType === 'transfer' ? '' : '*'}</label>
               <input required={docType !== 'transfer'} value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} />

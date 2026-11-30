@@ -12,6 +12,7 @@ export class WarehouseRepository {
           code, 
           name_ar as "nameAr", 
           name_en as "nameEn", 
+          org_unit_id as "orgUnitId",
           is_active as "isActive", 
           created_at as "createdAt"
         FROM inv_warehouses
@@ -35,6 +36,7 @@ export class WarehouseRepository {
           code, 
           name_ar as "nameAr", 
           name_en as "nameEn", 
+          org_unit_id as "orgUnitId",
           is_active as "isActive", 
           created_at as "createdAt"
         FROM inv_warehouses
@@ -57,6 +59,7 @@ export class WarehouseRepository {
           code, 
           name_ar as "nameAr", 
           name_en as "nameEn", 
+          org_unit_id as "orgUnitId",
           is_active as "isActive", 
           created_at as "createdAt"
         FROM inv_warehouses
@@ -73,14 +76,15 @@ export class WarehouseRepository {
   async create(companyId: string, input: CreateWarehouseInput, customExecutor?: DbExecutor): Promise<Warehouse> {
     const run = async (executor: DbExecutor) => {
       const sql = `
-        INSERT INTO inv_warehouses (company_id, code, name_ar, name_en, is_active)
-        VALUES ($1, $2, $3, $4, true)
+        INSERT INTO inv_warehouses (company_id, code, name_ar, name_en, org_unit_id, is_active)
+        VALUES ($1, $2, $3, $4, $5, true)
         RETURNING 
           id, 
           company_id as "companyId", 
           code, 
           name_ar as "nameAr", 
           name_en as "nameEn", 
+          org_unit_id as "orgUnitId",
           is_active as "isActive", 
           created_at as "createdAt"
       `;
@@ -89,6 +93,7 @@ export class WarehouseRepository {
         input.code.trim(),
         input.nameAr.trim(),
         input.nameEn ? input.nameEn.trim() : null,
+        input.orgUnitId || null,
       ]);
       return res.rows[0];
     };
@@ -108,7 +113,8 @@ export class WarehouseRepository {
         UPDATE inv_warehouses SET
           name_ar = COALESCE($3, name_ar),
           name_en = CASE WHEN $4 THEN $5 ELSE name_en END,
-          is_active = COALESCE($6, is_active)
+          is_active = COALESCE($6, is_active),
+          org_unit_id = CASE WHEN $7 THEN $8 ELSE org_unit_id END
         WHERE id = $1 AND company_id = $2
         RETURNING
           id,
@@ -116,6 +122,7 @@ export class WarehouseRepository {
           code,
           name_ar as "nameAr",
           name_en as "nameEn",
+          org_unit_id as "orgUnitId",
           is_active as "isActive",
           created_at as "createdAt"
       `;
@@ -126,6 +133,8 @@ export class WarehouseRepository {
         input.nameEn !== undefined,
         input.nameEn ? input.nameEn.trim() : null,
         typeof input.isActive === 'boolean' ? input.isActive : null,
+        input.orgUnitId !== undefined,
+        input.orgUnitId ? input.orgUnitId : null,
       ]);
       return res.rows[0] || null;
     };

@@ -1,6 +1,8 @@
 import { defaultWarehouseRepository, WarehouseRepository } from './warehouseRepository.js';
+import { defaultOrgUnitRepository } from '../org/orgUnitRepository.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
+import { isUuid } from '../http/validators.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { Warehouse, CreateWarehouseInput, UpdateWarehouseInput } from './inventoryTypes.js';
 
@@ -9,6 +11,21 @@ export class WarehouseService {
     private warehouseRepo: WarehouseRepository = defaultWarehouseRepository,
     private auditService: AuditService = defaultAuditService
   ) {}
+
+  private async resolveOrgUnitId(companyId: string, orgUnitId: unknown): Promise<string | null> {
+    if (orgUnitId === undefined || orgUnitId === null || orgUnitId === '') return null;
+    if (typeof orgUnitId !== 'string' || !isUuid(orgUnitId)) {
+      throw new ValidationError('معرف الوحدة التنظيمية غير صالح');
+    }
+    const unit = await defaultOrgUnitRepository.findById(companyId, orgUnitId);
+    if (!unit) {
+      throw new ValidationError('الوحدة التنظيمية (الفرع) المحددة غير موجودة');
+    }
+    if (!unit.isActive) {
+      throw new ValidationError('الوحدة التنظيمية (الفرع) المحددة غير نشطة');
+    }
+    return unit.id;
+  }
 
   async listWarehouses(companyId: string): Promise<Warehouse[]> {
     if (!companyId || typeof companyId !== 'string') {
@@ -39,7 +56,8 @@ export class WarehouseService {
       throw new ValidationError(`رمز المستودع (${input.code.trim()}) مستخدم مسبقاً لهذه الشركة`);
     }
 
-    const warehouse = await this.warehouseRepo.create(companyId, input);
+    const orgUnitId = await this.resolveOrgUnitId(companyId, input.orgUnitId);
+    const warehouse = await this.warehouseRepo.create(companyId, { ...input, orgUnitId });
 
     await this.auditService.record({
       actorUserId: actorId || null,
@@ -47,7 +65,7 @@ export class WarehouseService {
       action: 'WAREHOUSE_CREATE',
       entityType: 'inv_warehouse',
       entityId: warehouse.id,
-      metadata: { code: warehouse.code, nameAr: warehouse.nameAr },
+      metadata: { code: warehouse.code, nameAr: warehouse.nameAr, orgUnitId: warehouse.orgUnitId ?? null },
     });
 
     return warehouse;
@@ -87,7 +105,12 @@ export class WarehouseService {
       }
     }
 
-    const updated = await this.warehouseRepo.update(companyId, id, input);
+    const nextInput: UpdateWarehouseInput = { ...input };
+    if (input.orgUnitId !== undefined) {
+      nextInput.orgUnitId = await this.resolveOrgUnitId(companyId, input.orgUnitId);
+    }
+
+    const updated = await this.warehouseRepo.update(companyId, id, nextInput);
     if (!updated) {
       throw new NotFoundError('المستودع المحدد غير موجود');
     }
@@ -97,7 +120,11 @@ export class WarehouseService {
       action: 'WAREHOUSE_UPDATE',
       entityType: 'inv_warehouse',
       entityId: id,
-      metadata: { code: updated.code, before: { nameAr: existing.nameAr, isActive: existing.isActive }, after: { nameAr: updated.nameAr, isActive: updated.isActive } },
+      metadata: {
+        code: updated.code,
+        before: { nameAr: existing.nameAr, isActive: existing.isActive, orgUnitId: existing.orgUnitId ?? null },
+        after: { nameAr: updated.nameAr, isActive: updated.isActive, orgUnitId: updated.orgUnitId ?? null },
+      },
     });
     return updated;
   }

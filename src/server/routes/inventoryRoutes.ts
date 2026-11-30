@@ -70,10 +70,10 @@ inventoryRoutes.post(
 
     await assertInventoryPermission(user, PERMISSIONS.INVENTORY_WRITE, companyId);
 
-    const { code, nameAr, nameEn } = req.body;
+    const { code, nameAr, nameEn, orgUnitId } = req.body;
     const warehouse = await defaultWarehouseService.createWarehouse(
       companyId,
-      { code, nameAr, nameEn },
+      { code, nameAr, nameEn, orgUnitId },
       user.id
     );
 
@@ -91,8 +91,8 @@ inventoryRoutes.put(
     await assertInventoryPermission(user, PERMISSIONS.INVENTORY_WRITE, companyId);
     const id = req.params.id;
     if (!isUuid(id)) throw new ValidationError('Invalid ID format');
-    const { nameAr, nameEn, isActive } = req.body || {};
-    const warehouse = await defaultWarehouseService.updateWarehouse(companyId, id, { nameAr, nameEn, isActive }, user.id);
+    const { nameAr, nameEn, isActive, orgUnitId } = req.body || {};
+    const warehouse = await defaultWarehouseService.updateWarehouse(companyId, id, { nameAr, nameEn, isActive, orgUnitId }, user.id);
     return res.status(200).json({ status: 'ok', warehouse });
   })
 );
@@ -335,6 +335,7 @@ inventoryRoutes.post(
         entryDate: b.entryDate,
         expenseAccountId: b.expenseAccountId,
         costCenterId: b.costCenterId,
+        orgUnitId: b.orgUnitId,
         adjustmentType: b.adjustmentType,
         lines: b.lines.map((l: any) => ({
           costCenterId: l?.costCenterId,
