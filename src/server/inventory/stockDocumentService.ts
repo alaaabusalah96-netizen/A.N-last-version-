@@ -328,7 +328,8 @@ export class StockDocumentService {
       }
       const mv = await tx.query<any>(
         `SELECT m.id, m.item_id, m.warehouse_id, m.movement_type, m.qty, m.line_no,
-                (SELECT v.unit_cost FROM inv_valuation_movements v WHERE v.company_id = m.company_id AND v.source_id = m.id ORDER BY v.created_at LIMIT 1) AS unit_cost
+                (SELECT v.unit_cost FROM inv_valuation_movements v WHERE v.company_id = m.company_id AND v.source_id = m.id ORDER BY v.created_at LIMIT 1) AS unit_cost,
+                (SELECT v.cost_source FROM inv_valuation_movements v WHERE v.company_id = m.company_id AND v.source_id = m.id ORDER BY v.created_at LIMIT 1) AS cost_source
            FROM inv_stock_movements m WHERE m.company_id = $1 AND m.document_id = $2 ORDER BY m.line_no, m.created_at`,
         [companyId, documentId]
       );
@@ -356,7 +357,8 @@ export class StockDocumentService {
         input = {
           docType: 'adjustment', warehouseId: doc.warehouse_id, reason: memo, costSource: 'REVERSAL', expenseAccountId: counterAccountId,
           lines: mv.rows.map((r: any) => {
-            const wasIncrease = r.movement_type === 'receive';
+            // Adjustment movements are all stored as 'adjustment'; an increase carries the user's cost source, a decrease is valued by the system.
+            const wasIncrease = r.cost_source !== 'SYSTEM_VALUATION';
             return {
               itemId: r.item_id, qty: Number(r.qty), direction: wasIncrease ? ('decrease' as const) : ('increase' as const),
               adjustmentType: 'adjustment' as const, unitCost: wasIncrease ? undefined : Number(r.unit_cost),

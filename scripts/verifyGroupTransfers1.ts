@@ -159,7 +159,8 @@ async function main() {
   await groups.update(PA, g.id, { isActive: false });
   const inactive = await rejects(() => shipIn(`T14_${sfx}`, [{ itemId: S.items.A, qty: 1 }]));
   await check('GT-37 an inactive group cannot ship', !!inactive && inactive.includes('نفس المجموعة'), inactive || '');
-  const audit = await ex.query<any>(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('GROUP_TRANSFER_SHIP','GROUP_TRANSFER_RECEIVE') AND company_id = ANY($1)`, [[S.cid, R.cid, F.cid]]);
+  const auditCounts = await Promise.all([S.cid, R.cid, F.cid].map(cid => withTenantTransaction(cid, tx => tx.query<any>(`SELECT count(*)::int n FROM audit_logs WHERE action IN ('GROUP_TRANSFER_SHIP','GROUP_TRANSFER_RECEIVE') AND company_id = $1`, [cid]))));
+  const audit = { rows: [{ n: auditCounts.reduce((sum, r) => sum + r.rows[0].n, 0) }] };
   await check('GT-38 audit rows written for ship and receive (6)', audit.rows[0].n === 6, String(audit.rows[0].n));
 
   const { exitCode } = summary();

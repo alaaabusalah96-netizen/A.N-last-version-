@@ -1,3 +1,4 @@
+import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 import { check, blocked, summary } from './lib/testkit.js';
 import { CompanyService } from '../src/server/org/companyService.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -77,10 +78,10 @@ async function runTests() {
       'SELECT id FROM company_memberships WHERE user_id = $1 AND company_id = $2 AND role = $3',
       [adminUser.id, succComp.id, 'company_admin']
     );
-    const checkSuccAudit = await executor.query(
+    const checkSuccAudit = await withTenantTransaction(succComp.id, tx => tx.query(
       "SELECT id FROM audit_logs WHERE company_id = $1 AND action = 'company.create'",
       [succComp.id]
-    );
+    ));
 
     await check(
       'Company, creator membership, and audit log all exist in DB after atomic transaction commit',

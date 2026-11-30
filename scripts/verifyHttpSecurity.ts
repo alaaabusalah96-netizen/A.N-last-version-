@@ -1,3 +1,4 @@
+import { queryPlatformAuditForTest } from './helpers/platformAuditTestRead.js';
 import { check, blocked, summary, CookieJarFetch, resetLoopbackRateLimits } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
@@ -289,7 +290,7 @@ async function runTests() {
     await check('GET /api/auth/me with revoked session returns 401 Unauthorized', meRes.status === 401);
 
     // 10) Audit log entries written & audit_logs mutation trigger blocked
-    const auditRes = await executor.query<{ count: number }>(
+    const auditRes = await queryPlatformAuditForTest<{ count: number }>(
       "SELECT COUNT(*)::int as count FROM audit_logs WHERE action IN ('auth.login.success', 'auth.login.failure')"
     );
     await check('Audit log records written for auth login attempts', auditRes.rows[0].count > 0);

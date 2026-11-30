@@ -1,3 +1,4 @@
+import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
@@ -128,10 +129,10 @@ async function runTests() {
     await check('Platform Admin creating company succeeds with 201 Created', createRes.status === 201 && createData.company?.code === createCode);
 
     // Verify audit_logs record was written with action = 'company.create'
-    const auditRes = await executor.query<{ action: string }>(
+    const auditRes = await withTenantTransaction(createData.company.id, tx => tx.query<{ action: string }>(
       'SELECT action FROM audit_logs WHERE company_id = $1 AND action = $2',
       [createData.company.id, 'company.create']
-    );
+    ));
     await check('audit_logs records company.create action after successful company creation', auditRes.rows.length > 0);
 
     // Test F: Duplicate company code returns 409 Conflict

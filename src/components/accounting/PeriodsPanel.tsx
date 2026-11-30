@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
+function isRetainedEarningsName(nameAr?: string, nameEn?: string): boolean {
+  return /مبقاة|محتجزة|retained/i.test(`${nameAr || ''} ${nameEn || ''}`);
+}
+
 export interface AccountingPeriod {
   id: string;
   companyId: string;
@@ -89,8 +93,10 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
           (a: any) => a.accountType === 'equity' && a.isPostable && a.isActive
         );
         setEquityAccounts(eq);
-        if (eq.length > 0 && !ycForm.retainedEarningsAccountId) {
-          setYcForm((prev) => ({ ...prev, retainedEarningsAccountId: eq[0].id }));
+        // Default only to an account that is really retained earnings; never fall back to the first equity account (share capital).
+        const re = eq.find((a: any) => isRetainedEarningsName(a.nameAr, a.nameEn));
+        if (re && !ycForm.retainedEarningsAccountId) {
+          setYcForm((prev) => ({ ...prev, retainedEarningsAccountId: re.id }));
         }
       }
     } catch (err) {
@@ -656,13 +662,21 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
                     {equityAccounts.length === 0 ? (
                       <option value="">لا يوجد حساب حقوق ملكية قابل للترحيل</option>
                     ) : (
-                      equityAccounts.map((a) => (
+                      [<option key="__choose" value="">اختر حساب الأرباح المبقاة</option>].concat(equityAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.code} - {a.nameAr}
                         </option>
-                      ))
+                      )))
                     )}
                   </select>
+                  {ycForm.retainedEarningsAccountId && (() => {
+                    const sel = equityAccounts.find((a: any) => a.id === ycForm.retainedEarningsAccountId);
+                    return sel && !isRetainedEarningsName(sel.nameAr, sel.nameEn) ? (
+                      <p data-testid="yc-re-account-note" className="mt-1 text-amber-400 text-xs">
+                        هذا الحساب لا يبدو حساب أرباح مبقاة. سيُرحَّل صافي الربح إليه. تأكد أنه الحساب المقصود.
+                      </p>
+                    ) : null;
+                  })()}
                 </div>
                 <button
                   type="button"

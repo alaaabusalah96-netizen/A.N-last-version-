@@ -1,3 +1,4 @@
+import { queryPlatformAuditForTest } from './helpers/platformAuditTestRead.js';
 import { check, blocked, summary } from './lib/testkit.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -73,7 +74,7 @@ async function main() {
   await check('GR-28 inactive company cannot join', !!(await rejects(() => svc.addCompany(PA, g.id, c3))));
   await svc.update(PA, g2.id, { isActive: false });
   await check('GR-29 platform admin deactivates a group; a viewer of it loses access', !!(await rejects(() => svc.addCompany(PA, g2.id, c1))));
-  const au = await ex.query<any>(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'company_group.%' AND entity_id = $1`, [g.id]);
+  const au = await queryPlatformAuditForTest<any>(`SELECT count(*)::int n FROM audit_logs WHERE action LIKE 'company_group.%' AND entity_id = $1`, [g.id]);
   await check('GR-30 audit rows written for group changes', au.rows[0].n >= 8, String(au.rows[0].n));
 
   const { exitCode } = summary();

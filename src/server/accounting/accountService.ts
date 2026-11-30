@@ -18,6 +18,7 @@ export const DEFAULT_ARABIC_COA: Array<{
   { code: '2100', nameAr: 'الموردون / الذمم الدائنة', nameEn: 'Accounts Payable', accountType: 'liability', isPostable: true },
   { code: '3000', nameAr: 'حقوق الملكية', nameEn: 'Equity', accountType: 'equity', isPostable: false },
   { code: '3100', nameAr: 'رأس المال', nameEn: 'Capital', accountType: 'equity', isPostable: true },
+  { code: '3200', nameAr: 'الأرباح المبقاة', nameEn: 'Retained Earnings', accountType: 'equity', isPostable: true },
   { code: '4000', nameAr: 'الإيرادات', nameEn: 'Revenue', accountType: 'revenue', isPostable: false },
   { code: '4100', nameAr: 'إيراد المبيعات والخدمات', nameEn: 'Sales & Services Revenue', accountType: 'revenue', isPostable: true },
   { code: '5000', nameAr: 'المصروفات', nameEn: 'Expenses', accountType: 'expense', isPostable: false },

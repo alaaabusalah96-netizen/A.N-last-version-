@@ -142,12 +142,12 @@ async function run() {
         (await rejects(() => withTenantTransaction(compA.id, (tx) => tx.query(`DELETE FROM approval_policies WHERE company_id = $1`, [compA.id])))));
 
     // A14 audit
-    const audits = await executor.query<{ n: string }>(
+    const audits = await withTenantTransaction(compA.id, tx => tx.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM audit_logs WHERE company_id = $1 AND action IN ('APPROVAL_REQUESTED','APPROVAL_STEP_APPROVED','APPROVAL_REJECTED','APPROVAL_POLICY_SET')`,
       [compA.id]
-    ).catch(() => null);
+    ));
     await check('A14: every request, approval, rejection and policy change is audited',
-      !audits || Number(audits.rows[0].n) >= 10, audits ? `count=${audits.rows[0].n}` : 'audit read denied for app role (checked via cleanup client)');
+      Number(audits.rows[0].n) >= 10, `count=${audits.rows[0].n}`);
   } catch (err) {
     await check('Approval engine verification unexpected error', false, err instanceof Error ? err.message : String(err));
   } finally {
