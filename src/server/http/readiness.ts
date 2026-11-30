@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { Request, Response } from 'express';
 import { getDefaultExecutor } from '../db/index.js';
+import { getBuildInfo } from './buildInfo.js';
 import { assertSafeDbRole } from '../db/roleGuard.js';
 import { redactSecrets, emitOpsAlert } from '../ops/opsAlerts.js';
 
@@ -10,6 +11,7 @@ export function handleLiveness(_req: Request, res: Response): void {
     status: 'ok',
     service: 'an-erp-platform',
     version: process.env.APP_VERSION || '1.0.0',
+    build: getBuildInfo(),
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
   });
