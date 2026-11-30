@@ -1,3 +1,4 @@
+import { postSingleLineDocument } from '../inventory/singleLineDocument.js';
 import { Router, Response } from 'express';
 import { OrgUnitService } from '../org/orgUnitService.js';
 import { AuthenticatedRequest, requireAuth } from '../auth/authMiddleware.js';
@@ -247,23 +248,7 @@ inventoryRoutes.post(
 
     await assertInventoryPermission(user, PERMISSIONS.INVENTORY_MOVEMENT, companyId);
 
-    const { warehouseId, itemId, qty, unitCost, costSource, reason, memo, entryDate, expenseAccountId, expiryDate } = req.body;
-    const result = await defaultStockService.receiveStock(
-      companyId,
-      {
-        warehouseId,
-        itemId,
-        qty: Number(qty),
-        unitCost: unitCost !== undefined && unitCost !== null && unitCost !== '' ? Number(unitCost) : undefined,
-        costSource,
-        reason,
-        memo,
-        entryDate,
-        expenseAccountId,
-        expiryDate: expiryDate || undefined,
-      },
-      user.id
-    );
+    const result = await postSingleLineDocument('receipt', companyId, req.body || {}, user.id);
 
     return res.status(201).json({ status: 'ok', ...result });
   })
@@ -278,12 +263,7 @@ inventoryRoutes.post(
 
     await assertInventoryPermission(user, PERMISSIONS.INVENTORY_MOVEMENT, companyId);
 
-    const { warehouseId, itemId, qty, reason, memo, entryDate, expenseAccountId, costCenterId } = req.body;
-    const result = await defaultStockService.issueStock(
-      companyId,
-      { warehouseId, itemId, qty: Number(qty), reason, memo, entryDate, expenseAccountId, costCenterId },
-      user.id
-    );
+    const result = await postSingleLineDocument('issue', companyId, req.body || {}, user.id);
 
     return res.status(201).json({ status: 'ok', ...result });
   })
@@ -298,24 +278,7 @@ inventoryRoutes.post(
 
     await assertInventoryPermission(user, PERMISSIONS.INVENTORY_VALUATION_ADJUST, companyId);
 
-    const { warehouseId, itemId, adjustmentType, direction, qty, unitCost, costSource, reason, memo, entryDate, expenseAccountId } = req.body;
-    const result = await defaultStockService.adjustStock(
-      companyId,
-      {
-        warehouseId,
-        itemId,
-        adjustmentType,
-        direction,
-        qty: Number(qty),
-        unitCost: unitCost !== undefined && unitCost !== null && unitCost !== '' ? Number(unitCost) : undefined,
-        costSource,
-        reason,
-        memo,
-        entryDate,
-        expenseAccountId,
-      },
-      user.id
-    );
+    const result = await postSingleLineDocument('adjustment', companyId, req.body || {}, user.id);
 
     return res.status(201).json({ status: 'ok', ...result });
   })

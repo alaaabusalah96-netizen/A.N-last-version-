@@ -26,6 +26,8 @@ export interface StockDocumentLineInput {
   expiryDate?: string;
   /** Issue lines only: the original receipt movement this line reverses (issues at that receipt's cost). */
   fromReceiptMovementId?: string;
+  /** Adjustment decrease lines only: the original increase movement this line reverses (valued at that layer's own cost). */
+  fromAdjustmentMovementId?: string;
 }
 
 export interface StockDocumentInput {
@@ -195,6 +197,7 @@ export class StockDocumentService {
               unitCost: l.unitCost, costSource: l.costSource || input.costSource, reason: reason || '',
               memo: memo ? `${memo} [${tag}]` : tag, entryDate: input.entryDate,
               expenseAccountId: l.expenseAccountId || input.expenseAccountId,
+              fromAdjustmentMovementId: l.fromAdjustmentMovementId,
             }, actorId, collector);
             movementIds = [r.movement.id]; journalEntryId = r.journalEntryId;
           } else {
@@ -362,6 +365,8 @@ export class StockDocumentService {
             return {
               itemId: r.item_id, qty: Number(r.qty), direction: wasIncrease ? ('decrease' as const) : ('increase' as const),
               adjustmentType: 'adjustment' as const, unitCost: wasIncrease ? undefined : Number(r.unit_cost),
+              // Reverse an increase at the cost of the layer it created, not at whatever the system would value next.
+              fromAdjustmentMovementId: wasIncrease ? r.id : undefined,
             };
           }),
         };

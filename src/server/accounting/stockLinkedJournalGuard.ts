@@ -18,9 +18,15 @@ export async function assertJournalNotStockLinked(companyId: string, entryId: st
   );
   const row = r.rows[0] || {};
   if (row.doc_no || Number(row.mov_count || 0) > 0) {
-    const ref = row.doc_no ? ` (مستند المخزون ${row.doc_no})` : '';
+    if (row.doc_no) {
+      throw new ValidationError(
+        `لا يمكن عكس هذا القيد يدويًا لأنه مرتبط بحركة مخزون (مستند المخزون ${row.doc_no}). عكس القيد وحده يترك كمية المخزون وقيمته كما هي ويصبح رصيد المخزون مختلفًا عن الحساب. من شاشة المخزون > سجل الحركات اضغط «عكس المستند» على سطر المستند، فيُعكس المخزون والقيمة والقيد معًا.`
+      );
+    }
+    // Older stock movements were posted one by one, before stock documents existed: there is no document
+    // and so no reverse button on their line. Do not send the user to a button that is not there.
     throw new ValidationError(
-      `لا يمكن عكس هذا القيد يدويًا لأنه مرتبط بحركة مخزون${ref}. عكس القيد وحده يترك كمية المخزون وقيمته كما هي ويصبح رصيد المخزون مختلفًا عن الحساب. من شاشة المخزون > الحركات اضغط «عكس المستند» على سطر المستند، فيُعكس المخزون والقيمة والقيد معًا.`
+      'لا يمكن عكس هذا القيد يدويًا لأنه مرتبط بحركة مخزون سُجّلت قبل نظام المستندات، وليس لها زر «عكس المستند». عكس القيد وحده يترك كمية المخزون وقيمته كما هي. لتصحيحها سجّل حركة مخزون معاكسة من شاشة المخزون (استلام أو صرف أو تسوية بنفس الكمية)، فيُرحَّل لها قيد مستقل.'
     );
   }
 }

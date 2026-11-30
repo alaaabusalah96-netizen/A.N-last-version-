@@ -129,6 +129,8 @@ export interface StockAdjustmentInput {
   memo?: string;
   entryDate?: string;
   expenseAccountId?: string;
+  /** Decrease only: the original increase-adjustment movement being reversed (consumes that layer at its own cost). */
+  fromAdjustmentMovementId?: string;
 }
 
 export interface TransferInput {

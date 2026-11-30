@@ -760,6 +760,7 @@ export class StockService {
           sourceType: sourceTypeMap[input.adjustmentType],
           sourceId: movement.id,
           movementType: 'ADJUSTMENT',
+          fromSource: input.fromAdjustmentMovementId ? { sourceType: sourceTypeMap.adjustment, sourceId: input.fromAdjustmentMovementId } : undefined,
           reason,
           costSource: 'SYSTEM_VALUATION',
           notes: input.memo ?? null,

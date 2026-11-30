@@ -216,6 +216,7 @@ const scripts = [
   'scripts/verifySessionIdle1.ts',
   'scripts/verifyAuditLogsRls1.ts',
   'scripts/verifyStockDocumentReversalMulti1.ts',
+  'scripts/verifySingleLineDocument1.ts',
   'scripts/verifyPurch3Way1.ts',
   'scripts/verifyPurchReturn1.ts',
   'scripts/verifyApOpenItems1.ts',
