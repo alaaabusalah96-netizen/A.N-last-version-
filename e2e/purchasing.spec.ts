@@ -60,6 +60,18 @@ test('purchase cycle through the screens', async ({ page }) => {
     await field(modal(page), 'رقم فاتورة المورد').fill(no);
     const q = modal(page).locator('input[type=number]').first();
     await expect(q).toBeVisible({ timeout: 10_000 });
+    if (no === 'SUP-INV-1') {
+      expect(await q.inputValue(), 'nothing is pre-selected: quantity starts at 0').toBe('0');
+      await expect(page.getByTestId('invoice-select-counter')).toContainText('تم تحديد 0 من 1');
+      await expect(modal(page).locator('button[type=submit]')).toBeDisabled();
+      await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots'}/10-invoice-nothing-selected.png` });
+      await page.getByTestId('invoice-select-all').click();
+      expect(await q.inputValue()).toBe('6');
+      await expect(page.getByTestId('invoice-select-counter')).toContainText('تم تحديد 1 من 1');
+      await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots'}/11-invoice-select-all.png` });
+      await page.getByTestId('invoice-select-none').click();
+      expect(await q.inputValue()).toBe('0');
+    }
     await q.fill(qty);
     if (Number(qty) > 6) expect(await q.inputValue(), 'the screen limits the quantity to what was received').toBe('6');
     await modal(page).locator('button[type=submit]').click();

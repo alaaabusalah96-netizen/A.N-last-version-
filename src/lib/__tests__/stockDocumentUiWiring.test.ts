@@ -42,10 +42,18 @@ describe('multi-line stock document UI wiring', () => {
     expect(src).toContain('lossAccounts.map(');
     expect(src).toContain('allowanceAccounts.map(');
     expect(src).toContain('nrv-reversal-cap-note');
+    expect(src).toContain('nrv-no-account-guidance');
     expect(read('src/server/routes/inventoryRoutes.ts')).toContain("'/nrv-accounts'");
     expect(read('src/server/inventory/nrvService.ts')).toContain('nrvAccountProblem');
   });
   it('company settings warn when the purchases clearing account shares the payables account or name', () => {
     expect(read('src/components/companies/CompanySettingsPanel.tsx')).toContain('clearing-shares-payables-warning');
+  });
+  it('supplier invoice form starts with nothing selected and offers select-all, per-receipt select and a counter', () => {
+    const src = read('src/components/purchasing/PurchasingWorkspace.tsx');
+    expect(src).toContain('invoice-select-all');
+    expect(src).toContain('invoice-select-counter');
+    expect(src).toContain('qty: 0,\n            unitCost: l.unitCost,');
+    expect(src).not.toContain('qty: l.remainingQty,');
   });
 });

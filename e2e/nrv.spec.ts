@@ -40,3 +40,22 @@ test('inventory write-down to net realisable value through the screen', async ({
   await expect(note).toContainText('100.00');
   await page.screenshot({ path: `${shots}/8-nrv-cap-note.png` });
 });
+
+test('NRV form explains what to create when no eligible provision account exists', async ({ page }) => {
+  await page.route('**/api/inventory/nrv-accounts**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', lossAccounts: [], allowanceAccounts: [] }) })
+  );
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.locator('input[type="text"]').fill(USER);
+  await page.locator('input[type="password"]').fill(PASS);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  await page.locator('aside').getByRole('button', { name: 'المخزون', exact: true }).click();
+  await page.locator('main').getByRole('button', { name: 'صافي القيمة البيعية' }).first().click();
+  await page.locator('main table').first().locator('tbody tr').first().getByRole('button', { name: 'تقييم' }).click();
+  const g = page.getByTestId('nrv-no-account-guidance');
+  await expect(g).toBeVisible({ timeout: 10_000 });
+  await expect(g).toContainText('مخصص تخفيض المخزون');
+  await expect(page.getByTestId('nrv-form').getByRole('button', { name: 'تأكيد التقييم' })).toBeDisabled();
+  await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots'}/12-nrv-no-account.png` });
+});

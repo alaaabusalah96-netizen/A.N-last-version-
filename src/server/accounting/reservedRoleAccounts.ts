@@ -124,6 +124,11 @@ export async function eligibleStockContraAccounts<T extends AccountLike>(
 
 const NRV_FORBIDDEN_MSG = (label: string, a: AccountLike) => `${label}: الحساب ${a.code} هو حساب المخزون نفسه، ولا يصلح لتخفيض صافي القيمة البيعية. اختر حساب مخصص مستقل.`;
 
+/** The configured inventory account, or (when settings are empty) the standard inventory code 1400. */
+function isInventoryAccountItself(a: AccountLike, configuredId: string | null): boolean {
+  return a.id === configuredId || CODE_ROLES[a.code] === 'المخزون';
+}
+
 async function inventoryAccountIdOf(companyId: string, executor: any): Promise<string | null> {
   const settings: any = await defaultCompanySettingsRepository.getByCompanyId(companyId, executor);
   return settings?.inventoryAccountId ?? null;
@@ -135,12 +140,12 @@ export async function nrvAccountProblem(companyId: string, account: AccountLike,
   const linkedIds = await linkedCashBankAccountIds(companyId, executor);
   const p = stockProblemFor(account, label, resolve, linkedIds, extraAllowedRoles);
   if (p) return p;
-  return (await inventoryAccountIdOf(companyId, executor)) === account.id ? NRV_FORBIDDEN_MSG(label, account) : null;
+  return isInventoryAccountItself(account, await inventoryAccountIdOf(companyId, executor)) ? NRV_FORBIDDEN_MSG(label, account) : null;
 }
 
 export async function eligibleNrvAccounts<T extends AccountLike>(companyId: string, accounts: T[], executor: any, extraAllowedRoles: string[] = []): Promise<T[]> {
   const resolve = await buildReservedRoleResolver(companyId, executor);
   const linkedIds = await linkedCashBankAccountIds(companyId, executor);
   const invId = await inventoryAccountIdOf(companyId, executor);
-  return accounts.filter((a) => stockProblemFor(a, 'حساب', resolve, linkedIds, extraAllowedRoles) === null && a.id !== invId);
+  return accounts.filter((a) => stockProblemFor(a, 'حساب', resolve, linkedIds, extraAllowedRoles) === null && !isInventoryAccountItself(a, invId));
 }

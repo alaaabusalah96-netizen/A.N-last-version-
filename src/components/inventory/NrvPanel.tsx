@@ -88,6 +88,17 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
       {editing && (
         <div className="p-4 rounded-xl border border-slate-700 bg-slate-900 space-y-3" data-testid="nrv-form">
           <div className="text-xs font-bold text-white">{editing.itemCode} - {editing.itemNameAr} ({editing.warehouseNameAr})</div>
+          {(lossAccounts.length === 0 || allowanceAccounts.length === 0) && (
+            <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900 rounded-lg p-3 space-y-1" data-testid="nrv-no-account-guidance">
+              <div className="font-bold">لا يوجد حساب مناسب لتسجيل التخفيض</div>
+              {allowanceAccounts.length === 0 && (
+                <div>حساب المخصص: أنشئ من شجرة الحسابات حساباً جديداً من نوع أصل قابل للترحيل باسم مثل "مخصص تخفيض المخزون" (حساب مقابل مستقل، ولا يصح استخدام حساب المخزون نفسه ولا النقدية ولا الذمم). ثم ارجع لهذه الشاشة.</div>
+              )}
+              {lossAccounts.length === 0 && (
+                <div>حساب الخسارة: أنشئ حساب مصروف قابل للترحيل مثل "خسائر تخفيض المخزون" أو استخدم حساب تكلفة البضاعة المباعة.</div>
+              )}
+            </div>
+          )}
           {editing.allowance > 0 && (
             <p className="text-xs text-amber-300" data-testid="nrv-reversal-cap-note">
               المخصص القائم لهذا الصنف {fmt(editing.allowance)}. إذا ارتفعت صافي القيمة البيعية فوق التكلفة، يُرد من المخصص بحد أقصى هذا المبلغ فقط، ولا يُسجَّل أي مكسب فوق التكلفة الأصلية (معيار المحاسبة الدولي 2، الفقرة 33).
@@ -104,7 +115,7 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
               <select value={allowId} onChange={(e) => setAllowId(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white"><option value="">اختر الحساب</option>{allowanceAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>)}</select></label>
           </div>
           <div className="flex gap-2">
-            <button disabled={busy} onClick={() => void submit()} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">تأكيد التقييم</button>
+            <button disabled={busy || lossAccounts.length === 0 || allowanceAccounts.length === 0} onClick={() => void submit()} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">تأكيد التقييم</button>
             <button onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer">إلغاء</button>
           </div>
         </div>

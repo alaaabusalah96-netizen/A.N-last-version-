@@ -611,7 +611,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         setSelectedOutstandingLines(
           rows.map((l: OutstandingGrnLineRow) => ({
             grnLineId: l.grnLineId,
-            qty: l.remainingQty,
+            qty: 0,
             unitCost: l.unitCost,
             maxQty: l.remainingQty,
             itemId: l.itemId,
@@ -635,6 +635,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       setError('يرجى تحديد بند واحد على الأقل بكمية صالحة للفوترة');
       return;
     }
+    if (validLines.length > 20 && !(await askConfirm(`ستتم فوترة ${validLines.length} بنداً. هل تريد المتابعة؟`))) return;
     setActionLoading(true);
     setError(null);
     setSuccess(null);
@@ -2565,6 +2566,16 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   </div>
                 ) : (
                   <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]" data-testid="invoice-select-toolbar">
+                      <button type="button" data-testid="invoice-select-all" onClick={() => setSelectedOutstandingLines(selectedOutstandingLines.map((l) => ({ ...l, qty: l.maxQty })))} className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-semibold">تحديد الكل</button>
+                      {Array.from(new Set(selectedOutstandingLines.map((l) => l.grnNo || 'GRN'))).slice(0, 12).map((g) => (
+                        <button key={g} type="button" onClick={() => setSelectedOutstandingLines(selectedOutstandingLines.map((l) => ((l.grnNo || 'GRN') === g ? { ...l, qty: l.maxQty } : l)))} className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">بنود {g}</button>
+                      ))}
+                      <button type="button" data-testid="invoice-select-none" onClick={() => setSelectedOutstandingLines(selectedOutstandingLines.map((l) => ({ ...l, qty: 0 })))} className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">مسح التحديد</button>
+                      <span className="text-slate-300 font-semibold" data-testid="invoice-select-counter">
+                        تم تحديد {selectedOutstandingLines.filter((l) => l.qty > 0).length} من {selectedOutstandingLines.length} بند، إجمالي {selectedOutstandingLines.reduce((t, l) => t + (l.qty > 0 ? l.qty * l.unitCost : 0), 0).toFixed(2)}
+                      </span>
+                    </div>
                     {selectedOutstandingLines.map((line, idx) => (
                       <div key={line.grnLineId} className="flex flex-wrap sm:flex-nowrap items-center gap-3 bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-xs">
                         <div className="flex-1">
