@@ -29,6 +29,16 @@ async function main() {
   const today = `${y}-${m}-${String(now.getUTCDate()).padStart(2, '0')}`;
   const input = { customerId: cust.id, docDate: today, lines: [{ itemId: item.id, qty: 2, unitPrice: 50, discountRate: 0, taxRate: 0 }] };
 
+  // 0. edit: a draft quotation can be edited (total recomputed), a converted one cannot
+  const q0 = await svc.create(cid, 'quotation', input, actor);
+  const edited = await svc.update(cid, 'quotation', q0.id, { ...input, lines: [{ itemId: item.id, qty: 3, unitPrice: 10, discountRate: 0, taxRate: 0 }] }, actor);
+  await check('E1: editing a draft quotation recomputes the total and replaces lines', edited.totalAmount === 30 && edited.lines.length === 1 && edited.lines[0].qty === 3, `total=${edited.totalAmount}`);
+  await svc.convertQuotationToOrder(cid, q0.id, actor);
+  const blockedEdit = await svc.update(cid, 'quotation', q0.id, input, actor).then(() => false, () => true);
+  await check('E2: a converted quotation cannot be edited', blockedEdit);
+  const badEdit = await svc.update(cid, 'quotation', (await svc.create(cid, 'quotation', input, actor)).id, { ...input, lines: [{ itemId: item.id, qty: 0, unitPrice: 10 }] }, actor).then(() => false, () => true);
+  await check('E3: an edit with invalid lines is refused', badEdit);
+
   // 1. concurrent quotation -> order conversion: exactly one order
   const q = await svc.create(cid, 'quotation', input, actor);
   const conv = await Promise.allSettled([svc.convertQuotationToOrder(cid, q.id, actor), svc.convertQuotationToOrder(cid, q.id, actor), svc.convertQuotationToOrder(cid, q.id, actor)]);
@@ -45,7 +55,7 @@ async function main() {
   const n2 = await withTenantTransaction(cid, async (tx) => Number((await tx.query<any>('SELECT count(*)::int n FROM sales_invoices WHERE company_id = $1', [cid])).rows[0].n));
   await check('R4: exactly one sales invoice row exists in the company', n2 === 1, `n=${n2}`);
   const au = await withTenantTransaction(cid, async (tx) => (await tx.query<any>("SELECT action FROM audit_logs WHERE company_id = $1 AND entity_type = 'sales_documents'", [cid])).rows.map((r: any) => r.action).sort());
-  await check('R5: audit log has create, convert and invoice records, each exactly once', ['SALES_ORDER_INVOICE', 'SALES_QUOTATION_CONVERT', 'SALES_QUOTATION_CREATE'].every((a) => au.filter((x: string) => x === a).length === 1), au.join(','));
+  await check('R5: audit log has one update, two conversions (edit test + race test) and one invoice record', au.filter((x: string) => x === 'SALES_ORDER_INVOICE').length === 1 && au.filter((x: string) => x === 'SALES_QUOTATION_UPDATE').length === 1 && au.filter((x: string) => x === 'SALES_QUOTATION_CONVERT').length === 2, au.join(','));
   console.log('[verify:sales-doc-race] done');
   await closeAllExecutors();
   process.exit(summary().exitCode);

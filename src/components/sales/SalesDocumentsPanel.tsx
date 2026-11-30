@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
 interface DocLine { itemId: string; qty: number; unitPrice: number; discountRate: number; taxRate: number }
-interface Doc { id: string; docNo: string; customerName: string | null; docDate: string; validUntil: string | null; status: string; totalAmount: number; invoiceId: string | null }
+interface Doc { id: string; docNo: string; customerName: string | null; docDate: string; validUntil: string | null; status: string; totalAmount: number; invoiceId: string | null; customerId?: string; memo?: string | null; lines?: DocLine[] }
 interface Props {
   companyId: string;
   docType: 'quotation' | 'order';
@@ -30,6 +30,7 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!companyId) return;
@@ -41,10 +42,10 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
 
   useEffect(() => { load(); }, [load]);
 
-  const send = async (url: string, payload: any, fallback: string, okMsg: string) => {
+  const send = async (url: string, payload: any, fallback: string, okMsg: string, method: 'POST' | 'PUT' = 'POST') => {
     setBusy(true); setError(null); setNotice(null);
     try {
-      const res = await apiFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companyId, ...payload }) });
+      const res = await apiFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companyId, ...payload }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.message || body?.error || fallback);
       setNotice(okMsg);
@@ -59,8 +60,16 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
   const save = async () => {
     if (!customerId) { setError('اختر العميل'); return; }
     if (lines.some((l) => !l.itemId)) { setError('اختر الصنف لكل بند'); return; }
-    const ok = await send(`/api/sales/${path}`, { customerId, validUntil: validUntil || undefined, memo: memo || undefined, lines }, `تعذر حفظ ${label}`, `تم حفظ ${label} بنجاح`);
-    if (ok) { setOpen(false); setCustomerId(''); setValidUntil(''); setMemo(''); setLines([emptyLine()]); }
+    const ok = editingId
+      ? await send(`/api/sales/${path}/${editingId}`, { customerId, validUntil: validUntil || undefined, memo: memo || undefined, lines }, `تعذر تعديل ${label}`, `تم تعديل ${label} بنجاح`, 'PUT')
+      : await send(`/api/sales/${path}`, { customerId, validUntil: validUntil || undefined, memo: memo || undefined, lines }, `تعذر حفظ ${label}`, `تم حفظ ${label} بنجاح`);
+    if (ok) { setOpen(false); setEditingId(null); setCustomerId(''); setValidUntil(''); setMemo(''); setLines([emptyLine()]); }
+  };
+
+  const startEdit = (d: Doc) => {
+    setEditingId(d.id); setCustomerId(d.customerId || ''); setValidUntil(d.validUntil || ''); setMemo(d.memo || '');
+    setLines(d.lines && d.lines.length > 0 ? d.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, discountRate: l.discountRate, taxRate: l.taxRate })) : [emptyLine()]);
+    setError(null); setNotice(null); setOpen(true);
   };
 
   const setLine = (i: number, patch: Partial<DocLine>) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
@@ -98,8 +107,8 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
           ))}
           <div className="flex gap-2">
             <button onClick={() => setLines([...lines, emptyLine()])} className="px-3 py-1.5 bg-slate-800 text-white rounded-lg text-xs cursor-pointer">إضافة بند</button>
-            <button onClick={save} disabled={busy} data-testid="doc-save" className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold cursor-pointer">حفظ {label}</button>
-            <button onClick={() => setOpen(false)} className="px-3 py-1.5 text-slate-300 text-xs cursor-pointer">إلغاء</button>
+            <button onClick={save} disabled={busy} data-testid="doc-save" className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold cursor-pointer">{editingId ? `حفظ تعديل ${label}` : `حفظ ${label}`}</button>
+            <button onClick={() => { setOpen(false); setEditingId(null); }} className="px-3 py-1.5 text-slate-300 text-xs cursor-pointer">إلغاء</button>
           </div>
         </div>
       )}
@@ -119,6 +128,9 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
                 <td className="py-3 px-4 font-mono">{d.totalAmount.toFixed(2)}</td>
                 <td className="py-3 px-4">{STATUS_AR[d.status] || d.status}</td>
                 <td className="py-3 px-4 flex gap-3">
+                  {canWrite && ((docType === 'quotation' && d.status === 'draft') || (docType === 'order' && d.status === 'open')) && (
+                    <button disabled={busy} onClick={() => startEdit(d)} data-testid="doc-edit" className="text-amber-300 hover:underline cursor-pointer">تعديل</button>
+                  )}
                   {canWrite && docType === 'quotation' && d.status === 'draft' && (<>
                     <button disabled={busy} onClick={() => send(`/api/sales/quotations/${d.id}/convert`, {}, 'تعذر التحويل', 'تم تحويل عرض السعر إلى أمر بيع')} className="text-cyan-300 hover:underline cursor-pointer">تحويل لأمر بيع</button>
                     <button disabled={busy} onClick={() => send(`/api/sales/quotations/${d.id}/reject`, {}, 'تعذر الرفض', 'تم رفض عرض السعر')} className="text-rose-300 hover:underline cursor-pointer">رفض</button>

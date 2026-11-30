@@ -536,6 +536,23 @@ salesRoutes.post(
   })
 );
 
+salesRoutes.put(
+  '/quotations/:id',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'docDate', 'validUntil', 'memo', 'lines'], 'عرض السعر');
+    for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
+      assertOnlyKnownFields(l || {}, ['itemId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند المستند');
+    }
+    const { customerId, docDate, validUntil, memo, lines } = req.body || {};
+    const document = await defaultSalesDocumentService.update(companyId, 'quotation' as SalesDocType, req.params.id, { customerId, docDate, validUntil, memo, lines }, user.id);
+    return res.status(200).json({ status: 'ok', document });
+  })
+);
+
 salesRoutes.post(
   '/quotations/:id/convert',
   requireAuth,
@@ -588,6 +605,23 @@ salesRoutes.post(
     const { customerId, docDate, validUntil, memo, lines } = req.body || {};
     const document = await defaultSalesDocumentService.create(companyId, 'order' as SalesDocType, { customerId, docDate, validUntil, memo, lines }, user.id);
     return res.status(201).json({ status: 'ok', document });
+  })
+);
+
+salesRoutes.put(
+  '/orders/:id',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'docDate', 'validUntil', 'memo', 'lines'], 'أمر البيع');
+    for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
+      assertOnlyKnownFields(l || {}, ['itemId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند المستند');
+    }
+    const { customerId, docDate, validUntil, memo, lines } = req.body || {};
+    const document = await defaultSalesDocumentService.update(companyId, 'order' as SalesDocType, req.params.id, { customerId, docDate, validUntil, memo, lines }, user.id);
+    return res.status(200).json({ status: 'ok', document });
   })
 );
 

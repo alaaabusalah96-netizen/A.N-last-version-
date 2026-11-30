@@ -89,9 +89,7 @@ function mapDoc(r: any): SalesDocument {
   };
 }
 
-async function insertDocument(
-  ex: DbExecutor, companyId: string, docType: SalesDocType, input: SalesDocumentInput & { sourceId?: string }, userId?: string
-): Promise<string> {
+async function validateDocumentInput(ex: DbExecutor, companyId: string, input: SalesDocumentInput): Promise<ReturnType<typeof cleanLines>> {
   if (!input.customerId || !isUuid(input.customerId)) throw new ValidationError('العميل مطلوب');
   if (input.docDate && !isDate(input.docDate)) throw new ValidationError('تاريخ المستند غير صالح');
   if (input.validUntil && !isDate(input.validUntil)) throw new ValidationError('تاريخ الصلاحية غير صالح');
@@ -105,6 +103,13 @@ async function insertDocument(
     if (!found.has(id)) throw new ValidationError('أحد الأصناف غير موجود فى هذه الشركة');
     if (found.get(id) === false) throw new ValidationError('أحد الأصناف غير نشط');
   }
+  return lines;
+}
+
+async function insertDocument(
+  ex: DbExecutor, companyId: string, docType: SalesDocType, input: SalesDocumentInput & { sourceId?: string }, userId?: string
+): Promise<string> {
+  const lines = await validateDocumentInput(ex, companyId, input);
   await ex.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`sales_documents:${companyId}:${docType}`]);
   const cnt = await ex.query<any>(`SELECT COUNT(*)::int AS n FROM sales_documents WHERE company_id = $1 AND doc_type = $2`, [companyId, docType]);
   const docNo = `${PREFIX[docType]}-${String(Number(cnt.rows[0].n) + 1).padStart(6, '0')}`;
@@ -156,6 +161,34 @@ export class SalesDocumentService {
       const created = await loadOne(ex, companyId, docType, id);
       await auditDoc(ex, companyId, userId, docType === 'quotation' ? 'SALES_QUOTATION_CREATE' : 'SALES_ORDER_CREATE', id, { docNo: created.docNo, total: created.totalAmount });
       return created;
+    });
+  }
+
+  async update(companyId: string, docType: SalesDocType, id: string, input: SalesDocumentInput, userId?: string): Promise<SalesDocument> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    const editable = docType === 'quotation' ? 'draft' : 'open';
+    return withTenantTransaction(companyId, async (ex) => {
+      const cur = await loadOne(ex, companyId, docType, id);
+      if (cur.status !== editable) throw new ConflictError(docType === 'quotation' ? 'يمكن تعديل عرض السعر وهو فى حالة مسودة فقط' : 'يمكن تعديل أمر البيع وهو مفتوح فقط');
+      const lines = await validateDocumentInput(ex, companyId, input);
+      const total = computeDocumentTotal(lines);
+      // Claim the row by status so a concurrent convert/cancel/invoice cannot interleave with the edit.
+      const claim = await ex.query<any>(
+        `UPDATE sales_documents SET customer_id = $4, doc_date = COALESCE($5::date, doc_date), valid_until = $6::date, memo = $7, total_amount = $8, updated_at = now()
+         WHERE company_id = $1 AND doc_type = $2 AND id = $3 AND status = $9 RETURNING id`,
+        [companyId, docType, id, input.customerId, input.docDate || null, input.validUntil || null, input.memo?.trim() || null, total, editable]
+      );
+      if (claim.rows.length === 0) throw new ConflictError('تغيرت حالة المستند أثناء التعديل');
+      await ex.query(`DELETE FROM sales_document_lines WHERE company_id = $1 AND document_id = $2`, [companyId, id]);
+      for (const l of lines) {
+        await ex.query(
+          `INSERT INTO sales_document_lines (company_id, document_id, line_no, item_id, qty, unit_price, discount_rate, tax_rate)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [companyId, id, l.lineNo, l.itemId, l.qty, l.unitPrice, l.discountRate, l.taxRate]
+        );
+      }
+      await auditDoc(ex, companyId, userId, docType === 'quotation' ? 'SALES_QUOTATION_UPDATE' : 'SALES_ORDER_UPDATE', id, { docNo: cur.docNo, previousTotal: cur.totalAmount, total });
+      return loadOne(ex, companyId, docType, id);
     });
   }
 

@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 365
+- **Total Mounted Endpoints**: 367
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 344
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 346
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -352,10 +352,12 @@
 | `/api/sales` | `GET` | `/api/sales/invoices/outstanding` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/orders` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/orders` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `PUT` | `/api/sales/orders/:id` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/orders/:id/cancel` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/orders/:id/invoice` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/quotations` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/quotations` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `PUT` | `/api/sales/quotations/:id` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/quotations/:id/convert` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/quotations/:id/reject` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/returns` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
