@@ -38,30 +38,30 @@ export function CustomersCsvImport({ companyId, onImported }: Props) {
   };
 
   return (
-    <div className="inline-block" data-testid="customers-csv-import">
+    <div className="block w-full min-w-0" data-testid="customers-csv-import">
       <button type="button" onClick={() => setOpen(!open)} data-testid="customers-csv-toggle" className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">
         <Upload className="w-3.5 h-3.5" /><span>استيراد عملاء (CSV)</span>
       </button>
       {open && (
-        <div className="mt-3 p-4 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col gap-3 text-xs text-slate-300">
-          <p>الأعمدة: الكود والاسم (مطلوبان)، ثم الهاتف والبريد والرقم الضريبي والعنوان والحد الائتماني. حتى 100 عميل. الاستيراد كله أو لا شيء: أى خطأ أو كود موجود يرفض الملف كله.</p>
+        <div className="mt-3 p-4 bg-slate-900/90 border border-slate-800 rounded-2xl flex flex-col gap-3 text-xs text-slate-300 w-full max-w-3xl min-w-0">
+          <p className="leading-6 break-words">الأعمدة: الكود والاسم (مطلوبان)، ثم الهاتف والبريد والرقم الضريبي والعنوان والحد الائتماني. حتى 100 عميل. الاستيراد كله أو لا شيء: أى خطأ أو كود موجود يرفض الملف كله.</p>
           <input type="file" accept=".csv,text/csv" onChange={onFile} data-testid="customers-csv-file" className="text-xs" />
           {fileName && result && (<div data-testid="customers-csv-summary"><b className="text-white">{fileName}</b>: {result.rows.length} عميل صالح، {result.errors.length} خطأ</div>)}
           {result && result.errors.length > 0 && (
-            <ul className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl" data-testid="customers-csv-errors">
+            <ul className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl break-words leading-6 list-none" data-testid="customers-csv-errors">
               {result.errors.slice(0, 10).map((m, i) => <li key={i}>{m}</li>)}
               {result.errors.length > 10 && <li>... و{result.errors.length - 10} أخطاء أخرى</li>}
             </ul>
           )}
           {result && result.rows.length > 0 && (
-            <table className="w-full text-right">
+            <div className="w-full overflow-x-auto"><table className="w-full text-right">
               <thead className="text-slate-400"><tr><th className="py-1 px-2">الكود</th><th className="py-1 px-2">الاسم</th><th className="py-1 px-2">الهاتف</th><th className="py-1 px-2">الحد الائتماني</th></tr></thead>
               <tbody>
                 {result.rows.slice(0, 7).map((r, i) => (
                   <tr key={i} data-testid="customers-csv-row"><td className="py-1 px-2 font-mono">{r.code}</td><td className="py-1 px-2">{r.nameAr}</td><td className="py-1 px-2 font-mono">{r.phone || ''}</td><td className="py-1 px-2 font-mono">{r.creditLimit ?? ''}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
           {error && (<div className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl flex items-center gap-2" data-testid="customers-csv-error"><AlertCircle className="w-4 h-4" /><span>{error}</span></div>)}
           {result && result.rows.length > 0 && result.errors.length === 0 && (

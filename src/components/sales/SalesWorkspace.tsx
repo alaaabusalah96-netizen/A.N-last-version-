@@ -680,9 +680,6 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                   <span>عميل جديد</span>
                 </button>
               )}
-              {activeTab === 'customers' && (
-                <CustomersCsvImport companyId={selectedCompanyId} onImported={() => loadData()} />
-              )}
               {activeTab === 'deliveries' && (
                 <button
                   onClick={() => setShowDeliveryModal(true)}
@@ -714,6 +711,12 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           )}
         </div>
       </div>
+
+      {activeTab === 'customers' && canWrite && (
+        <div className="w-full min-w-0">
+          <CustomersCsvImport companyId={selectedCompanyId} onImported={() => loadData()} />
+        </div>
+      )}
 
       {/* Notifications */}
       {error && (
