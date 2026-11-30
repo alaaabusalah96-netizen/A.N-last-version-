@@ -107,6 +107,8 @@ export interface ProcessIssueInput {
   notes?: string | null;
   stockSyncMode?: StockSyncMode;
   expectedPreStockQty?: number | string;
+  /** Moving average only: issue at the cost of one specific receipt source (used to reverse a stock document at its original cost). */
+  fromSource?: { sourceType: string; sourceId: string };
 }
 
 export interface PurchasePriceVarianceInput {
@@ -1026,7 +1028,22 @@ export class InventoryValuationService {
         }
       } else {
         // PERPETUAL_MOVING_AVERAGE
-        if (qtyUnits === prevQtyUnits) {
+        if (input.fromSource) {
+          const srcRows = (
+            await this.valuationRepo.listMaSourceBalancesForUpdate(companyId, input.warehouseId, input.itemId, client)
+          ).filter((b) => b.sourceType === input.fromSource!.sourceType && b.sourceId === input.fromSource!.sourceId);
+          const srcRemQty = srcRows.reduce((sum, b) => sum + parseExactUnits(b.remainingQty, QTY_SCALE, 'srcRemQty'), 0n);
+          const srcRemVal = srcRows.reduce((sum, b) => sum + parseExactUnits(b.remainingValue, COST_SCALE, 'srcRemVal'), 0n);
+          if (srcRows.length === 0 || srcRemQty < qtyUnits) {
+            throw new ValidationError(
+              `الكمية المتبقية من الاستلام الأصلي (${fromMinorUnits(srcRemQty, QTY_SCALE)}) أقل من الكمية المطلوب عكسها (${fromMinorUnits(qtyUnits, QTY_SCALE)}). جزء من البضاعة صُرف أو حُوّل ولا يمكن عكس الاستلام بالتكلفة الأصلية.`
+            );
+          }
+          totalIssuedCostUnits =
+            qtyUnits === srcRemQty
+              ? srcRemVal
+              : mulExactUnits(qtyUnits, QTY_SCALE, divExactUnits(srcRemVal, COST_SCALE, srcRemQty, QTY_SCALE, COST_SCALE), COST_SCALE, COST_SCALE);
+        } else if (qtyUnits === prevQtyUnits) {
           // Full depletion resets residual cost completely to exact 0
           totalIssuedCostUnits = prevTotalUnits;
         } else {
@@ -1063,12 +1080,16 @@ export class InventoryValuationService {
       }> = [];
 
       if (method === 'PERPETUAL_MOVING_AVERAGE') {
-        const maBalances = await this.valuationRepo.listMaSourceBalancesForUpdate(
+        const maBalancesAll = await this.valuationRepo.listMaSourceBalancesForUpdate(
           companyId,
           input.warehouseId,
           input.itemId,
           client
         );
+
+        const maBalances = input.fromSource
+          ? maBalancesAll.filter((b) => b.sourceType === input.fromSource!.sourceType && b.sourceId === input.fromSource!.sourceId)
+          : maBalancesAll;
 
         if (maBalances.length > 0) {
           const parsedBalances = maBalances.map((b) => ({

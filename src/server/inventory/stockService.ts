@@ -483,6 +483,7 @@ export class StockService {
           sourceType: 'MANUAL_ISSUE',
           sourceId: movement.id,
           movementType: 'ISSUE',
+          fromSource: input.fromReceiptMovementId ? { sourceType: 'MANUAL_RECEIPT', sourceId: input.fromReceiptMovementId } : undefined,
           reason,
           costSource: 'SYSTEM_VALUATION',
           notes: input.memo ?? null,

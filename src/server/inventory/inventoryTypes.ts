@@ -110,6 +110,8 @@ export interface RecordMovementInput {
   costCenterId?: string;
   /** Optional expiry date (YYYY-MM-DD) for receipts only. */
   expiryDate?: string;
+  /** Issues only: issue at the cost of this original manual receipt movement (reversal of a receipt document). */
+  fromReceiptMovementId?: string;
 }
 
 export type StockAdjustmentKind = 'adjustment' | 'write_off' | 'damage' | 'internal_consumption';

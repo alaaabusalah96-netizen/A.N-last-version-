@@ -24,6 +24,8 @@ export interface StockDocumentLineInput {
   expenseAccountId?: string;
   costCenterId?: string;
   expiryDate?: string;
+  /** Issue lines only: the original receipt movement this line reverses (issues at that receipt's cost). */
+  fromReceiptMovementId?: string;
 }
 
 export interface StockDocumentInput {
@@ -180,6 +182,7 @@ export class StockDocumentService {
               memo: memo ? `${memo} [${tag}]` : tag, entryDate: input.entryDate,
               expenseAccountId: l.expenseAccountId || input.expenseAccountId,
               costCenterId: l.costCenterId || input.costCenterId,
+              fromReceiptMovementId: l.fromReceiptMovementId,
             }, actorId, collector);
             movementIds = [r.movement.id]; journalEntryId = r.journalEntryId;
           } else if (input.docType === 'adjustment') {
@@ -342,7 +345,7 @@ export class StockDocumentService {
       } else if (doc.doc_type === 'receipt') {
         input = {
           docType: 'issue', warehouseId: doc.warehouse_id, reason: memo, expenseAccountId: counterAccountId,
-          lines: mv.rows.map((r: any) => ({ itemId: r.item_id, qty: Number(r.qty) })),
+          lines: mv.rows.map((r: any) => ({ itemId: r.item_id, qty: Number(r.qty), fromReceiptMovementId: r.id })),
         };
       } else if (doc.doc_type === 'issue') {
         input = {
