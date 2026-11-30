@@ -7,6 +7,7 @@ import { defaultSalesInvoiceService } from '../sales/salesInvoiceService.js';
 import { defaultSalesCollectionService } from '../sales/salesCollectionService.js';
 import { defaultSalesReturnService } from '../sales/salesReturnService.js';
 import { defaultArAgingService } from '../sales/arAgingService.js';
+import { defaultCustomerStatementService } from '../sales/customerStatementService.js';
 import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
@@ -448,5 +449,20 @@ salesRoutes.get(
     await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
     const agingReport = await defaultArAgingService.getAgingReport(companyId);
     return res.status(200).json({ status: 'ok', agingReport });
+  })
+);
+
+// 7. Customer statement (posted invoices, collections and returns with running balance)
+salesRoutes.get(
+  '/customers/:id/statement',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
+    const from = (req.query.from as string) || undefined;
+    const to = (req.query.to as string) || undefined;
+    const statement = await defaultCustomerStatementService.getStatement(companyId, req.params.id, from, to);
+    return res.status(200).json({ status: 'ok', statement });
   })
 );

@@ -9,6 +9,8 @@
 
 ---
 
+> ملاحظة (2026-11-30): قيم `CI_STATUS=PENDING` أدناه تاريخية ولا تعكس الحالة الحالية. حالة CI الفعلية في GitHub Actions، وحالة كل محور في `PRODUCTION_READINESS_REGISTRY.md`.
+
 ## 2. سجل الحزم وحالتها الحالية الدقيقة
 - **AN-FIX-CI-GREEN-14**: `IMPLEMENTED` + `UNIT_TESTED`
   - Status: `IMPLEMENTED`, `CI_STATUS=PENDING`

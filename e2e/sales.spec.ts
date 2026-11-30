@@ -44,8 +44,8 @@ test('sales cycle through the screens', async ({ page }) => {
   // invoice 4 x 150 = 600, then post
   await tab(page, /فواتير المبيعات/);
   await page.getByRole('button', { name: 'فاتورة مبيعات جديدة' }).click();
-  await modal(page).locator('select').nth(0).selectOption({ index: 1 });
-  await modal(page).locator('select').nth(2).selectOption({ index: 1 });
+  await modal(page).locator('select:not([data-testid=doc-branch-field])').nth(0).selectOption({ index: 1 });
+  await modal(page).locator('select:not([data-testid=doc-branch-field])').nth(2).selectOption({ index: 1 });
   await modal(page).getByPlaceholder('الكمية').fill('4');
   await modal(page).getByPlaceholder('السعر').fill('150');
   await modal(page).locator('button[type=submit]').click();
