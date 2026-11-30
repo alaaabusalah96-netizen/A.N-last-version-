@@ -3,6 +3,7 @@ import { DbExecutor } from '../db/types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../http/errors.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
 import { defaultSalesInvoiceService } from './salesInvoiceService.js';
+import { computeSalesInvoiceTotals } from './salesInvoiceRepository.js';
 
 export type SalesDocType = 'quotation' | 'order';
 
@@ -41,16 +42,12 @@ export interface SalesDocumentInput {
 
 const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const PREFIX: Record<SalesDocType, string> = { quotation: 'QUO', order: 'SO' };
 
 export function computeDocumentTotal(lines: Array<{ qty: number; unitPrice: number; discountRate: number; taxRate: number }>): number {
-  let total = 0;
-  for (const l of lines) {
-    const net = round2(l.qty * l.unitPrice * (1 - l.discountRate / 100));
-    total += round2(net * (1 + l.taxRate / 100));
-  }
-  return round2(total);
+  // Same decimal arithmetic as the invoice, so the order total always equals the invoice created from it.
+  const t = computeSalesInvoiceTotals(lines.map((l) => ({ itemId: 'x', qty: l.qty, unitPrice: l.unitPrice, discountRate: l.discountRate, taxRate: l.taxRate })));
+  return Number(t.totalAmount);
 }
 
 function cleanLines(input: SalesDocumentInput['lines']): SalesDocumentLine[] {
@@ -100,6 +97,13 @@ async function insertDocument(
   const lines = cleanLines(input.lines);
   const cust = await ex.query<any>(`SELECT is_active FROM sales_customers WHERE company_id = $1 AND id = $2`, [companyId, input.customerId]);
   if (cust.rows.length === 0 || !cust.rows[0].is_active) throw new ValidationError('العميل غير موجود أو غير نشط');
+  const itemIds = Array.from(new Set(lines.map((l) => l.itemId)));
+  const itemRes = await ex.query<any>(`SELECT id, is_active FROM inv_items WHERE company_id = $1 AND id = ANY($2::uuid[])`, [companyId, itemIds]);
+  const found = new Map<string, boolean>((itemRes.rows || []).map((r: any) => [r.id, r.is_active !== false]));
+  for (const id of itemIds) {
+    if (!found.has(id)) throw new ValidationError('أحد الأصناف غير موجود فى هذه الشركة');
+    if (found.get(id) === false) throw new ValidationError('أحد الأصناف غير نشط');
+  }
   await ex.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`sales_documents:${companyId}:${docType}`]);
   const cnt = await ex.query<any>(`SELECT COUNT(*)::int AS n FROM sales_documents WHERE company_id = $1 AND doc_type = $2`, [companyId, docType]);
   const docNo = `${PREFIX[docType]}-${String(Number(cnt.rows[0].n) + 1).padStart(6, '0')}`;
@@ -156,9 +160,12 @@ export class SalesDocumentService {
   private async setStatus(companyId: string, docType: SalesDocType, id: string, from: string, to: string, msg: string): Promise<SalesDocument> {
     if (!companyId) throw new ValidationError('companyId is required');
     return withTenantTransaction(companyId, async (ex) => {
-      const cur = await loadOne(ex, companyId, docType, id);
-      if (cur.status !== from) throw new ConflictError(msg);
-      await ex.query(`UPDATE sales_documents SET status = $4, updated_at = now() WHERE company_id = $1 AND doc_type = $2 AND id = $3`, [companyId, docType, id, to]);
+      await loadOne(ex, companyId, docType, id);
+      const upd = await ex.query<any>(
+        `UPDATE sales_documents SET status = $4, updated_at = now() WHERE company_id = $1 AND doc_type = $2 AND id = $3 AND status = $5 RETURNING id`,
+        [companyId, docType, id, to, from]
+      );
+      if (upd.rows.length === 0) throw new ConflictError(msg);
       return loadOne(ex, companyId, docType, id);
     });
   }
@@ -168,35 +175,44 @@ export class SalesDocumentService {
     return withTenantTransaction(companyId, async (ex) => {
       const q = await loadOne(ex, companyId, 'quotation', id);
       if (q.status !== 'draft') throw new ConflictError('يمكن تحويل عرض السعر وهو فى حالة مسودة فقط');
+      const claim = await ex.query<any>(
+        `UPDATE sales_documents SET status = 'converted', updated_at = now()
+         WHERE company_id = $1 AND doc_type = 'quotation' AND id = $2 AND status = 'draft'
+           AND (valid_until IS NULL OR valid_until >= CURRENT_DATE) RETURNING id`,
+        [companyId, id]
+      );
+      if (claim.rows.length === 0) throw new ConflictError('عرض السعر منتهى الصلاحية أو تم تحويله من قبل');
       const orderId = await insertDocument(ex, companyId, 'order', {
         customerId: q.customerId, memo: q.memo || undefined, sourceId: q.id,
         lines: q.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, discountRate: l.discountRate, taxRate: l.taxRate })),
       }, userId);
-      await ex.query(`UPDATE sales_documents SET status = 'converted', updated_at = now() WHERE company_id = $1 AND id = $2`, [companyId, id]);
       return loadOne(ex, companyId, 'order', orderId);
     });
   }
 
   async createInvoiceFromOrder(companyId: string, id: string, userId?: string): Promise<SalesDocument> {
     if (!companyId) throw new ValidationError('companyId is required');
-    const order = await withTenantTransaction(companyId, (ex) => loadOne(ex, companyId, 'order', id));
-    if (order.status !== 'open') throw new ConflictError('يمكن إنشاء فاتورة من أمر بيع مفتوح فقط');
-    const invoice = await defaultSalesInvoiceService.createInvoice(
-      companyId,
-      {
-        customerId: order.customerId,
-        memo: `أمر بيع ${order.docNo}`,
-        lines: order.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, taxRate: l.taxRate, discountRate: l.discountRate })),
-      },
-      userId
-    );
+    // One transaction: the order is claimed first (row lock), the invoice is created inside the same
+    // transaction, and any failure rolls both back. A second concurrent request waits, then sees it is no longer open.
     return withTenantTransaction(companyId, async (ex) => {
-      const upd = await ex.query<any>(
-        `UPDATE sales_documents SET status = 'invoiced', invoice_id = $3, updated_at = now()
+      const order = await loadOne(ex, companyId, 'order', id);
+      if (order.status !== 'open') throw new ConflictError('يمكن إنشاء فاتورة من أمر بيع مفتوح فقط');
+      const claim = await ex.query<any>(
+        `UPDATE sales_documents SET status = 'invoiced', updated_at = now()
          WHERE company_id = $1 AND doc_type = 'order' AND id = $2 AND status = 'open' RETURNING id`,
-        [companyId, id, (invoice as any).id]
+        [companyId, id]
       );
-      if (upd.rows.length === 0) throw new ConflictError('تم تغيير حالة أمر البيع أثناء إنشاء الفاتورة');
+      if (claim.rows.length === 0) throw new ConflictError('تم إنشاء فاتورة لهذا الأمر من قبل أو تغيرت حالته');
+      const invoice = await defaultSalesInvoiceService.createInvoice(
+        companyId,
+        {
+          customerId: order.customerId,
+          memo: `أمر بيع ${order.docNo}`,
+          lines: order.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, taxRate: l.taxRate, discountRate: l.discountRate })),
+        },
+        userId
+      );
+      await ex.query(`UPDATE sales_documents SET invoice_id = $3 WHERE company_id = $1 AND id = $2`, [companyId, id, (invoice as any).id]);
       return loadOne(ex, companyId, 'order', id);
     });
   }
