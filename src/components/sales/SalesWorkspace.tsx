@@ -21,6 +21,7 @@ import { SalesReturnsPanel } from './SalesReturnsPanel.js';
 import { CustomerStatementPanel } from './CustomerStatementPanel.js';
 import { TaxCodesPanel } from './TaxCodesPanel.js';
 import { SalesDocumentsPanel } from './SalesDocumentsPanel.js';
+import { CustomersCsvImport } from './CustomersCsvImport.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
 import { useConfirm } from '../ui/useConfirm.js';
 
@@ -678,6 +679,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                   <Plus className="w-4 h-4" />
                   <span>عميل جديد</span>
                 </button>
+              )}
+              {activeTab === 'customers' && (
+                <CustomersCsvImport companyId={selectedCompanyId} onImported={() => loadData()} />
               )}
               {activeTab === 'deliveries' && (
                 <button

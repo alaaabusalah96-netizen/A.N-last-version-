@@ -83,6 +83,23 @@ salesRoutes.post(
   })
 );
 
+salesRoutes.post(
+  '/customers/import',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customers'], 'استيراد العملاء');
+    const customers = Array.isArray(req.body?.customers) ? req.body.customers : [];
+    for (const c of customers) {
+      assertOnlyKnownFields(c || {}, ['code', 'nameAr', 'nameEn', 'phone', 'email', 'taxNumber', 'address', 'creditLimit'], 'صف العميل');
+    }
+    const result = await defaultCustomerService.importCustomers(companyId, customers, user.id);
+    return res.status(201).json({ status: 'ok', ...result });
+  })
+);
+
 salesRoutes.put(
   '/customers/:id',
   requireAuth,

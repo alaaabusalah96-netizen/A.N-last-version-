@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 367
+- **Total Mounted Endpoints**: 368
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 346
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 347
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -338,6 +338,7 @@
 | `/api/sales` | `GET` | `/api/sales/customers/:id` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `PUT` | `/api/sales/customers/:id` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/customers/:id/statement` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `POST` | `/api/sales/customers/import` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/deliveries` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/deliveries` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `DELETE` | `/api/sales/deliveries/:id` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
