@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BranchSelect } from '../ui/BranchSelect.js';
+import { BranchSelect, BranchField } from '../ui/BranchSelect.js';
 import {
   Users,
   Truck,
@@ -123,6 +123,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [docBranch, setDocBranch] = useState<string>('');
+  const [invBranch, setInvBranch] = useState<string>('');
   const [activeTab, setActiveTab] = useState<SalesTab>('customers');
   const [editingCustomer, setEditingCustomer] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
@@ -483,7 +484,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
-          orgUnitId: docBranch || undefined,
+          orgUnitId: invBranch || docBranch || undefined,
           customerId: invCustomerId,
           deliveryId: invDeliveryId || undefined,
           invoiceDate: invDate,
@@ -494,7 +495,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       });
       if (!res.ok) throw new Error(await readErrorMessage(res, 'فشل إنشاء فاتورة المبيعات'));
       setSuccess('تم إنشاء مسودة فاتورة المبيعات بنجاح');
-      setShowInvoiceModal(false);
+      setShowInvoiceModal(false); setInvBranch('');
       setInvDeliveryId('');
       setInvMemo('');
       setInvLines([{ itemId: '', qty: 1, unitPrice: 0, taxRate: 0 }]);
@@ -1428,6 +1429,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                   <input type="date" value={invDueDate} onChange={(e) => setInvDueDate(e.target.value)} className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono" data-testid="inv-due-date" />
                 </div>
               </div>
+              <BranchField companyId={selectedCompanyId} value={invBranch} onChange={setInvBranch} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">العميل *</label>

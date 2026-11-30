@@ -30,3 +30,37 @@ export function BranchSelect({ companyId, value, onChange }: { companyId: string
     </div>
   );
 }
+
+// Labeled branch field for a document form. Empty means "use the page branch / follow the warehouse or source document".
+export function BranchField({ companyId, value, onChange, emptyLabel }: { companyId: string; value: string; onChange: (v: string) => void; emptyLabel?: string }) {
+  const [branches, setBranches] = useState<{ id: string; code: string; nameAr: string }[]>([]);
+  useEffect(() => {
+    if (!companyId) { setBranches([]); return; }
+    let live = true;
+    apiFetch(`/api/accounting/journals/org-units?companyId=${encodeURIComponent(companyId)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!live) return;
+        const list = (d?.units || d?.orgUnits || []) as Array<{ id: string; code: string; nameAr: string; unitType?: string; isActive?: boolean }>;
+        setBranches(list.filter((u) => u.isActive !== false && u.unitType !== 'cost_center'));
+      })
+      .catch(() => { if (live) setBranches([]); });
+    return () => { live = false; };
+  }, [companyId]);
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-slate-300 mb-1">الوحدة التنظيمية (الفرع)</label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        data-testid="doc-branch-field"
+        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none cursor-pointer"
+      >
+        <option value="">{emptyLabel || 'حسب الفرع المحدد أعلى الصفحة / المستند الأصل'}</option>
+        {branches.map((b) => (
+          <option key={b.id} value={b.id}>{b.nameAr} ({b.code})</option>
+        ))}
+      </select>
+    </div>
+  );
+}
