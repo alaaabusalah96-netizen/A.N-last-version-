@@ -57,6 +57,13 @@ async function main() {
   await check('N-8 an assessment without a basis is refused', noBasis);
   let wrongAcc = false; try { await nrv.assess(cid, { ...base, estSellingPrice: 10, lossAccountId: acc.rev }, adminId, true); } catch { wrongAcc = true; }
   await check('N-9 a revenue account as the loss account is refused', wrongAcc);
+  const cashAcc = await a('1110', 'الصندوق', 'asset'); const arAcc = await a('1210', 'العملاء', 'asset');
+  let cashAllow = false; try { await nrv.assess(cid, { ...base, estSellingPrice: 10, allowanceAccountId: cashAcc }, adminId, true); } catch { cashAllow = true; }
+  await check('N-9b a cash account as the allowance account is refused', cashAllow);
+  let arAllow = false; try { await nrv.assess(cid, { ...base, estSellingPrice: 10, allowanceAccountId: arAcc }, adminId, true); } catch { arAllow = true; }
+  await check('N-9c a receivables account as the allowance account is refused', arAllow);
+  let invAllow = false; try { await nrv.assess(cid, { ...base, estSellingPrice: 10, allowanceAccountId: acc.inv }, adminId, true); } catch { invAllow = true; }
+  await check('N-9d the inventory account itself as the allowance account is refused', invAllow);
   let edited = false; try { await withTenantTransaction(cid, async (tx) => { await tx.query(`UPDATE inventory_nrv_writedowns SET amount = 1 WHERE company_id = $1`, [cid]); }); } catch { edited = true; }
   await check('N-10 the NRV log cannot be edited', edited);
   const t = await withTenantTransaction(cid, async (tx) => (await tx.query<any>(`SELECT COALESCE(sum(debit),0)::float8 d, COALESCE(sum(credit),0)::float8 c FROM journal_lines WHERE company_id=$1`, [cid])).rows[0]);

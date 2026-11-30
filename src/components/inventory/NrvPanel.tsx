@@ -12,7 +12,8 @@ const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2,
 export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjust: boolean }) {
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [log, setLog] = useState<LogRow[]>([]);
-  const [accounts, setAccounts] = useState<Acc[]>([]);
+  const [lossAccounts, setLossAccounts] = useState<Acc[]>([]);
+  const [allowanceAccounts, setAllowanceAccounts] = useState<Acc[]>([]);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [editing, setEditing] = useState<ReviewRow | null>(null);
@@ -31,11 +32,11 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
       const [r, l, a] = await Promise.all([
         apiFetch(`/api/inventory/nrv/review?companyId=${companyId}`),
         apiFetch(`/api/inventory/nrv?companyId=${companyId}`),
-        apiFetch(`/api/accounting/accounts?companyId=${companyId}`),
+        apiFetch(`/api/inventory/nrv-accounts?companyId=${companyId}`),
       ]);
       if (r.ok) setRows((await r.json()).rows || []);
       if (l.ok) setLog((await l.json()).entries || []);
-      if (a.ok) setAccounts(((await a.json()).accounts || []).filter((x: Acc) => x.isActive !== false && x.isPostable !== false));
+      if (a.ok) { const ab = await a.json(); setLossAccounts(ab.lossAccounts || []); setAllowanceAccounts(ab.allowanceAccounts || []); }
     } finally { setLoading(false); }
   }, [companyId]);
   useEffect(() => { void load(); }, [load]);
@@ -52,7 +53,7 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { setMsg({ ok: false, text: body?.message || body?.error || 'تعذر تسجيل التقييم' }); return; }
       const r = body.result;
-      setMsg({ ok: true, text: r.kind === 'writedown' ? `تم تخفيض المخزون بمبلغ ${fmt(r.amount)}` : `تم رد جزء من التخفيض بمبلغ ${fmt(r.amount)}` });
+      setMsg({ ok: true, text: r.kind === 'writedown' ? `تم تخفيض المخزون بمبلغ ${fmt(r.amount)}` : `تم رد جزء من التخفيض بمبلغ ${fmt(r.amount)} (الحد الأقصى للرد هو المخصص القائم، دون تجاوز التكلفة الأصلية)` });
       setEditing(null); await load();
     } finally { setBusy(false); }
   };
@@ -87,15 +88,20 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
       {editing && (
         <div className="p-4 rounded-xl border border-slate-700 bg-slate-900 space-y-3" data-testid="nrv-form">
           <div className="text-xs font-bold text-white">{editing.itemCode} - {editing.itemNameAr} ({editing.warehouseNameAr})</div>
+          {editing.allowance > 0 && (
+            <p className="text-xs text-amber-300" data-testid="nrv-reversal-cap-note">
+              المخصص القائم لهذا الصنف {fmt(editing.allowance)}. إذا ارتفعت صافي القيمة البيعية فوق التكلفة، يُرد من المخصص بحد أقصى هذا المبلغ فقط، ولا يُسجَّل أي مكسب فوق التكلفة الأصلية (معيار المحاسبة الدولي 2، الفقرة 33).
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3 text-xs">
             <label className="space-y-1"><span className="text-slate-400">تاريخ التقييم</span><input type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="space-y-1"><span className="text-slate-400">سعر البيع المقدّر للوحدة</span><input type="number" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="سعر البيع المقدّر" className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="space-y-1"><span className="text-slate-400">تكاليف البيع المقدّرة (إجمالي)</span><input type="number" value={costs} onChange={(e) => setCosts(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="space-y-1"><span className="text-slate-400">أساس التقدير</span><input value={basis} onChange={(e) => setBasis(e.target.value)} placeholder="مثال: آخر سعر بيع مرحّل" className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="space-y-1"><span className="text-slate-400">حساب خسارة تخفيض المخزون (مصروف)</span>
-              <select value={lossId} onChange={(e) => setLossId(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white"><option value="">اختر الحساب</option>{accounts.filter((a) => a.accountType === 'expense').map((a) => <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>)}</select></label>
+              <select value={lossId} onChange={(e) => setLossId(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white"><option value="">اختر الحساب</option>{lossAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>)}</select></label>
             <label className="space-y-1"><span className="text-slate-400">حساب مخصص تخفيض المخزون (أصل مقابل)</span>
-              <select value={allowId} onChange={(e) => setAllowId(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white"><option value="">اختر الحساب</option>{accounts.filter((a) => a.accountType === 'asset').map((a) => <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>)}</select></label>
+              <select value={allowId} onChange={(e) => setAllowId(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white"><option value="">اختر الحساب</option>{allowanceAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>)}</select></label>
           </div>
           <div className="flex gap-2">
             <button disabled={busy} onClick={() => void submit()} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">تأكيد التقييم</button>

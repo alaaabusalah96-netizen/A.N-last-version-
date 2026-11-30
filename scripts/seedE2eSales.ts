@@ -30,6 +30,7 @@ async function main() {
   const clr = await a('2110', 'مشتريات معلقة', 'liability'); const vat = await a('2150', 'ضريبة القيمة المضافة المستحقة', 'liability');
   const rev = await a('4100', 'إيراد المبيعات', 'revenue'); const cogs = await a('5110', 'تكلفة البضاعة المباعة', 'expense');
   const eq = await a('3010', 'رأس المال', 'equity');
+  await a('1390', 'مخصص تخفيض المخزون', 'asset');
   await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: inv, purchasesClearingAccountId: clr, vatPayableAccountId: vat, cogsAccountId: cogs }, actor);
   const admin = new pg.Client(buildPgConfig(process.env.MIGRATION_DATABASE_URL || dbUrl, process.env));
   await admin.connect();

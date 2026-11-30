@@ -36,4 +36,13 @@ describe('multi-line stock document UI wiring', () => {
     expect(routes).toContain("'/counter-accounts'");
     expect(routes).toContain('eligibleStockContraAccounts');
   });
+  it('NRV panel lists only eligible accounts and explains the reversal cap', () => {
+    const src = read('src/components/inventory/NrvPanel.tsx');
+    expect(src).toContain('/api/inventory/nrv-accounts?companyId=');
+    expect(src).toContain('lossAccounts.map(');
+    expect(src).toContain('allowanceAccounts.map(');
+    expect(src).toContain('nrv-reversal-cap-note');
+    expect(read('src/server/routes/inventoryRoutes.ts')).toContain("'/nrv-accounts'");
+    expect(read('src/server/inventory/nrvService.ts')).toContain('nrvAccountProblem');
+  });
 });

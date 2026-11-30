@@ -111,8 +111,36 @@ export async function stockAccountProblem(
 }
 
 /** Accounts the inventory movement API accepts as the counter account (same rule as stockAccountProblem). */
-export async function eligibleStockContraAccounts<T extends AccountLike>(companyId: string, accounts: T[], executor: any): Promise<T[]> {
+export async function eligibleStockContraAccounts<T extends AccountLike>(
+  companyId: string,
+  accounts: T[],
+  executor: any,
+  extraAllowedRoles: string[] = ['المشتريات المعلقة', 'رصيد أول المدة']
+): Promise<T[]> {
   const resolve = await buildReservedRoleResolver(companyId, executor);
   const linkedIds = await linkedCashBankAccountIds(companyId, executor);
-  return accounts.filter((a) => stockProblemFor(a, 'الحساب المقابل لحركة المخزون', resolve, linkedIds, ['المشتريات المعلقة', 'رصيد أول المدة']) === null);
+  return accounts.filter((a) => stockProblemFor(a, 'الحساب المقابل لحركة المخزون', resolve, linkedIds, extraAllowedRoles) === null);
+}
+
+const NRV_FORBIDDEN_MSG = (label: string, a: AccountLike) => `${label}: الحساب ${a.code} هو حساب المخزون نفسه، ولا يصلح لتخفيض صافي القيمة البيعية. اختر حساب مخصص مستقل.`;
+
+async function inventoryAccountIdOf(companyId: string, executor: any): Promise<string | null> {
+  const settings: any = await defaultCompanySettingsRepository.getByCompanyId(companyId, executor);
+  return settings?.inventoryAccountId ?? null;
+}
+
+/** NRV write-down accounts: same rule as stock movements, and never the configured inventory account itself (the allowance must stay a separate contra account). */
+export async function nrvAccountProblem(companyId: string, account: AccountLike, label: string, executor: any, extraAllowedRoles: string[] = []): Promise<string | null> {
+  const resolve = await buildReservedRoleResolver(companyId, executor);
+  const linkedIds = await linkedCashBankAccountIds(companyId, executor);
+  const p = stockProblemFor(account, label, resolve, linkedIds, extraAllowedRoles);
+  if (p) return p;
+  return (await inventoryAccountIdOf(companyId, executor)) === account.id ? NRV_FORBIDDEN_MSG(label, account) : null;
+}
+
+export async function eligibleNrvAccounts<T extends AccountLike>(companyId: string, accounts: T[], executor: any, extraAllowedRoles: string[] = []): Promise<T[]> {
+  const resolve = await buildReservedRoleResolver(companyId, executor);
+  const linkedIds = await linkedCashBankAccountIds(companyId, executor);
+  const invId = await inventoryAccountIdOf(companyId, executor);
+  return accounts.filter((a) => stockProblemFor(a, 'حساب', resolve, linkedIds, extraAllowedRoles) === null && a.id !== invId);
 }

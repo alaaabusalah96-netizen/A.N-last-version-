@@ -4,6 +4,7 @@ import { ValidationError, NotFoundError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { defaultAuditService } from '../audit/auditService.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
+import { nrvAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { defaultJournalService } from '../accounting/journalService.js';
 
 const c2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -22,12 +23,17 @@ function validDate(v: unknown, label: string): string {
  * NRV = estimated selling price less estimated costs of completion and sale. The write-down is posted to a loss account against a contra allowance
  * account, so cost layers and the inventory GL stay equal. A reversal gives back at most the allowance still outstanding (para 33).
  */
+/** The loss may be taken to cost of sales (IAS 2 para 34); other system roles (cash, receivables, suppliers...) are refused. */
+export const NRV_LOSS_EXTRA_ROLES = ['تكلفة البضاعة المباعة'];
+
 export class NrvService {
-  private async checkAccount(companyId: string, id: unknown, types: string[], label: string, tx: DbExecutor): Promise<void> {
+  private async checkAccount(companyId: string, id: unknown, types: string[], label: string, tx: DbExecutor, extraAllowedRoles: string[] = []): Promise<void> {
     if (typeof id !== 'string' || !isUuid(id)) throw new ValidationError(`${label} غير صالح`);
     const a = await defaultAccountRepository.findById(companyId, id, tx);
     if (!a || !a.isActive || !a.isPostable) throw new ValidationError(`${label} غير موجود أو غير نشط أو غير صالح للترحيل`);
     if (!types.includes(a.accountType)) throw new ValidationError(`${label}: نوع الحساب غير مناسب`);
+    const problem = await nrvAccountProblem(companyId, a, label, tx, extraAllowedRoles);
+    if (problem) throw new ValidationError(problem);
   }
 
   /** Per item and warehouse: cost on hand, allowance outstanding, and a suggestion from the latest posted sales price (to be confirmed by the user). */
@@ -60,7 +66,7 @@ export class NrvService {
     if (!basis) throw new ValidationError('أساس تقدير صافي القيمة البيعية مطلوب (مثلاً: آخر سعر بيع، أو قائمة الأسعار، مع المرجع)');
     return withTenantTransaction(companyId, async (tx) => {
       await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['inv_nrv:' + companyId + ':' + input.warehouseId + ':' + input.itemId]);
-      await this.checkAccount(companyId, input.lossAccountId, ['expense'], 'حساب خسارة تخفيض المخزون', tx);
+      await this.checkAccount(companyId, input.lossAccountId, ['expense'], 'حساب خسارة تخفيض المخزون', tx, NRV_LOSS_EXTRA_ROLES);
       await this.checkAccount(companyId, input.allowanceAccountId, ['asset'], 'حساب مخصص تخفيض المخزون', tx);
       const b = (await tx.query<any>(`SELECT quantity::float8 as q, total_cost::float8 as cost FROM inv_valuation_balances WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3`,
         [companyId, input.warehouseId, input.itemId])).rows[0];

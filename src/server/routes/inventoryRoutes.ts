@@ -3,7 +3,8 @@ import { OrgUnitService } from '../org/orgUnitService.js';
 import { AuthenticatedRequest, requireAuth } from '../auth/authMiddleware.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 import { defaultAccountService } from '../accounting/accountService.js';
-import { eligibleStockContraAccounts } from '../accounting/reservedRoleAccounts.js';
+import { eligibleStockContraAccounts, eligibleNrvAccounts } from '../accounting/reservedRoleAccounts.js';
+import { NRV_LOSS_EXTRA_ROLES } from '../inventory/nrvService.js';
 import { defaultWarehouseService } from '../inventory/warehouseService.js';
 import { defaultItemService } from '../inventory/itemService.js';
 import { defaultStockService } from '../inventory/stockService.js';
@@ -536,6 +537,25 @@ inventoryRoutes.get(
     const all = (await defaultAccountService.listAccounts(companyId)).filter((a) => a.isActive !== false && a.isPostable !== false);
     const eligible = await withTenantTransaction(companyId, (tx) => eligibleStockContraAccounts(companyId, all, tx));
     return res.status(200).json({ status: 'ok', accounts: eligible.map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr })) });
+  })
+);
+
+// Accounts the NRV write-down accepts: loss (expense) and allowance (asset), same eligibility rule as the posting check (read only).
+inventoryRoutes.get(
+  '/nrv-accounts',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertInventoryPermission(user, PERMISSIONS.INVENTORY_READ, companyId);
+    if (!isUuid(companyId)) throw new ValidationError('معرّف الشركة غير صالح');
+    const all = (await defaultAccountService.listAccounts(companyId)).filter((a) => a.isActive !== false && a.isPostable !== false);
+    const pick = (list: typeof all) => list.map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr }));
+    const result = await withTenantTransaction(companyId, async (tx) => ({
+      loss: await eligibleNrvAccounts(companyId, all.filter((a) => a.accountType === 'expense'), tx, NRV_LOSS_EXTRA_ROLES),
+      allowance: await eligibleNrvAccounts(companyId, all.filter((a) => a.accountType === 'asset'), tx, []),
+    }));
+    return res.status(200).json({ status: 'ok', lossAccounts: pick(result.loss), allowanceAccounts: pick(result.allowance) });
   })
 );
 
