@@ -13,6 +13,14 @@ describe('year close retained earnings account', () => {
     expect(new Set(DEFAULT_ARABIC_COA.map((a) => a.code)).size).toBe(DEFAULT_ARABIC_COA.length);
   });
 
+  it('default chart has a postable employee custody receivable account (1300)', () => {
+    const c = DEFAULT_ARABIC_COA.find((a) => a.code === '1300');
+    expect(c).toBeTruthy();
+    expect(c!.accountType).toBe('asset');
+    expect(c!.isPostable).toBe(true);
+    expect(/عهد/.test(c!.nameAr)).toBe(true);
+  });
+
   it('year close dialog never defaults to the first equity account and warns on a non retained-earnings choice', () => {
     const src = fs.readFileSync(path.join(process.cwd(), 'src/components/accounting/PeriodsPanel.tsx'), 'utf8');
     expect(src).not.toContain('retainedEarningsAccountId: eq[0].id');

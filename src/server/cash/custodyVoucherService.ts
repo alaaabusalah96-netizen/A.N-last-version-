@@ -6,7 +6,7 @@ import { CustodyGlResolver, defaultCustodyGlResolver } from './glResolver.js';
 import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
 import { defaultJournalService, JournalService } from '../accounting/journalService.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../http/errors.js';
+import { ForbiddenError, NotFoundError, SeparationOfDutiesError, ValidationError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { toMoney } from '../lib/numeric.js';
 import { resolveCompanyToday } from '../lib/calendarDate.js';
@@ -200,9 +200,16 @@ export class CustodyVoucherService {
       }
       const done = await getCustodySettledTotals(companyId, custodyId, tx);
       const remaining = toMoney(custody.amount - done.expense - done.cashReturn);
-      if (total > remaining) {
+      const pendRes = await tx.query<{ pend: string }>(
+        `SELECT COALESCE(SUM(total_amount), 0) AS pend FROM custody_vouchers
+          WHERE company_id = $1 AND custody_id = $2 AND status = 'submitted'`,
+        [companyId, custodyId]
+      );
+      const pending = toMoney(Number(pendRes.rows[0]?.pend ?? 0));
+      const available = toMoney(remaining - pending);
+      if (total > available) {
         throw new ValidationError(
-          `إجمالي الحافظة (${total.toFixed(2)}) يتجاوز الرصيد المتبقي من العهدة (${remaining.toFixed(2)})`
+          `إجمالي الحافظة (${total.toFixed(2)}) يتجاوز المتاح من العهدة (${available.toFixed(2)}) بعد حجز الحوافظ المعلقة (${pending.toFixed(2)})`
         );
       }
       for (let i = 0; i < lines.length; i++) {
@@ -408,7 +415,7 @@ export class CustodyVoucherService {
       const v = (await this.loadVoucher(companyId, voucherId, tx, true))!;
       if (v.status !== 'submitted') throw new ValidationError('لا يمكن اعتماد حافظة تم البت فيها مسبقاً');
       if (!isPlatformAdmin && v.submittedBy === actorId) {
-        throw new ForbiddenError('فصل المهام: لا يمكن لمقدّم الحافظة اعتمادها بنفسه');
+        throw new SeparationOfDutiesError('فصل المهام: لا يمكن لمقدّم الحافظة اعتمادها بنفسه');
       }
       if (custody.status !== 'open') throw new ValidationError('العهدة ليست مفتوحة');
 

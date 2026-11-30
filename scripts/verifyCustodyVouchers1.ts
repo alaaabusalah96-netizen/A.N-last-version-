@@ -13,7 +13,7 @@ import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 import { defaultCustodyService } from '../src/server/cash/custodyService.js';
 import { defaultCustodyVoucherService } from '../src/server/cash/custodyVoucherService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
+import { ForbiddenError, SeparationOfDutiesError, NotFoundError, ValidationError } from '../src/server/http/errors.js';
 
 console.log('========================================================================');
 console.log('=== VERIFYING AN-ERP-R08-P1 (Custody running vouchers)            ===');
@@ -139,7 +139,9 @@ async function run() {
 
     // V2
     await check('V2: submitter cannot approve own voucher (SoD)',
-      await rejects(() => defaultCustodyVoucherService.approveVoucher(compA.id, v1.id, requester.id, false), ForbiddenError));
+      await rejects(() => defaultCustodyVoucherService.approveVoucher(compA.id, v1.id, requester.id, false), SeparationOfDutiesError));
+    await check('V2b: submit above available (remaining minus pending vouchers) is rejected',
+      await rejects(() => defaultCustodyVoucherService.submitVoucher(compA.id, custody.id, { lines: [lineOf(700.01)] }, requester.id), ValidationError));
 
     // V3
     const v1a = await defaultCustodyVoucherService.approveVoucher(compA.id, v1.id, approver.id, false);

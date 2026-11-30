@@ -14,6 +14,7 @@ export const DEFAULT_ARABIC_COA: Array<{
   { code: '1000', nameAr: 'الأصول', nameEn: 'Assets', accountType: 'asset', isPostable: false },
   { code: '1100', nameAr: 'النقدية وما في حكمها', nameEn: 'Cash & Cash Equivalents', accountType: 'asset', isPostable: true },
   { code: '1200', nameAr: 'العملاء / الذمم المدينة', nameEn: 'Accounts Receivable', accountType: 'asset', isPostable: true },
+  { code: '1300', nameAr: 'عهد الموظفين', nameEn: 'Employee Custody Receivable', accountType: 'asset', isPostable: true },
   { code: '2000', nameAr: 'الخصوم / الالتزامات', nameEn: 'Liabilities', accountType: 'liability', isPostable: false },
   { code: '2100', nameAr: 'الموردون / الذمم الدائنة', nameEn: 'Accounts Payable', accountType: 'liability', isPostable: true },
   { code: '3000', nameAr: 'حقوق الملكية', nameEn: 'Equity', accountType: 'equity', isPostable: false },
