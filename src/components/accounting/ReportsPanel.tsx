@@ -3,6 +3,7 @@ import { FileText, RefreshCw, AlertCircle, Calendar, ArrowLeftRight, PieChart, L
 import { apiFetch } from '../../lib/apiClient.js';
 import { PlCategoriesPanel } from './PlCategoriesPanel.js';
 import { ComparativeView } from './ComparativeView.js';
+import { CashFlowPanel } from './CashFlowPanel.js';
 import {
   buildGeneralLedgerCsv,
   buildIncomeStatementCsv,
@@ -24,7 +25,7 @@ interface ReportsPanelProps {
 }
 
 export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelProps) {
-  const [reportType, setReportType] = useState<'gl' | 'income' | 'balance' | 'ops-cash' | 'ops-aging'>('gl');
+  const [reportType, setReportType] = useState<'gl' | 'income' | 'balance' | 'ops-cash' | 'ops-aging' | 'cashflow'>('gl');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -254,11 +255,21 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
               <Clock className="w-3.5 h-3.5" />
               <span>ملخص أعمار الذمم</span>
             </button>
+            <button
+              onClick={() => setReportType('cashflow')}
+              data-testid="tab-cashflow"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                reportType === 'cashflow' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              <span>التدفقات النقدية</span>
+            </button>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+        <div className={reportType === 'cashflow' ? 'hidden' : "grid grid-cols-1 md:grid-cols-5 gap-4 items-end"}>
           {reportType === 'gl' && (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-slate-300">الحساب المحاسبي:</label>
@@ -363,6 +374,8 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
           <span className="text-xs text-slate-400">جاري تجميع التقرير المالي...</span>
         </div>
       )}
+
+      {reportType === 'cashflow' && <CashFlowPanel companyId={companyId} />}
 
       {/* Report Content View */}
       {!loading && !error && (

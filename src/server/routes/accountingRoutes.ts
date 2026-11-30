@@ -1,3 +1,4 @@
+import { defaultCashFlowService } from '../accounting/cashFlowService.js';
 import { Router, Response } from 'express';
 import { AuthenticatedRequest, requireAuth } from '../auth/authMiddleware.js';
 import { defaultAccountService } from '../accounting/accountService.js';
@@ -416,6 +417,22 @@ accountingRoutes.get(
     const companyId = (req.query.companyId as string) || '';
     await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
     const report = await defaultReportsService.getIncomeStatement(companyId, {
+      fromDate: (req.query.fromDate as string) || undefined,
+      toDate: (req.query.toDate as string) || undefined,
+    });
+    return res.status(200).json({ status: 'ok', report });
+  })
+);
+
+// GET /api/accounting/reports/cash-flow?companyId=&fromDate=&toDate=  (direct method)
+accountingRoutes.get(
+  '/reports/cash-flow',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
+    const report = await defaultCashFlowService.getReport(companyId, {
       fromDate: (req.query.fromDate as string) || undefined,
       toDate: (req.query.toDate as string) || undefined,
     });
