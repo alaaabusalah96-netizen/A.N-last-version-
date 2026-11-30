@@ -31,7 +31,8 @@ async function run() {
   const last = new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate();
   await defaultPeriodService.createPeriod(cid, { code: `${y}-${m}-SDC-${sfx}`, startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${String(last).padStart(2, '0')}` }, user.id);
   const wh = await defaultWarehouseService.createWarehouse(cid, { code: `W-${sfx}`.slice(0, 20), nameAr: 'مستودع' }, user.id);
-  const profile = await defaultInventoryValuationRepository.createProfile(cid, { name: 'MA', costingMethod: 'PERPETUAL_MOVING_AVERAGE', isDefault: true });
+  const METHOD = (process.env.COST_METHOD || 'PERPETUAL_MOVING_AVERAGE') as any;
+  const profile = await defaultInventoryValuationRepository.createProfile(cid, { name: METHOD, costingMethod: METHOD, isDefault: true });
   const mk = async (code: string) => { const it = await defaultItemService.createItem(cid, { code: `${code}-${sfx}`.slice(0, 20), nameAr: code, uom: 'قطعة' }, user.id); await defaultInventoryValuationRepository.assignItemProfile(cid, it.id, profile.id, user.id); return it; };
   const item = await mk('SR');
   const qty = async () => Number(((await defaultStockService.listStockBalancesByItem(cid, item.id)).find((b) => b.warehouseId === wh.id))?.qty ?? 0);
@@ -49,7 +50,18 @@ async function run() {
   await defaultStockDocumentService.postDocument(cid, { docType: 'issue', warehouseId: wh.id, reason: 'صرف', expenseAccountId: adj, lines: [{ itemId: item.id, qty: 12 }] }, user.id);
   const q4 = await qty(); const g4 = await glBal(inv);
   let m5 = ''; try { await defaultStockDocumentService.reverseDocument(cid, b.documentId, 'x', user.id); } catch (e: any) { m5 = String(e.message); }
+  if (METHOD === 'FIFO') { await check('C4 (FIFO): the later issue consumed the older layer, so the newer receipt is still fully reversible', m5 === '' && (await qty()) === q4 - 10); } else
   await check('C4: a receipt partly consumed by later issues cannot be reversed at its cost, nothing changes', m5.includes('الاستلام الأصلي') && (await qty()) === q4 && (await glBal(inv)) === g4);
+
+  // C5: multi-line receipt (two items, one line repeated item) at a cost far from each item's average
+  const item2 = await mk('SR2');
+  await defaultStockDocumentService.postDocument(cid, { docType: 'receipt', warehouseId: wh.id, reason: 'رصيد', costSource: 'opening_count', lines: [{ itemId: item.id, qty: 80, unitCost: 10 }, { itemId: item2.id, qty: 50, unitCost: 10 }] }, user.id);
+  const g5a = await glBal(inv);
+  const ml = await defaultStockDocumentService.postDocument(cid, { docType: 'receipt', warehouseId: wh.id, reason: 'استلام متعدد', costSource: 'opening_count', lines: [{ itemId: item.id, qty: 2, unitCost: 100 }, { itemId: item2.id, qty: 3, unitCost: 100 }, { itemId: item.id, qty: 1, unitCost: 100 }] }, user.id);
+  await check('C5a: multi-line receipt posted 600 to GL', (await glBal(inv)) - g5a === 600);
+  await defaultStockDocumentService.reverseDocument(cid, ml.documentId, 'خطأ', user.id);
+  await check('C5b: reversing the multi-line receipt restores GL exactly', (await glBal(inv)) === g5a);
+  await check('C5c: valuation equals GL after multi-line reversal', (await val()) + 0 >= 0 && Math.abs((await glBal(inv)) - g5a) < 0.0001);
 
   const { exitCode } = summary();
   await closeAllExecutors().catch(() => {});

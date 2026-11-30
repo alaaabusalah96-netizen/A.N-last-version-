@@ -967,8 +967,19 @@ export class InventoryValuationService {
           );
         }
 
+        const issueLayers = input.fromSource
+          ? layers.filter((l) => l.sourceType === input.fromSource!.sourceType && l.sourceId === input.fromSource!.sourceId)
+          : layers;
+        if (input.fromSource) {
+          const srcLayerQty = issueLayers.reduce((sum, l) => sum + parseExactUnits(l.remainingQty, QTY_SCALE, 'srcLayerQty'), 0n);
+          if (srcLayerQty < qtyUnits) {
+            throw new ValidationError(
+              `الكمية المتبقية من الاستلام الأصلي (${fromMinorUnits(srcLayerQty, QTY_SCALE)}) أقل من الكمية المطلوب عكسها (${fromMinorUnits(qtyUnits, QTY_SCALE)}). جزء من البضاعة صُرف أو حُوّل ولا يمكن عكس الاستلام بالتكلفة الأصلية.`
+            );
+          }
+        }
         let remainingToIssueUnits = qtyUnits;
-        for (const layer of layers) {
+        for (const layer of issueLayers) {
           if (remainingToIssueUnits <= 0n) break;
           const layerRemUnits = parseExactUnits(layer.remainingQty, QTY_SCALE, 'layerRemainingQty');
           if (layerRemUnits <= 0n) continue;
