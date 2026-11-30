@@ -110,7 +110,7 @@ export class OperationalReportsService {
         tx.query<{ cnt: string | number; total: string | number }>(
           `SELECT COUNT(*)::int as cnt, COALESCE(SUM(amount), 0)::text as total
            FROM custody_records
-           WHERE company_id = $1 AND status = 'disbursed'`,
+           WHERE company_id = $1 AND status = 'open'`,
           [companyId]
         ),
       ]);

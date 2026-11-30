@@ -1,4 +1,5 @@
 import { DbExecutor } from '../db/index.js';
+import { allocateDraftNo } from '../lib/draftNo.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { SalesReturn, SalesReturnLine, SalesReturnStatus } from './salesTypes.js';
 import { MONEY_SCALE, fromMinorUnits, toDecimal, toMinorUnits, toMoney } from '../lib/numeric.js';
@@ -42,6 +43,7 @@ function mapHeaderRow(row: any): SalesReturn {
     warehouseCode: row.warehouse_code || undefined,
     warehouseNameAr: row.warehouse_name_ar || undefined,
     returnNo: row.return_no || null,
+    draftNo: row.draft_no || null,
     returnDate: toCalendarDate(row.return_date),
     status: row.status as SalesReturnStatus,
     subtotal: toMoney(row.subtotal ?? 0),
@@ -97,7 +99,7 @@ export class SalesReturnRepository {
       const sql = `
         SELECT
           sr.id, sr.company_id, sr.customer_id, sr.invoice_id, sr.warehouse_id,
-          sr.return_no, sr.return_date::text as return_date, sr.status, sr.subtotal, sr.tax_amount, sr.total_amount, sr.cogs_amount,
+          sr.return_no, sr.draft_no, sr.return_date::text as return_date, sr.status, sr.subtotal, sr.tax_amount, sr.total_amount, sr.cogs_amount,
           sr.reason, sr.memo, sr.journal_entry_id, sr.posted_at, sr.posted_by, sr.created_by, sr.created_at, sr.updated_at,
           c.code as customer_code, c.name_ar as customer_name_ar,
           inv.invoice_no as invoice_no,
@@ -124,7 +126,7 @@ export class SalesReturnRepository {
       const headerSql = `
         SELECT
           sr.id, sr.company_id, sr.customer_id, sr.invoice_id, sr.warehouse_id,
-          sr.return_no, sr.return_date::text as return_date, sr.status, sr.subtotal, sr.tax_amount, sr.total_amount, sr.cogs_amount,
+          sr.return_no, sr.draft_no, sr.return_date::text as return_date, sr.status, sr.subtotal, sr.tax_amount, sr.total_amount, sr.cogs_amount,
           sr.reason, sr.memo, sr.journal_entry_id, sr.posted_at, sr.posted_by, sr.created_by, sr.created_at, sr.updated_at,
           c.code as customer_code, c.name_ar as customer_name_ar,
           inv.invoice_no as invoice_no,
@@ -204,12 +206,13 @@ export class SalesReturnRepository {
     customExecutor?: DbExecutor
   ): Promise<SalesReturn> {
     const run = async (executor: DbExecutor) => {
+      const draftNo = await allocateDraftNo(executor, companyId, 'sales_return_draft', 'DRF-SRTN');
       const headerSql = `
         INSERT INTO sales_returns (
           company_id, customer_id, invoice_id, warehouse_id,
-          return_date, reason, memo, subtotal, tax_amount, total_amount, status, created_by
+          return_date, reason, memo, subtotal, tax_amount, total_amount, status, created_by, draft_no
         )
-        VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, $9, $10, 'draft', $11)
+        VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, $9, $10, 'draft', $11, $12)
         RETURNING id
       `;
       const headerRes = await executor.query<any>(headerSql, [
@@ -224,6 +227,7 @@ export class SalesReturnRepository {
         data.taxAmount,
         data.totalAmount,
         actorUserId || null,
+        draftNo,
       ]);
       const returnId = headerRes.rows[0].id;
 

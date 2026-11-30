@@ -226,7 +226,7 @@ export function SalesReturnsPanel({ companyId, orgUnitId, canWrite, canPost, inv
               ) : (
                 returns.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-800/30">
-                    <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(r.returnNo)}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(r.returnNo, r.draftNo || 'مسودة')}</td>
                     <td className="py-3.5 px-4">{r.customerNameAr || r.customerCode}</td>
                     <td className="py-3.5 px-4 font-mono text-blue-400">{r.invoiceNo || '—'}</td>
                     <td className="py-3.5 px-4 text-center font-mono">{r.returnDate}</td>

@@ -239,6 +239,22 @@ async function run() {
     const outstandingAfter = await defaultInvoiceService.getOutstandingLines(companyAId, supplier.id);
     await check('I4b: Remaining quantity updated to 4 after partial invoice posting', Boolean(outstandingAfter.length === 1 && Number(outstandingAfter[0].remainingQty) === 4));
 
+    // I4c: an item switched off after the receipt cannot go on a new supplier invoice
+    console.log('[Test I4c] Deactivated item rejected on supplier invoice...');
+    await defaultItemService.updateItem(companyAId, item.id, { isActive: false } as any, userId);
+    let inactiveError = '';
+    try {
+      await defaultInvoiceService.createInvoice(
+        companyAId,
+        { supplierId: supplier.id, supplierInvoiceNo: 'SUP-INV-INACTIVE', invoiceDate: '2026-03-01', lines: [{ grnLineId, qty: 1, unitCost: 1000 }] },
+        userId
+      );
+    } catch (err: any) {
+      if (err instanceof ValidationError) inactiveError = err.message;
+    }
+    await check('I4c: Supplier invoice for deactivated item rejected with Arabic message', inactiveError.includes('معطّل'));
+    await defaultItemService.updateItem(companyAId, item.id, { isActive: true } as any, userId);
+
     // I5: Prevent reposting already posted invoice
     console.log('[Test I5] Testing reposting prevention...');
     let repostError = false;

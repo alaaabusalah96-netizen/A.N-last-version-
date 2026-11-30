@@ -124,6 +124,7 @@ export interface SalesInvoice {
   deliveryId?: string | null;
   deliveryNo?: string | null;
   invoiceNo?: string | null;
+  draftNo?: string | null;
   invoiceDate: string;
   dueDate?: string | null;
   status: SalesInvoiceStatus;
@@ -184,6 +185,7 @@ export interface SalesReturn {
   warehouseCode?: string;
   warehouseNameAr?: string;
   returnNo?: string | null;
+  draftNo?: string | null;
   returnDate: string;
   status: SalesReturnStatus;
   subtotal: number;
@@ -259,6 +261,7 @@ export interface SalesCollection {
   registerCode?: string;
   registerNameAr?: string;
   collectionNo?: string | null;
+  draftNo?: string | null;
   collectionDate: string;
   amount: number;
   status: SalesCollectionStatus;

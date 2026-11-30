@@ -950,7 +950,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 ) : (
                   invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(inv.invoiceNo)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(inv.invoiceNo, inv.draftNo || 'مسودة')}</td>
                       <td className="py-3.5 px-4 font-semibold">{inv.customerNameAr || inv.customerCode}</td>
                       <td className="py-3.5 px-4 font-mono text-blue-400">{inv.deliveryNo || '—'}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{inv.invoiceDate}</td>
@@ -1025,7 +1025,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 ) : (
                   collections.map((col) => (
                     <tr key={col.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(col.collectionNo)}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white">{docNo(col.collectionNo, col.draftNo || 'مسودة')}</td>
                       <td className="py-3.5 px-4 font-semibold">{col.customerNameAr || col.customerCode}</td>
                       <td className="py-3.5 px-4 font-mono text-indigo-400">{docNo(col.invoiceNo)}
                         {col.linesCount > 1 && (

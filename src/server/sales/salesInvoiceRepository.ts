@@ -1,4 +1,5 @@
 import { DbExecutor } from '../db/index.js';
+import { allocateDraftNo } from '../lib/draftNo.js';
 import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { SalesInvoice, SalesInvoiceLine, CreateSalesInvoiceInput, CreateSalesInvoiceLineInput } from './salesTypes.js';
@@ -119,6 +120,7 @@ function mapHeaderRow(row: any): SalesInvoice {
     deliveryId: row.delivery_id || null,
     deliveryNo: row.delivery_no || null,
     invoiceNo: row.invoice_no || null,
+    draftNo: row.draft_no || null,
     invoiceDate: toCalendarDate(row.invoice_date),
     dueDate: row.due_date ? (toCalendarDate(row.due_date) || null) : null,
     status: row.status,
@@ -174,7 +176,7 @@ export class SalesInvoiceRepository {
     const run = async (executor: DbExecutor) => {
       const sql = `
         SELECT 
-          i.id, i.company_id, i.customer_id, i.delivery_id, i.invoice_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
+          i.id, i.company_id, i.customer_id, i.delivery_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
           i.status, i.subtotal, i.tax_amount, i.total_amount, i.cogs_amount, i.cogs_posted_at, i.memo, i.journal_entry_id,
           i.reversal_journal_entry_id, i.cancelled_at, i.cancelled_by, i.cancellation_reason,
           i.posted_at, i.posted_by, i.created_by, i.created_at, i.updated_at,
@@ -200,7 +202,7 @@ export class SalesInvoiceRepository {
     const run = async (executor: DbExecutor) => {
       const headerSql = `
         SELECT 
-          i.id, i.company_id, i.customer_id, i.delivery_id, i.invoice_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
+          i.id, i.company_id, i.customer_id, i.delivery_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
           i.status, i.subtotal, i.tax_amount, i.total_amount, i.cogs_amount, i.cogs_posted_at, i.memo, i.journal_entry_id,
           i.reversal_journal_entry_id, i.cancelled_at, i.cancelled_by, i.cancellation_reason,
           i.posted_at, i.posted_by, i.created_by, i.created_at, i.updated_at,
@@ -257,12 +259,13 @@ export class SalesInvoiceRepository {
     const run = async (executor: DbExecutor) => {
       const computed = computeSalesInvoiceTotals(input.lines);
 
+      const draftNo = await allocateDraftNo(executor, companyId, 'sales_invoice_draft', 'DRF-SINV');
       const headerSql = `
         INSERT INTO sales_invoices (
           company_id, customer_id, delivery_id, invoice_date, due_date, memo,
-          subtotal, tax_amount, total_amount, status, created_by
+          subtotal, tax_amount, total_amount, status, created_by, draft_no
         )
-        VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE), $5, $6, $7, $8, $9, 'draft', $10)
+        VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE), $5, $6, $7, $8, $9, 'draft', $10, $11)
         RETURNING id
       `;
       const headerRes = await executor.query<any>(headerSql, [
@@ -276,6 +279,7 @@ export class SalesInvoiceRepository {
         computed.taxAmount,
         computed.totalAmount,
         actorUserId || null,
+        draftNo,
       ]);
       const invoiceId = headerRes.rows[0].id;
 

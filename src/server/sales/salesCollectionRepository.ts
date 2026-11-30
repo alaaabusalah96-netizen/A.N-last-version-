@@ -1,4 +1,5 @@
 import { DbExecutor } from '../db/index.js';
+import { allocateDraftNo } from '../lib/draftNo.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { SalesCollection, SalesCollectionLine, CreateSalesCollectionInput } from './salesTypes.js';
 import { toCalendarDate } from '../lib/calendarDate.js';
@@ -16,6 +17,7 @@ function mapRow(row: any): SalesCollection {
     registerCode: row.register_code,
     registerNameAr: row.register_name_ar,
     collectionNo: row.collection_no || null,
+    draftNo: row.draft_no || null,
     collectionDate: toCalendarDate(row.collection_date),
     amount: parseFloat(row.amount || '0'),
     linesCount: row.lines_count !== undefined ? Number(row.lines_count) : undefined,
@@ -37,7 +39,7 @@ export class SalesCollectionRepository {
     const run = async (executor: DbExecutor) => {
       const sql = `
         SELECT 
-          c.id, c.company_id, c.customer_id, c.invoice_id, c.register_id, c.collection_no,
+          c.id, c.company_id, c.customer_id, c.invoice_id, c.register_id, c.collection_no, c.draft_no,
           c.collection_date::text as collection_date, c.amount, c.status, c.reference, c.memo, c.journal_entry_id,
           c.posted_at, c.posted_by, c.created_by, c.created_at, c.updated_at,
           cust.code as customer_code, cust.name_ar as customer_name_ar,
@@ -65,7 +67,7 @@ export class SalesCollectionRepository {
     const run = async (executor: DbExecutor) => {
       const sql = `
         SELECT 
-          c.id, c.company_id, c.customer_id, c.invoice_id, c.register_id, c.collection_no,
+          c.id, c.company_id, c.customer_id, c.invoice_id, c.register_id, c.collection_no, c.draft_no,
           c.collection_date::text as collection_date, c.amount, c.status, c.reference, c.memo, c.journal_entry_id,
           c.posted_at, c.posted_by, c.created_by, c.created_at, c.updated_at,
           cust.code as customer_code, cust.name_ar as customer_name_ar,
@@ -125,11 +127,12 @@ export class SalesCollectionRepository {
     const run = async (executor: DbExecutor) => {
       const lines = input.lines && input.lines.length > 0 ? input.lines : [{ invoiceId: input.invoiceId as string, amount: input.amount as number }];
       const total = Math.round(lines.reduce((a, l) => a + l.amount, 0) * 100) / 100;
+      const draftNo = await allocateDraftNo(executor, companyId, 'sales_collection_draft', 'DRF-COL');
       const sql = `
         INSERT INTO sales_collections (
-          company_id, customer_id, invoice_id, register_id, collection_date, amount, reference, memo, status, created_by
+          company_id, customer_id, invoice_id, register_id, collection_date, amount, reference, memo, status, created_by, draft_no
         )
-        VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, 'draft', $9)
+        VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, 'draft', $9, $10)
         RETURNING id
       `;
       const res = await executor.query<any>(sql, [
@@ -142,6 +145,7 @@ export class SalesCollectionRepository {
         input.reference?.trim() || null,
         input.memo?.trim() || null,
         actorUserId || null,
+        draftNo,
       ]);
       const id = res.rows[0].id;
       const ids: string[] = [];
