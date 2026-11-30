@@ -1,4 +1,5 @@
 import { defaultUserRepository, UserRepository } from '../auth/userRepository.js';
+import { defaultSessionStore } from '../auth/sessionStore.js';
 import { defaultMembershipStore, MembershipStore } from '../org/membershipStore.js';
 import { AuditService, defaultAuditService } from '../audit/auditService.js';
 import { defaultRbacService, RbacService } from '../rbac/rbacService.js';
@@ -290,12 +291,15 @@ export class UserAdminService {
 
     const success = await defaultUserRepository.updatePasswordHashById(userId, newPasswordHash);
     if (success) {
+      // A reset must end every session the old password could have opened.
+      const revokedSessions = await defaultSessionStore.revokeAllForUser(userId);
       await defaultAuditService.record({
         actorUserId: actor.id,
         companyId: companyId || null,
         action: 'PASSWORD_RESET',
         entityType: 'user',
-        entityId: userId
+        entityId: userId,
+        metadata: { revokedSessionsCount: revokedSessions }
       });
     }
     return success;

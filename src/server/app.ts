@@ -52,6 +52,13 @@ export function createApp(): Express {
     next();
   });
 
+  // API responses carry user and financial data: never let a browser or proxy cache them.
+  app.use('/api', (_req: any, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
   // CSRF protection for /api routes
   app.use('/api', csrfProtection);
 

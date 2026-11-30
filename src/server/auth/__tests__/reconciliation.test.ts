@@ -1,3 +1,4 @@
+import { defaultSessionStore } from '../sessionStore.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AuthService } from '../authService.js';
 import { UserStore } from '../userStore.js';
@@ -485,6 +486,7 @@ describe('Explicit Password Change Governance (UserAdminService.resetPassword)',
     });
     const updateSpy = vi.spyOn(defaultUserRepository, 'updatePasswordHashById').mockResolvedValue(true);
     const auditSpy = vi.spyOn(defaultAuditService, 'record').mockResolvedValue(undefined as any);
+    const revokeSpy = vi.spyOn(defaultSessionStore, 'revokeAllForUser').mockResolvedValue(2);
 
     const newHash = await hashPassword('ExplicitNewAdminPass!2026');
     const result = await userAdminService.resetPassword(
@@ -495,6 +497,7 @@ describe('Explicit Password Change Governance (UserAdminService.resetPassword)',
 
     expect(result).toBe(true);
     expect(updateSpy).toHaveBeenCalledWith('target-platform-admin', newHash);
+    expect(revokeSpy).toHaveBeenCalledWith('target-platform-admin');
     expect(auditSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         actorUserId: 'platform-admin-actor',

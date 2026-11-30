@@ -43,6 +43,7 @@ describe('multi-line stock document UI wiring', () => {
     expect(src).toContain('allowanceAccounts.map(');
     expect(src).toContain('nrv-reversal-cap-note');
     expect(src).toContain('nrv-no-account-guidance');
+    expect(src).toContain('nrv-loss-account-note');
     expect(read('src/server/routes/inventoryRoutes.ts')).toContain("'/nrv-accounts'");
     expect(read('src/server/inventory/nrvService.ts')).toContain('nrvAccountProblem');
   });

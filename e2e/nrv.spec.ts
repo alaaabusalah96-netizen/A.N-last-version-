@@ -28,7 +28,12 @@ test('inventory write-down to net realisable value through the screen', async ({
   expect(allowOpts).not.toContain('1010');
   expect(allowOpts).not.toContain('1200');
   expect(allowOpts).not.toContain('1310');
-  await form.locator('select').nth(0).selectOption({ index: 1 });
+  const lossOpts = await form.locator('select').nth(0).locator('option').allTextContents();
+  await form.locator('select').nth(0).selectOption({ label: lossOpts.find((o) => o.includes('5900')) || '' });
+  await expect(page.getByTestId('nrv-loss-account-note')).toBeVisible();
+  await page.screenshot({ path: `${shots}/13-nrv-loss-note.png` });
+  await form.locator('select').nth(0).selectOption({ label: lossOpts.find((o) => o.includes('5110')) || '' });
+  await expect(page.getByTestId('nrv-loss-account-note')).toHaveCount(0);
   await form.locator('select').nth(1).selectOption({ label: allowOpts.split('\n').find((o) => o.includes('1390')) || '' });
   await form.getByRole('button', { name: 'تأكيد التقييم' }).click();
   await expect.poll(() => banner(page), { timeout: 15_000 }).toContain('تم تخفيض المخزون بمبلغ 100.00');

@@ -99,6 +99,15 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
               )}
             </div>
           )}
+          {(() => {
+            const la = lossAccounts.find((a) => a.id === lossId);
+            const related = !la || /(مخزون|بضاعة|بضائع|تكلفة|تسوية|تسويات|جرد|inventory|cogs|cost)/i.test(la.nameAr || '');
+            return related ? null : (
+              <p className="text-xs text-amber-300" data-testid="nrv-loss-account-note">
+                الحساب المختار للخسارة ({la?.code} - {la?.nameAr}) لا يبدو مرتبطاً بالمخزون أو التكلفة. تأكد أنه مناسب (تنبيه فقط، لا يمنع التسجيل).
+              </p>
+            );
+          })()}
           {editing.allowance > 0 && (
             <p className="text-xs text-amber-300" data-testid="nrv-reversal-cap-note">
               المخصص القائم لهذا الصنف {fmt(editing.allowance)}. إذا ارتفعت صافي القيمة البيعية فوق التكلفة، يُرد من المخصص بحد أقصى هذا المبلغ فقط، ولا يُسجَّل أي مكسب فوق التكلفة الأصلية (معيار المحاسبة الدولي 2، الفقرة 33).

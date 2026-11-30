@@ -27,6 +27,14 @@ export class SessionRepository {
     return isNaN(parsed) || parsed <= 0 ? 12 : parsed;
   }
 
+  /** Idle timeout in minutes (SESSION_IDLE_MINUTES, default 60). 0 disables it. */
+  getIdleMinutes(): number {
+    const raw = process.env.SESSION_IDLE_MINUTES;
+    if (raw === undefined || raw === '') return 60;
+    const parsed = parseInt(raw, 10);
+    return isNaN(parsed) || parsed < 0 ? 60 : parsed;
+  }
+
   async createSession(userId: string): Promise<{ id: string; userId: string; rawToken: string; expiresAt: Date }> {
     const executor = await this.getExecutor();
     const rawToken = crypto.randomBytes(32).toString('hex');
@@ -64,11 +72,18 @@ export class SessionRepository {
     const sql = `
       SELECT id, user_id as "userId", expires_at as "expiresAt"
       FROM user_sessions
-      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW();
+      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
+        AND ($2::int <= 0 OR last_seen_at > NOW() - make_interval(mins => $2::int));
     `;
 
-    const res = await executor.query<{ id: string; userId: string; expiresAt: Date }>(sql, [tokenHash]);
+    const res = await executor.query<{ id: string; userId: string; expiresAt: Date }>(sql, [tokenHash, this.getIdleMinutes()]);
     if (!res.rows[0]) return null;
+
+    // Refresh last_seen_at at most once a minute so every API request keeps an active session alive without a write per request.
+    await executor.query(
+      `UPDATE user_sessions SET last_seen_at = NOW() WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '1 minute'`,
+      [res.rows[0].id]
+    );
 
     return {
       id: res.rows[0].id,

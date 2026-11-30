@@ -165,6 +165,7 @@
     "test:purch-po-ci-1": "tsx scripts/verifyPurchPoCi1.ts",
     "test:purch-invoice-1": "tsx scripts/verifyPurchInvoice1.ts",
     "test:purch-invoice-overqty-1": "tsx scripts/verifyPurchInvoiceOverQty1.ts",
+    "test:session-idle-1": "tsx scripts/verifySessionIdle1.ts",
     "test:purch-invoice-race-1": "tsx scripts/verifyPurchInvoiceRace1.ts",
     "test:purch-3way-1": "tsx scripts/verifyPurch3Way1.ts",
     "test:purch-3way-post-gate-1": "tsx scripts/verifyPurch3WayPostGate1.ts",
