@@ -250,6 +250,29 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
     }
   };
 
+  const handleMove = async (unit: OrgUnit, newParentId: string) => {
+    if (!canWrite) return;
+    setActionLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/companies/${selectedCompanyId}/org-units/${unit.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parentId: newParentId === '__root' ? null : newParentId }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message || data.error || 'تعذر نقل الوحدة');
+      }
+      setSuccess(`تم نقل الوحدة ${unit.code} بنجاح`);
+      await loadUnits();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطأ في النقل');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Helper to compute tree indentation based on path depth
   const getDepth = (path: string) => {
     const parts = path.split('/').filter(Boolean);
@@ -484,6 +507,21 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
                           </td>
                           {canWrite && (
                             <td className="py-3.5 px-4 text-center">
+                              <select
+                                value=""
+                                onChange={(e) => { if (e.target.value) handleMove(unit, e.target.value); }}
+                                disabled={actionLoading}
+                                className="ml-2 px-2 py-1.5 rounded-lg text-[11px] bg-slate-950 border border-slate-800 text-slate-300 cursor-pointer"
+                                data-testid={`move-unit-${unit.code}`}
+                              >
+                                <option value="">نقل إلى...</option>
+                                <option value="__root">(بدون أب - وحدة رئيسية)</option>
+                                {units
+                                  .filter((u) => u.isActive && u.id !== unit.id && !u.path.startsWith(unit.path) && u.id !== unit.parentId)
+                                  .map((u) => (
+                                    <option key={u.id} value={u.id}>{u.nameAr} ({u.code})</option>
+                                  ))}
+                              </select>
                               <button
                                 onClick={() => handleToggleActive(unit)}
                                 disabled={actionLoading}

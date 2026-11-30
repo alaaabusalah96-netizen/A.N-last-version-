@@ -49,7 +49,7 @@ export function TrialBalancePanel({ companyId }: TrialBalancePanelProps) {
       const res = await apiFetch(`/api/companies/${companyId}/org-units`);
       if (res.ok) {
         const body = await res.json();
-        setOrgUnits((body.orgUnits || []).filter((u: OrgUnit) => u.isActive));
+        setOrgUnits((body.units || body.orgUnits || []).filter((u: OrgUnit) => u.isActive));
       }
     } catch {
       // ignore org unit fetch error

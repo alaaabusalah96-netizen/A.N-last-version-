@@ -3325,10 +3325,13 @@ export class InventoryValuationService {
 
       const today = await resolveCompanyToday(companyId, tx);
       const journalService = await this.getJournalService();
+      // The opening-balance entry belongs to the branch of the warehouse that holds the stock (null when it has none).
+      const openingWh = await tx.query<any>(`SELECT org_unit_id AS u FROM inv_warehouses WHERE company_id = $1 AND id = $2`, [companyId, opening.warehouseId]);
       const draftJe = await journalService.createDraftEntry(
         companyId,
         {
           entryDate: today,
+          orgUnitId: openingWh.rows[0]?.u || null,
           memo: `تقييم رصيد مخزني افتتاحي — ${opening.reason || openingId}`,
           lines: [
             {

@@ -170,6 +170,7 @@
     "test:single-line-document-1": "tsx scripts/verifySingleLineDocument1.ts",
     "test:stock-org-unit-1": "tsx scripts/verifyStockOrgUnit1.ts",
     "test:document-org-unit-1": "tsx scripts/verifyDocumentOrgUnit1.ts",
+    "test:org-unit-gaps-1": "tsx scripts/verifyOrgUnitGaps1.ts",
     "test:audit-logs-rls-1": "tsx scripts/verifyAuditLogsRls1.ts",
     "test:purch-invoice-race-1": "tsx scripts/verifyPurchInvoiceRace1.ts",
     "test:purch-3way-1": "tsx scripts/verifyPurch3Way1.ts",

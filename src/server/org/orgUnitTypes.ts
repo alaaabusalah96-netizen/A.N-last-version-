@@ -27,6 +27,8 @@ export interface CreateOrgUnitInput {
 
 export interface UpdateOrgUnitInput {
   nameAr?: string;
+  /** Move the unit under another parent (null = make it a root). */
+  parentId?: string | null;
   nameEn?: string | null;
   isActive?: boolean;
 }

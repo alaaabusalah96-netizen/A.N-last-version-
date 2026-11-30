@@ -9,6 +9,7 @@ interface CoreMappingCardProps {
 const FIELDS: Array<{ key: string; rule: string; labelAr: string; hintAr: string }> = [
   { key: 'cogsAccountId', rule: 'cogs_account_id', labelAr: 'حساب تكلفة البضاعة المباعة', hintAr: 'مطلوب لترحيل فواتير البيع المرتبطة بتسليم مخزني (مصروف)' },
   { key: 'inventoryAccountId', rule: 'inventory_account_id', labelAr: 'حساب المخزون', hintAr: 'مطلوب لترحيل تكلفة البضاعة المباعة والاستلام (أصل)' },
+  { key: 'salesReturnsAccountId', rule: 'sales_returns_account_id', labelAr: 'حساب مردودات ومسموحات المبيعات', hintAr: 'اختياري: حساب إيراد عكسي (مثل 4200) تُرحَّل عليه المرتجعات بدل الخصم من إيراد المبيعات مباشرة؛ يُقفل مع الإيرادات في نهاية السنة. إن تُرك فارغاً تُخصم المرتجعات من إيراد المبيعات كما كان' },
 ];
 
 /** Core account mapping (COGS + inventory). Saved through PUT /settings/mapping, gated by accounting.mapping.write. */
@@ -39,7 +40,7 @@ export function CoreMappingCard({ companyId }: CoreMappingCardProps) {
       if (setRes.ok) {
         const d = await setRes.json();
         const s = d.settings || {};
-        setValues({ cogsAccountId: s.cogsAccountId || '', inventoryAccountId: s.inventoryAccountId || '' });
+        setValues({ cogsAccountId: s.cogsAccountId || '', inventoryAccountId: s.inventoryAccountId || '', salesReturnsAccountId: s.salesReturnsAccountId || '' });
         setLoaded(true);
       } else {
         setError('تعذر قراءة الربط المحفوظ. الحفظ متوقف حتى تنجح القراءة حتى لا يُمسح الربط الحالي.');

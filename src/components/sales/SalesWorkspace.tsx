@@ -15,10 +15,11 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
-import { docNo } from '../../lib/docNo.js';
+import { docNo, docStatusView } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 import { SalesReturnsPanel } from './SalesReturnsPanel.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
+import { useConfirm } from '../ui/useConfirm.js';
 
 interface Company {
   id: string;
@@ -118,6 +119,7 @@ const CollectionLineRow = React.memo(function CollectionLineRow({
 });
 
 export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [docBranch, setDocBranch] = useState<string>('');
@@ -143,6 +145,8 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   const [outstandingInvoices, setOutstandingInvoices] = useState<any[]>([]);
   const [collections, setCollections] = useState<any[]>([]);
   const [agingReport, setAgingReport] = useState<any>(null);
+  // Errors raised inside a modal are shown inside that modal (the page banner sits behind it).
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Modals
   const [showCustomerModal, setShowCustomerModal] = useState(false);
@@ -284,6 +288,14 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
     }
   };
 
+  // Open the aging tab: refetch so a return or collection posted elsewhere shows up without F5.
+  useEffect(() => {
+    if (activeTab !== 'aging' || !selectedCompanyId) return;
+    apiFetch(`/api/sales/ar/aging?companyId=${selectedCompanyId}`)
+      .then(async (r) => { if (r.ok) setAgingReport((await r.json()).agingReport || null); })
+      .catch(() => {});
+  }, [activeTab, selectedCompanyId]);
+
   useEffect(() => {
     if (selectedCompanyId) {
       loadData();
@@ -333,8 +345,11 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCompanyId) return;
+    if (!custCode.trim()) { setModalError('كود العميل مطلوب'); return; }
+    if (!custNameAr.trim()) { setModalError('اسم العميل بالعربية مطلوب'); return; }
     setActionLoading(true);
     setError(null);
+    setModalError(null);
     try {
       const res = await apiFetch('/api/sales/customers', {
         method: 'POST',
@@ -364,7 +379,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       setCustCreditLimit('0');
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'فشل إنشاء العميل');
+      setModalError(err.message || 'فشل إنشاء العميل');
     } finally {
       setActionLoading(false);
     }
@@ -448,11 +463,18 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   const handleCreateInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCompanyId) return;
+    setModalError(null);
+    if (!invCustomerId) { setModalError('اختر العميل أولاً'); return; }
+    if (!invDate) { setModalError('تاريخ الفاتورة مطلوب'); return; }
+    if (invDueDate && invDueDate < invDate) { setModalError('تاريخ الاستحقاق لا يمكن أن يسبق تاريخ الفاتورة'); return; }
     const validLines = invLines.filter((l) => l.itemId && l.qty > 0);
     if (validLines.length === 0) {
-      setError('يرجى إضافة بند واحد على الأقل مع تحديد الصنف والكمية');
+      setModalError('يرجى إضافة بند واحد على الأقل مع تحديد الصنف والكمية');
       return;
     }
+    if (validLines.some((l) => l.taxRate < 0 || l.taxRate > 100)) { setModalError('نسبة الضريبة يجب أن تكون بين 0 و100'); return; }
+    if (validLines.some((l) => !(l.unitPrice >= 0))) { setModalError('سعر البند غير صالح'); return; }
+    if (validLines.some((l) => l.unitPrice === 0) && !(await askConfirm('تنبيه: في بند سعره صفر. الفاتورة بدون قيمة لهذا البند. هل تريد المتابعة؟'))) return;
     setActionLoading(true);
     setError(null);
     try {
@@ -478,7 +500,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       setInvLines([{ itemId: '', qty: 1, unitPrice: 0, taxRate: 0 }]);
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'فشل إنشاء فاتورة المبيعات');
+      setModalError(err.message || 'فشل إنشاء فاتورة المبيعات');
     } finally {
       setActionLoading(false);
     }
@@ -602,6 +624,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   return (
     <div className="flex flex-col gap-6 p-6 max-w-7xl mx-auto w-full text-slate-100" dir="rtl">
+      {confirmDialog}
       {/* Top Header & Tenant Selector */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 p-5 rounded-2xl backdrop-blur-xl">
         <div className="flex items-center gap-3">
@@ -635,7 +658,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
             <div className="flex items-center gap-2">
               {activeTab === 'customers' && (
                 <button
-                  onClick={() => setShowCustomerModal(true)}
+                  onClick={() => { setModalError(null); setShowCustomerModal(true); }}
                   className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-cyan-600/20 cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4" />
@@ -653,7 +676,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
               )}
               {activeTab === 'invoices' && (
                 <button
-                  onClick={() => setShowInvoiceModal(true)}
+                  onClick={() => { setModalError(null); setShowInvoiceModal(true); }}
                   className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/20 cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4" />
@@ -865,13 +888,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       <td className="py-3.5 px-4 text-center font-mono">{del.deliveryDate}</td>
                       <td className="py-3.5 px-4 text-center">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            del.status === 'posted'
-                              ? 'bg-emerald-950/60 border border-emerald-800/80 text-emerald-300'
-                              : 'bg-amber-950/60 border border-amber-800/80 text-amber-300'
-                          }`}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${docStatusView(del.status, 'مرحّل (تم الخصم)').cls}`}
                         >
-                          {del.status === 'posted' ? 'مرحّل (تم الخصم)' : 'مسودة'}
+                          {docStatusView(del.status, 'مرحّل (تم الخصم)').label}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
@@ -940,13 +959,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            inv.status === 'posted'
-                              ? 'bg-emerald-950/60 border border-emerald-800/80 text-emerald-300'
-                              : 'bg-amber-950/60 border border-amber-800/80 text-amber-300'
-                          }`}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${docStatusView(inv.status, 'مرحّل بالـ GL').cls}`}
                         >
-                          {inv.status === 'posted' ? 'مرحّل بالـ GL' : 'مسودة'}
+                          {docStatusView(inv.status, 'مرحّل بالـ GL').label}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-cyan-300">
@@ -1024,13 +1039,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            col.status === 'posted'
-                              ? 'bg-emerald-950/60 border border-emerald-800/80 text-emerald-300'
-                              : 'bg-amber-950/60 border border-amber-800/80 text-amber-300'
-                          }`}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${docStatusView(col.status, 'مرحّل').cls}`}
                         >
-                          {col.status === 'posted' ? 'مرحّل' : 'مسودة'}
+                          {docStatusView(col.status, 'مرحّل').label}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono text-cyan-300">
@@ -1202,7 +1213,8 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleCreateCustomer} className="flex flex-col gap-3">
+            <form onSubmit={handleCreateCustomer} noValidate className="flex flex-col gap-3">
+              {modalError && (<div className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl text-xs" data-testid="modal-error">{modalError}</div>)}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">كود العميل *</label>
                 <input
@@ -1404,7 +1416,18 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleCreateInvoice} className="flex flex-col gap-4">
+            <form onSubmit={handleCreateInvoice} noValidate className="flex flex-col gap-4">
+              {modalError && (<div className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl text-xs" data-testid="modal-error">{modalError}</div>)}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الفاتورة *</label>
+                  <input type="date" value={invDate} onChange={(e) => setInvDate(e.target.value)} className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono" data-testid="inv-date" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الاستحقاق (اختياري)</label>
+                  <input type="date" value={invDueDate} onChange={(e) => setInvDueDate(e.target.value)} className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono" data-testid="inv-due-date" />
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">العميل *</label>
@@ -1500,6 +1523,22 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                         setInvLines(updated);
                       }}
                       className="w-24 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      placeholder="ضريبة %"
+                      title="نسبة ضريبة القيمة المضافة للبند (%)"
+                      value={line.taxRate}
+                      onChange={(e) => {
+                        const updated = [...invLines];
+                        updated[idx].taxRate = parseFloat(e.target.value) || 0;
+                        setInvLines(updated);
+                      }}
+                      className="w-20 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
+                      data-testid="inv-line-tax"
                     />
                     {invLines.length > 1 && (
                       <button

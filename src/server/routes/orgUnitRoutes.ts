@@ -73,6 +73,7 @@ orgUnitRoutes.patch(
     if (!isUuid(companyId) || !isUuid(id)) throw new ValidationError('Invalid UUID format');
 
     const actorId = req.user!.id;
+    if (req.body && req.body.parentId && !isUuid(req.body.parentId)) throw new ValidationError('معرّف الوحدة الأب غير صالح');
     const unit = await defaultOrgUnitService.updateUnit(companyId, id, req.body, actorId);
     return res.status(200).json({ status: 'ok', unit });
   })

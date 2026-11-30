@@ -42,7 +42,7 @@ export class OrgUnitService {
    * List all organizational units for a company.
    */
   async listUnits(companyId: string): Promise<OrgUnit[]> {
-    if (!companyId) throw new ValidationError('companyId is required');
+    if (!companyId) throw new ValidationError('الشركة مطلوبة');
     return await this.orgRepo.listUnits(companyId);
   }
 
@@ -54,18 +54,18 @@ export class OrgUnitService {
    * - Computes hierarchical path: parent.path + code + '/'
    */
   async createUnit(companyId: string, input: CreateOrgUnitInput, actorId?: string): Promise<OrgUnit> {
-    if (!companyId) throw new ValidationError('companyId is required');
-    if (!input.code || input.code.trim().length < 1) throw new ValidationError('Unit code is required');
-    if (!input.nameAr || input.nameAr.trim().length < 1) throw new ValidationError('Unit Arabic name is required');
+    if (!companyId) throw new ValidationError('الشركة مطلوبة');
+    if (!input.code || input.code.trim().length < 1) throw new ValidationError('كود الوحدة مطلوب');
+    if (!input.nameAr || input.nameAr.trim().length < 1) throw new ValidationError('اسم الوحدة بالعربية مطلوب');
     if (!['branch', 'department', 'cost_center', 'division'].includes(input.unitType)) {
-      throw new ValidationError('Invalid unitType (must be branch, department, cost_center, or division)');
+      throw new ValidationError('نوع الوحدة غير صحيح (فرع أو إدارة أو مركز تكلفة أو قسم)');
     }
 
     return await withTenantTransaction(companyId, async (tx) => {
       // Check code uniqueness
       const existing = await this.orgRepo.findByCode(companyId, input.code, tx);
       if (existing) {
-        throw new ConflictError(`Organizational unit with code '${input.code}' already exists in this company`);
+        throw new ConflictError(`يوجد وحدة تنظيمية بنفس الكود '${input.code}' في هذه الشركة`);
       }
 
       let computedPath = `/${input.code.trim().toUpperCase()}/`;
@@ -73,13 +73,14 @@ export class OrgUnitService {
       if (input.parentId) {
         const parent = await this.orgRepo.findById(companyId, input.parentId, tx);
         if (!parent) {
-          throw new ValidationError('Parent organizational unit not found in this company');
+          throw new ValidationError('الوحدة الأب غير موجودة في هذه الشركة');
         }
         if (parent.companyId !== companyId) {
-          throw new ValidationError('Parent organizational unit belongs to another company (intercompany forbidden)');
+          // intercompany forbidden
+          throw new ValidationError('الوحدة الأب تتبع شركة أخرى ولا يجوز ربط وحدات بين الشركات');
         }
         if (!parent.isActive) {
-          throw new ValidationError('Cannot create a child unit under an inactive parent unit');
+          throw new ValidationError('لا يمكن إنشاء وحدة فرعية تحت وحدة معطّلة');
         }
         computedPath = `${parent.path}${input.code.trim().toUpperCase()}/`;
       }
@@ -108,17 +109,50 @@ export class OrgUnitService {
    * Update organizational unit details.
    */
   async updateUnit(companyId: string, id: string, input: UpdateOrgUnitInput, actorId?: string): Promise<OrgUnit> {
-    if (!companyId || !id) throw new ValidationError('companyId and unit id are required');
+    if (!companyId || !id) throw new ValidationError('الشركة ومعرّف الوحدة مطلوبان');
 
     return await withTenantTransaction(companyId, async (tx) => {
       const existing = await this.orgRepo.findById(companyId, id, tx);
       if (!existing) {
-        throw new NotFoundError('Organizational unit not found in this company');
+        throw new NotFoundError('الوحدة التنظيمية غير موجودة في هذه الشركة');
+      }
+
+      // Deactivation guard: a unit with active children or any journal entry / warehouse on it stays active.
+      if (input.isActive === false && existing.isActive) {
+        const kids = await tx.query<any>(`SELECT count(*)::int AS n FROM org_units WHERE company_id = $1 AND parent_id = $2 AND is_active = true`, [companyId, id]);
+        if (kids.rows[0].n > 0) {
+          throw new ValidationError(`لا يمكن تعطيل الوحدة ${existing.code} (${existing.nameAr}) لأن تحتها ${kids.rows[0].n} وحدة نشطة. عطّل الوحدات الفرعية أو انقلها أولاً`);
+        }
+        const je = await tx.query<any>(`SELECT count(*)::int AS n FROM journal_entries WHERE company_id = $1 AND org_unit_id = $2`, [companyId, id]);
+        if (je.rows[0].n > 0) {
+          throw new ValidationError(`لا يمكن تعطيل الوحدة ${existing.code} (${existing.nameAr}) لأن عليها ${je.rows[0].n} قيد محاسبي. الوحدات التي عليها قيود لا تُعطَّل حفاظاً على التقارير`);
+        }
+        const wh = await tx.query<any>(`SELECT count(*)::int AS n FROM inv_warehouses WHERE company_id = $1 AND org_unit_id = $2 AND is_active = true`, [companyId, id]);
+        if (wh.rows[0].n > 0) {
+          throw new ValidationError(`لا يمكن تعطيل الوحدة ${existing.code} (${existing.nameAr}) لأن ${wh.rows[0].n} مستودع نشط تابع لها`);
+        }
+      }
+
+      // Move under another parent (or to the root): same company, active, never itself or one of its own descendants.
+      if (input.parentId !== undefined && (input.parentId || null) !== (existing.parentId || null)) {
+        let newBase = '/';
+        if (input.parentId) {
+          if (input.parentId === id) throw new ValidationError('لا يمكن جعل الوحدة أباً لنفسها');
+          const parent = await this.orgRepo.findById(companyId, input.parentId, tx);
+          if (!parent) throw new ValidationError('الوحدة الأب غير موجودة في هذه الشركة');
+          if (!parent.isActive) throw new ValidationError(`الوحدة الأب ${parent.code} معطّلة ولا يمكن النقل تحتها`);
+          if (parent.path.startsWith(existing.path)) throw new ValidationError('لا يمكن نقل الوحدة تحت إحدى وحداتها الفرعية');
+          newBase = parent.path;
+        }
+        const oldPath = existing.path;
+        const newPath = `${newBase}${existing.code.trim().toUpperCase()}/`;
+        await tx.query(`UPDATE org_units SET parent_id = $3, path = $4, updated_at = NOW() WHERE id = $1 AND company_id = $2`, [id, companyId, input.parentId || null, newPath]);
+        await tx.query(`UPDATE org_units SET path = $4 || substr(path, $5), updated_at = NOW() WHERE company_id = $1 AND id <> $2 AND path LIKE $3`, [companyId, id, `${oldPath}%`, newPath, oldPath.length + 1]);
       }
 
       const updated = await this.orgRepo.updateUnit(companyId, id, input, tx);
       if (!updated) {
-        throw new NotFoundError('Failed to update organizational unit');
+        throw new NotFoundError('تعذر تحديث الوحدة التنظيمية');
       }
 
       await defaultAuditService.record({
@@ -158,7 +192,7 @@ export class OrgUnitService {
     return await withTenantTransaction(companyId, async (tx) => {
       const unit = await this.orgRepo.findById(companyId, orgUnitId, tx);
       if (!unit) {
-        throw new NotFoundError('Organizational unit not found in this company');
+        throw new NotFoundError('الوحدة التنظيمية غير موجودة في هذه الشركة');
       }
       return await this.orgRepo.listMembersByOrgUnit(companyId, orgUnitId, tx);
     });

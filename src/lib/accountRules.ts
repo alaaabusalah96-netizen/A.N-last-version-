@@ -57,6 +57,12 @@ const DEFAULT_FIELD_RULES: Record<string, AccountRoleFieldRule> = {
     allowedTypes: ['asset'],
     requirePostable: true,
   },
+  sales_returns_account_id: {
+    field: 'sales_returns_account_id',
+    labelAr: 'حساب مردودات ومسموحات المبيعات',
+    allowedTypes: ['revenue'],
+    requirePostable: true,
+  },
   accounts_payable_account_id: {
     field: 'accounts_payable_account_id',
     labelAr: 'حساب الدائنين (الموردون)',

@@ -21,3 +21,16 @@ export function sourceLabelAr(type: string | null | undefined, no?: string | nul
   const n = typeof no === 'string' ? no.trim() : '';
   return n ? `${kind} ${n}` : kind;
 }
+
+const STATUS_CLS = {
+  posted: 'bg-emerald-950/60 border border-emerald-800/80 text-emerald-300',
+  draft: 'bg-amber-950/60 border border-amber-800/80 text-amber-300',
+  cancelled: 'bg-rose-950/60 border border-rose-800/80 text-rose-300',
+};
+
+/** Arabic label and badge classes for a sales document status. A cancelled document is never shown as a draft. */
+export function docStatusView(status: string | null | undefined, postedLabel = 'مرحّل'): { label: string; cls: string } {
+  if (status === 'posted') return { label: postedLabel, cls: STATUS_CLS.posted };
+  if (status === 'cancelled') return { label: 'ملغاة', cls: STATUS_CLS.cancelled };
+  return { label: 'مسودة', cls: STATUS_CLS.draft };
+}

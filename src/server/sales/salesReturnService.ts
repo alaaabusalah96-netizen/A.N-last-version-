@@ -112,6 +112,16 @@ export class SalesReturnService {
     throw new ValidationError('يرجى ضبط حساب إيراد المبيعات في إعدادات الشركة قبل ترحيل مرتجعات المبيعات');
   }
 
+  /** Sales returns and allowances account when the company set one; otherwise the sales revenue account (old behaviour). */
+  private async resolveReturnsAccount(companyId: string, revAccountId: string, executor: DbExecutor): Promise<string> {
+    const r = await executor.query<any>(
+      `SELECT a.id FROM company_settings cs JOIN accounts a ON a.id = cs.sales_returns_account_id AND a.company_id = cs.company_id
+        WHERE cs.company_id = $1 AND a.is_active = true AND a.is_postable = true`,
+      [companyId]
+    );
+    return r.rows[0]?.id || revAccountId;
+  }
+
   private async resolveVatPayableAccount(companyId: string, executor: DbExecutor): Promise<string> {
     const settingsRes = await executor.query<{ vatAccountId?: string | null }>(
       `SELECT vat_payable_account_id as "vatAccountId" FROM company_settings WHERE company_id = $1`,
@@ -628,9 +638,10 @@ export class SalesReturnService {
 
       const jeLines: Array<{ accountId: string; debit: number; credit: number; lineMemo: string }> = [];
 
+      const returnsAccountId = await this.resolveReturnsAccount(companyId, revAccountId, tx);
       if (subtotalUnits > 0n) {
         jeLines.push({
-          accountId: revAccountId,
+          accountId: returnsAccountId,
           debit: netAmount,
           credit: 0,
           lineMemo: `تخفيض / عكس إيراد المبيعات لمرتجع رقم ${returnNo}`,

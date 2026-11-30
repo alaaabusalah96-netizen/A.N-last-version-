@@ -166,6 +166,14 @@ export class InvoiceService {
             `كمية البند المطلوبة (${line.qty}) تتجاوز الكمية المتبقية غير المفوترة (${outLine.remainingQty}) للبند`
           );
         }
+
+        // An item switched off after the receipt cannot be put on a new supplier invoice.
+        const itemRow = await tx.query<any>(`SELECT code, is_active FROM inv_items WHERE company_id = $1 AND id = $2`, [companyId, outLine.itemId]);
+        if (itemRow.rows[0] && itemRow.rows[0].is_active === false) {
+          throw new ValidationError(
+            `الصنف ${itemRow.rows[0].code || outLine.itemCode || ''} معطّل ولا يمكن إضافته إلى فاتورة مورد جديدة. أعد تفعيله من بيانات الأصناف أو احذف البند.`
+          );
+        }
       }
 
       const effectiveInvoiceDate = validatedInvoiceDate ?? (await resolveCompanyToday(companyId, tx));
