@@ -242,6 +242,7 @@ const scripts = [
   'scripts/verifySmokeLedgerApi1.ts',
   'scripts/verifyPurchInvoiceRace1.ts',
   'scripts/verifySalesDocRace1.ts',
+  'scripts/verifyCustomersImport1.ts',
   'scripts/verifyCashFkHardening1.ts',
   'scripts/verifySalesCycle1.ts',
   'scripts/verifyBankReconcile1.ts',
