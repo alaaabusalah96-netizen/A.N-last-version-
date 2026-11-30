@@ -603,5 +603,10 @@
     "table": "account_pl_categories",
     "scope": "tenant",
     "reason": "Company mapping of an income or expense account to an IFRS 18 profit or loss category"
+  },
+  {
+    "table": "inv_stock_document_reversals",
+    "scope": "tenant",
+    "reason": "Append-only link from a stock document to the counter document that reversed it, so quantity, value and journal entry are reversed together"
   }
 ]

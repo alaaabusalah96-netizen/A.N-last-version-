@@ -279,10 +279,15 @@ export class StockRepository {
           m.memo, 
           m.transfer_id as "transferId",
           m.created_by as "createdBy", 
-          m.created_at as "createdAt"
+          m.created_at as "createdAt",
+          m.document_id as "documentId",
+          d.doc_no as "docNo",
+          EXISTS (SELECT 1 FROM inv_stock_document_reversals r WHERE r.company_id = m.company_id AND r.original_document_id = m.document_id) as "docReversed",
+          EXISTS (SELECT 1 FROM inv_stock_document_reversals r WHERE r.company_id = m.company_id AND r.reversal_document_id = m.document_id) as "docIsReversal"
         FROM inv_stock_movements m
         INNER JOIN inv_warehouses w ON w.id = m.warehouse_id AND w.company_id = m.company_id
         INNER JOIN inv_items i ON i.id = m.item_id AND i.company_id = m.company_id
+        LEFT JOIN inv_stock_documents d ON d.id = m.document_id AND d.company_id = m.company_id
         WHERE m.company_id = $1
         ORDER BY m.created_at DESC
         LIMIT 100

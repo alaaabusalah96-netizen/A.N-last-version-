@@ -88,6 +88,10 @@ export interface StockMovement {
   qty: number;
   memo?: string | null;
   transferId?: string | null;
+  documentId?: string | null;
+  docNo?: string | null;
+  docReversed?: boolean;
+  docIsReversal?: boolean;
   createdBy?: string | null;
   createdAt: string;
 }

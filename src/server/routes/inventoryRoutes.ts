@@ -13,6 +13,7 @@ import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
 import { isUuid } from '../http/validators.js';
+import { withTenantTransaction } from '../db/transactionManager.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../http/errors.js';
 
 import { inventoryValuationRoutes } from '../inventory/inventoryValuationRoutes.js';
@@ -394,6 +395,27 @@ inventoryRoutes.post(
       return res.status(202).json({ status: 'accepted', jobId: job.id, jobStatus: job.status, lineCount: job.lineCount });
     }
     const result = await defaultStockDocumentService.postDocument(companyId, docInput, user.id);
+    return res.status(201).json({ status: 'ok', ...result });
+  })
+);
+
+// A110/A111: reverse a posted stock document with a counter document (quantity, value and journal together).
+inventoryRoutes.post(
+  '/documents/:documentId/reverse',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    const documentId = req.params.documentId;
+    if (!isUuid(documentId)) throw new ValidationError('معرّف المستند غير صالح');
+    await assertInventoryPermission(user, PERMISSIONS.INVENTORY_MOVEMENT, companyId);
+    const dt = await withTenantTransaction(companyId, (tx) =>
+      tx.query<any>('SELECT doc_type FROM inv_stock_documents WHERE company_id = $1 AND id = $2', [companyId, documentId])
+    );
+    if (dt.rows[0]?.doc_type === 'adjustment') {
+      await assertInventoryPermission(user, PERMISSIONS.INVENTORY_VALUATION_ADJUST, companyId);
+    }
+    const result = await defaultStockDocumentService.reverseDocument(companyId, documentId, String(req.body?.reason || ''), user.id);
     return res.status(201).json({ status: 'ok', ...result });
   })
 );

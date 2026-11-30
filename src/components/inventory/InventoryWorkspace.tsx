@@ -88,6 +88,10 @@ interface StockMovement {
     | 'internal_consumption';
   qty: number;
   memo?: string;
+  documentId?: string | null;
+  docNo?: string | null;
+  docReversed?: boolean;
+  docIsReversal?: boolean;
   transferId?: string;
   createdAt: string;
 }
@@ -139,6 +143,9 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [reverseTarget, setReverseTarget] = useState<{ documentId: string; docNo: string } | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reversing, setReversing] = useState(false);
 
   // Modals
   const [showWarehouseModal, setShowWarehouseModal] = useState(false);
@@ -244,6 +251,29 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
     }
     loadCompanies();
   }, []);
+
+  const submitReverse = async () => {
+    if (!reverseTarget || !reverseReason.trim()) return;
+    setReversing(true);
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/inventory/documents/${reverseTarget.documentId}/reverse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId: selectedCompanyId, reason: reverseReason.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || data?.error || 'تعذر عكس المستند');
+      setSuccess(`تم عكس المستند ${reverseTarget.docNo} بالمستند ${data.docNo}`);
+      setReverseTarget(null);
+      setReverseReason('');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر عكس المستند');
+    } finally {
+      setReversing(false);
+    }
+  };
 
   // Fetch inventory data for selected company
   const loadData = async () => {
@@ -1116,12 +1146,13 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 <th className="py-3.5 px-4">الصنف</th>
                 <th className="py-3.5 px-4 text-center">الكمية</th>
                 <th className="py-3.5 px-4">ملاحظات</th>
+                <th className="py-3.5 px-4">المستند</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {filteredMovements.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
                     لا توجد حركات مخزنية مسجلة.
                   </td>
                 </tr>
@@ -1171,6 +1202,28 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                     </td>
                     <td className="py-3.5 px-4 text-center font-mono font-bold text-white">{m.qty}</td>
                     <td className="py-3.5 px-4 text-slate-400">{m.memo || '—'}</td>
+                    <td className="py-3.5 px-4 text-slate-300">
+                      {m.documentId ? (
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px]">{m.docNo}</span>
+                          {m.docReversed ? (
+                            <span className="text-[11px] text-amber-400">معكوس</span>
+                          ) : m.docIsReversal ? (
+                            <span className="text-[11px] text-slate-500">مستند عكس</span>
+                          ) : canMove ? (
+                            <button
+                              data-testid={`reverse-doc-${m.docNo}`}
+                              onClick={() => setReverseTarget({ documentId: m.documentId as string, docNo: m.docNo || '' })}
+                              className="px-2 py-1 rounded-lg border border-rose-800/80 text-rose-400 text-[11px] hover:bg-rose-950/60 cursor-pointer"
+                            >
+                              عكس المستند
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -1752,6 +1805,40 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       )}
 
       {/* Transfer Modal */}
+      {reverseTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" dir="rtl" data-testid="reverse-doc-modal">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-md flex flex-col gap-3">
+            <h3 className="text-white font-bold text-sm">عكس المستند {reverseTarget.docNo}</h3>
+            <p className="text-slate-400 text-xs">
+              سيُنشأ مستند معاكس يعيد الكمية والقيمة والقيد المحاسبي معًا. لا يمكن عكس المستند أكثر من مرة.
+            </p>
+            <input
+              data-testid="reverse-doc-reason"
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value)}
+              placeholder="سبب العكس (مطلوب)"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => { setReverseTarget(null); setReverseReason(''); }}
+                className="px-3 py-2 text-xs text-slate-300 border border-slate-700 rounded-xl cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                data-testid="reverse-doc-confirm"
+                disabled={reversing || !reverseReason.trim()}
+                onClick={submitReverse}
+                className="px-3 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl disabled:opacity-50 cursor-pointer"
+              >
+                {reversing ? 'جارٍ العكس...' : 'تأكيد العكس'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showTransferModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 flex flex-col gap-4">

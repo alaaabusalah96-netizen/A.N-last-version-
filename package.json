@@ -148,6 +148,7 @@
     "test:supplier-credit-application-1": "tsx scripts/verifySupplierCreditApplication1.ts",
     "test:journal-stock-reverse-guard-1": "tsx scripts/verifyJournalStockReverseGuard1.ts",
     "test:manual-receipt-grni-1": "tsx scripts/verifyManualReceiptGrni1.ts",
+    "test:stock-document-reversal-1": "tsx scripts/verifyStockDocumentReversal1.ts",
     "test:income-categories-1": "tsx scripts/verifyIncomeCategories1.ts",
     "test:income-categories-ui-1": "tsx scripts/verifyIncomeCategoriesUi1.ts",
     "test:comparative-reports-1": "tsx scripts/verifyComparativeReports1.ts",

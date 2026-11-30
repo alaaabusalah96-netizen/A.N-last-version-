@@ -4,6 +4,7 @@ import { ValidationError } from '../http/errors.js';
 import { defaultStockService, StockService, StockJournalCollector } from './stockService.js';
 import { defaultJournalService } from '../accounting/journalService.js';
 import { defaultAuditService } from '../audit/auditService.js';
+import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
 import type { StockAdjustmentKind, StockAdjustmentDirection } from './inventoryTypes.js';
 
 export type StockDocumentType = 'receipt' | 'issue' | 'adjustment' | 'transfer';
@@ -270,6 +271,110 @@ export class StockDocumentService {
       }
 
       return result;
+    });
+  }
+
+  /**
+   * A110/A111: reverse a posted stock document by posting its counter document (receipt <-> issue,
+   * adjustment up <-> down, transfer back), so quantity, value and the journal entry move together.
+   * Refuses a second reversal, a reversal of a reversal, a document whose journal was already reversed by hand,
+   * and any case where the counter document cannot post (for example the goods were already used).
+   */
+  async reverseDocument(
+    companyId: string,
+    documentId: string,
+    reason: string,
+    actorId?: string
+  ): Promise<StockDocumentResult & { reversesDocNo: string }> {
+    const why = (reason || '').trim();
+    if (!why) throw new ValidationError('سبب عكس المستند مطلوب');
+    return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
+      const d = await tx.query<any>(
+        'SELECT id, doc_no, doc_type, warehouse_id, dest_warehouse_id, journal_entry_id FROM inv_stock_documents WHERE company_id = $1 AND id = $2 FOR UPDATE',
+        [companyId, documentId]
+      );
+      const doc = d.rows[0];
+      if (!doc) throw new ValidationError('مستند المخزون غير موجود');
+      const prior = await tx.query<any>(
+        `SELECT original_document_id, reversal_document_id FROM inv_stock_document_reversals
+          WHERE company_id = $1 AND (original_document_id = $2 OR reversal_document_id = $2)`,
+        [companyId, documentId]
+      );
+      if (prior.rows.some((r: any) => r.original_document_id === documentId)) {
+        throw new ValidationError(`المستند ${doc.doc_no} تم عكسه من قبل`);
+      }
+      if (prior.rows.some((r: any) => r.reversal_document_id === documentId)) {
+        throw new ValidationError(`المستند ${doc.doc_no} هو نفسه مستند عكس ولا يُعكس مرة أخرى`);
+      }
+      let counterAccountId: string | undefined;
+      if (doc.journal_entry_id) {
+        const je = await tx.query<any>(
+          'SELECT reversed_by_entry_id FROM journal_entries WHERE company_id = $1 AND id = $2',
+          [companyId, doc.journal_entry_id]
+        );
+        if (je.rows[0]?.reversed_by_entry_id) {
+          throw new ValidationError(`قيد المستند ${doc.doc_no} سبق عكسه يدويًا دون عكس المخزون. يلزم تسوية يدوية للمخزون لتطابق القيد.`);
+        }
+        const settings: any = await defaultCompanySettingsRepository.getByCompanyId(companyId, tx);
+        const lines = await tx.query<any>(
+          'SELECT DISTINCT account_id FROM journal_lines WHERE company_id = $1 AND entry_id = $2',
+          [companyId, doc.journal_entry_id]
+        );
+        const others = lines.rows.map((r: any) => r.account_id).filter((a: string) => a !== settings?.inventoryAccountId);
+        if (others.length === 1) counterAccountId = others[0];
+      }
+      const mv = await tx.query<any>(
+        `SELECT m.id, m.item_id, m.warehouse_id, m.movement_type, m.qty, m.line_no,
+                (SELECT v.unit_cost FROM inv_valuation_movements v WHERE v.company_id = m.company_id AND v.source_id = m.id ORDER BY v.created_at LIMIT 1) AS unit_cost
+           FROM inv_stock_movements m WHERE m.company_id = $1 AND m.document_id = $2 ORDER BY m.line_no, m.created_at`,
+        [companyId, documentId]
+      );
+      if (mv.rows.length === 0) throw new ValidationError(`لا توجد حركات مرتبطة بالمستند ${doc.doc_no}`);
+      const memo = `عكس ${doc.doc_no}: ${why}`;
+      let input: StockDocumentInput;
+      if (doc.doc_type === 'transfer') {
+        const outs = mv.rows.filter((r: any) => r.movement_type === 'transfer_out');
+        input = {
+          docType: 'transfer', sourceWarehouseId: doc.dest_warehouse_id, destWarehouseId: doc.warehouse_id,
+          reason: memo,
+          lines: outs.map((r: any) => ({ itemId: r.item_id, qty: Number(r.qty) })),
+        };
+      } else if (doc.doc_type === 'receipt') {
+        input = {
+          docType: 'issue', warehouseId: doc.warehouse_id, reason: memo, expenseAccountId: counterAccountId,
+          lines: mv.rows.map((r: any) => ({ itemId: r.item_id, qty: Number(r.qty) })),
+        };
+      } else if (doc.doc_type === 'issue') {
+        input = {
+          docType: 'receipt', warehouseId: doc.warehouse_id, reason: memo, costSource: 'REVERSAL', expenseAccountId: counterAccountId,
+          lines: mv.rows.map((r: any) => ({ itemId: r.item_id, qty: Number(r.qty), unitCost: Number(r.unit_cost) })),
+        };
+      } else {
+        input = {
+          docType: 'adjustment', warehouseId: doc.warehouse_id, reason: memo, costSource: 'REVERSAL', expenseAccountId: counterAccountId,
+          lines: mv.rows.map((r: any) => {
+            const wasIncrease = r.movement_type === 'receive';
+            return {
+              itemId: r.item_id, qty: Number(r.qty), direction: wasIncrease ? ('decrease' as const) : ('increase' as const),
+              adjustmentType: 'adjustment' as const, unitCost: wasIncrease ? undefined : Number(r.unit_cost),
+            };
+          }),
+        };
+      }
+      const posted = await this.postDocument(companyId, input, actorId);
+      await tx.query(
+        `INSERT INTO inv_stock_document_reversals (company_id, original_document_id, reversal_document_id, reason, created_by)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [companyId, documentId, posted.documentId, why, actorId || null]
+      );
+      await defaultAuditService.record(
+        {
+          actorUserId: actorId || null, companyId, action: 'STOCK_DOCUMENT_REVERSE', entityType: 'inv_stock_document', entityId: documentId,
+          metadata: { docNo: doc.doc_no, reversalDocNo: posted.docNo, reason: why },
+        },
+        { executor: tx }
+      );
+      return { ...posted, reversesDocNo: doc.doc_no };
     });
   }
 
