@@ -142,6 +142,31 @@ export class BankReconcileService {
         throw new ValidationError('لا يمكن إضافة حركات كشف لحساب بنكي غير نشط');
       }
 
+      // Duplicate-import guard: lines that carry a bank reference are treated as identical when
+      // account, date, reference, debit and credit all match (an existing line or inside this batch).
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`bank_stmt_import:${companyId}:${bankAccountId}`]);
+      const seenKeys = new Set<string>();
+      for (let i = 0; i < sanitized.length; i++) {
+        const l = sanitized[i];
+        const ref = (l.reference ?? '').toString().trim();
+        if (!ref) continue;
+        const key = [l.statementDate, ref, l.debitAmount, l.creditAmount].join('|');
+        if (seenKeys.has(key)) {
+          throw new ConflictError(`السطر ${i + 1}: مرجع الكشف "${ref}" مكرر داخل نفس الملف`);
+        }
+        seenKeys.add(key);
+        const dup = await tx.query<any>(
+          `SELECT 1 FROM fin_bank_statement_lines
+            WHERE company_id = $1 AND bank_account_id = $2 AND statement_date = $3::date
+              AND reference = $4 AND debit_amount = $5::numeric AND credit_amount = $6::numeric
+            LIMIT 1`,
+          [companyId, bankAccountId, l.statementDate, ref, l.debitAmount, l.creditAmount]
+        );
+        if ((dup.rows?.length ?? 0) > 0) {
+          throw new ConflictError(`السطر ${i + 1}: سطر الكشف بالمرجع "${ref}" مستورد من قبل لنفس الحساب`);
+        }
+      }
+
       const created = await this.reconRepo.insertStatementLines(
         companyId,
         bankAccountId,
