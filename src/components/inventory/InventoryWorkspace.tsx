@@ -192,6 +192,9 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
   const [itemCustomErrors, setItemCustomErrors] = useState<Record<string, string>>({});
 
   const [accounts, setAccounts] = useState<AccountRef[]>([]);
+  const [counterAccounts, setCounterAccounts] = useState<AccountRef[]>([]);
+  const [movementError, setMovementError] = useState<string | null>(null);
+  useEffect(() => { setMovementError(null); }, [showReceiveModal, showIssueModal]);
   const [movementWarehouseId, setMovementWarehouseId] = useState('');
   const [movementItemId, setMovementItemId] = useState('');
   const [movementQty, setMovementQty] = useState('');
@@ -293,6 +296,10 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       if (itemRes.ok) setItems((await itemRes.json()).items || []);
       if (balRes.ok) setBalances((await balRes.json()).balances || []);
       if (movRes.ok) setMovements((await movRes.json()).movements || []);
+      try {
+        const caRes = await apiFetch(`/api/inventory/counter-accounts?companyId=${selectedCompanyId}`);
+        if (caRes.ok) setCounterAccounts((await caRes.json()).accounts || []);
+      } catch { /* the list stays empty; the server still validates */ }
       if (acctRes.ok) {
         const accts: AccountRef[] = (await acctRes.json()).accounts || [];
         setAccounts(accts.filter((a) => a.isActive !== false && a.isPostable !== false));
@@ -442,6 +449,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
     if (!canMove) return;
     setActionLoading(true);
     setError(null);
+    setMovementError(null);
     setSuccess(null);
     try {
       const endpoint = type === 'receive' ? '/api/inventory/receive' : '/api/inventory/issue';
@@ -487,7 +495,9 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
       setMovementMemo('');
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطأ أثناء تسجيل الحركة المخزنية');
+      const msg = err instanceof Error ? err.message : 'خطأ أثناء تسجيل الحركة المخزنية';
+      setError(msg);
+      setMovementError(msg);
     } finally {
       setActionLoading(false);
     }
@@ -1480,6 +1490,11 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               </button>
             </div>
             <form onSubmit={(e) => handleMovement(showReceiveModal ? 'receive' : 'issue', e)} className="flex flex-col gap-3">
+              {movementError && (
+                <div role="alert" data-testid="movement-modal-error" className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+                  {movementError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المستودع *</label>
                 <select
@@ -1612,7 +1627,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">-- استخدام الحساب الافتراضي حسب نوع العملية --</option>
-                  {accounts.map((a) => (
+                  {counterAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} - {a.nameAr}
                     </option>

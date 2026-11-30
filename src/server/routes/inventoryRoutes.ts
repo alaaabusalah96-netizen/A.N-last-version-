@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import { OrgUnitService } from '../org/orgUnitService.js';
 import { AuthenticatedRequest, requireAuth } from '../auth/authMiddleware.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
+import { defaultAccountService } from '../accounting/accountService.js';
+import { eligibleStockContraAccounts } from '../accounting/reservedRoleAccounts.js';
 import { defaultWarehouseService } from '../inventory/warehouseService.js';
 import { defaultItemService } from '../inventory/itemService.js';
 import { defaultStockService } from '../inventory/stockService.js';
@@ -519,6 +521,21 @@ inventoryRoutes.post(
     const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
     await assertInventoryPermission(user, PERMISSIONS.INVENTORY_MOVEMENT, companyId);
     return res.status(200).json({ status: 'ok', stocktake: await defaultStocktakeService.cancel(companyId, req.params.id, user.id) });
+  })
+);
+
+// Accounts the stock receipt/issue API accepts as the counter account (read only, same rule as the posting check).
+inventoryRoutes.get(
+  '/counter-accounts',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertInventoryPermission(user, PERMISSIONS.INVENTORY_READ, companyId);
+    if (!isUuid(companyId)) throw new ValidationError('معرّف الشركة غير صالح');
+    const all = (await defaultAccountService.listAccounts(companyId)).filter((a) => a.isActive !== false && a.isPostable !== false);
+    const eligible = await withTenantTransaction(companyId, (tx) => eligibleStockContraAccounts(companyId, all, tx));
+    return res.status(200).json({ status: 'ok', accounts: eligible.map((a) => ({ id: a.id, code: a.code, nameAr: a.nameAr })) });
   })
 );
 

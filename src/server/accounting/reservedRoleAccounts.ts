@@ -69,22 +69,16 @@ const CASH_LIKE_NAME = /(نقد|صندوق|خزين|بنك|بنوك|cash|bank)/i
  * (by name, by code 1100, or because a cash box / bank account is linked to it), or the system uses it for a
  * different role (customers, custody, suppliers, VAT...). Returns an Arabic reason, or null when it is fine.
  */
-export async function stockAccountProblem(
-  companyId: string,
+function stockProblemFor(
   account: AccountLike,
   label: string,
-  executor: any,
-  extraAllowedRoles: string[] = []
-): Promise<string | null> {
-  const resolve = await buildReservedRoleResolver(companyId, executor);
+  resolve: ReservedRoleResolver,
+  linkedIds: Set<string>,
+  extraAllowedRoles: string[]
+): string | null {
   const role = resolve(account);
   const name = account.nameAr || '';
-  const linked = await executor.query(
-    `SELECT 1 FROM cash_registers WHERE company_id = $1 AND gl_account_id = $2
-     UNION ALL SELECT 1 FROM fin_bank_accounts WHERE company_id = $1 AND gl_account_id = $2 LIMIT 1`,
-    [companyId, account.id]
-  );
-  const cashLike = account.code === '1100' || CASH_LIKE_NAME.test(name) || (linked.rows?.length ?? 0) > 0;
+  const cashLike = account.code === '1100' || CASH_LIKE_NAME.test(name) || linkedIds.has(account.id);
   if (cashLike) {
     return `${label}: الحساب ${account.code} (${name}) حساب نقدية أو بنك، ولا يصلح لقيود المخزون. اختر حساب مخزون أو حساب تسويات مخصصاً.`;
   }
@@ -93,4 +87,32 @@ export async function stockAccountProblem(
     return `${label}: الحساب ${account.code} (${name}) مخصص في النظام كحساب ${role}، ولا يصلح لقيود المخزون. اختر حساباً آخر.`;
   }
   return null;
+}
+
+async function linkedCashBankAccountIds(companyId: string, executor: any): Promise<Set<string>> {
+  const linked = await executor.query(
+    `SELECT gl_account_id::text AS id FROM cash_registers WHERE company_id = $1 AND gl_account_id IS NOT NULL
+     UNION ALL SELECT gl_account_id::text FROM fin_bank_accounts WHERE company_id = $1 AND gl_account_id IS NOT NULL`,
+    [companyId]
+  );
+  return new Set<string>((linked.rows ?? []).map((r: any) => String(r.id)));
+}
+
+export async function stockAccountProblem(
+  companyId: string,
+  account: AccountLike,
+  label: string,
+  executor: any,
+  extraAllowedRoles: string[] = []
+): Promise<string | null> {
+  const resolve = await buildReservedRoleResolver(companyId, executor);
+  const linkedIds = await linkedCashBankAccountIds(companyId, executor);
+  return stockProblemFor(account, label, resolve, linkedIds, extraAllowedRoles);
+}
+
+/** Accounts the inventory movement API accepts as the counter account (same rule as stockAccountProblem). */
+export async function eligibleStockContraAccounts<T extends AccountLike>(companyId: string, accounts: T[], executor: any): Promise<T[]> {
+  const resolve = await buildReservedRoleResolver(companyId, executor);
+  const linkedIds = await linkedCashBankAccountIds(companyId, executor);
+  return accounts.filter((a) => stockProblemFor(a, 'الحساب المقابل لحركة المخزون', resolve, linkedIds, ['المشتريات المعلقة', 'رصيد أول المدة']) === null);
 }

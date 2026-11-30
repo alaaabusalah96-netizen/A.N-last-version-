@@ -26,4 +26,14 @@ describe('multi-line stock document UI wiring', () => {
     expect(src).toContain("docType === 'receipt' && clearingConfigured === false");
     expect(src).toContain("['PHYSICAL_COUNT', 'opening_count'].includes(costSource)");
   });
+  it('movement modal shows server errors inside the modal and lists only eligible counter accounts', () => {
+    const src = read('src/components/inventory/InventoryWorkspace.tsx');
+    expect(src).toContain('movement-modal-error');
+    expect(src).toContain('setMovementError(msg)');
+    expect(src).toContain('/api/inventory/counter-accounts?companyId=');
+    expect(src).toContain('counterAccounts.map((a)');
+    const routes = read('src/server/routes/inventoryRoutes.ts');
+    expect(routes).toContain("'/counter-accounts'");
+    expect(routes).toContain('eligibleStockContraAccounts');
+  });
 });

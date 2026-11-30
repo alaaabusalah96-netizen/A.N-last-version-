@@ -151,6 +151,7 @@
     "test:stock-document-reversal-1": "tsx scripts/verifyStockDocumentReversal1.ts",
     "test:stock-document-reversal-cost-1": "tsx scripts/verifyStockDocumentReversalCost1.ts",
     "test:stock-document-reversal-chain-1": "tsx scripts/verifyStockDocumentReversalChain1.ts",
+    "test:eligible-counter-accounts-1": "tsx scripts/verifyEligibleCounterAccounts1.ts",
     "test:income-categories-1": "tsx scripts/verifyIncomeCategories1.ts",
     "test:income-categories-ui-1": "tsx scripts/verifyIncomeCategoriesUi1.ts",
     "test:comparative-reports-1": "tsx scripts/verifyComparativeReports1.ts",

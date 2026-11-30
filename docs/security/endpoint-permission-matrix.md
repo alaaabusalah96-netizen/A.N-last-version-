@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 350
+- **Total Mounted Endpoints**: 351
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 329
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 330
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -243,6 +243,7 @@
 | `/api/inventory` | `GET` | `/api/inventory/costing-assignments` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/inventory/inventoryValuationRoutes.ts` |
 | `/api/inventory` | `GET` | `/api/inventory/costing-profiles` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/inventory/inventoryValuationRoutes.ts` |
 | `/api/inventory` | `POST` | `/api/inventory/costing-profiles` | `true` | `PERMISSIONS.INVENTORY_COSTING_PROFILE_WRITE` | `src/server/inventory/inventoryValuationRoutes.ts` |
+| `/api/inventory` | `GET` | `/api/inventory/counter-accounts` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `POST` | `/api/inventory/documents` | `true` | `PERMISSIONS.INVENTORY_VALUATION_ADJUST, PERMISSIONS.INVENTORY_MOVEMENT` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `POST` | `/api/inventory/documents/:documentId/reverse` | `true` | `PERMISSIONS.INVENTORY_MOVEMENT, PERMISSIONS.INVENTORY_VALUATION_ADJUST` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `GET` | `/api/inventory/documents/jobs/:jobId` | `true` | `PERMISSIONS.INVENTORY_MOVEMENT, PERMISSIONS.INVENTORY_VALUATION_ADJUST` | `src/server/routes/inventoryRoutes.ts` |
