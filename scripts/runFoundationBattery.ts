@@ -198,6 +198,7 @@ const scripts = [
   'scripts/verifyManualReceiptGrni1.ts',
   'scripts/verifyStockDocumentReversal1.ts',
   'scripts/verifyStockDocumentReversalCost1.ts',
+  'scripts/verifyStockDocumentReversalChain1.ts',
   'scripts/verifyIncomeCategories1.ts',
   'scripts/verifyIncomeCategoriesUi1.ts',
   'scripts/verifyComparativeReports1.ts',
