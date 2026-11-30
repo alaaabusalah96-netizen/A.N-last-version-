@@ -1,0 +1,205 @@
+import { withTenantTransaction } from '../db/transactionManager.js';
+import { DbExecutor } from '../db/types.js';
+import { ConflictError, NotFoundError, ValidationError } from '../http/errors.js';
+import { assertMaxDocumentLines } from '../http/documentLimits.js';
+import { defaultSalesInvoiceService } from './salesInvoiceService.js';
+
+export type SalesDocType = 'quotation' | 'order';
+
+export interface SalesDocumentLine {
+  lineNo: number;
+  itemId: string;
+  qty: number;
+  unitPrice: number;
+  discountRate: number;
+  taxRate: number;
+}
+
+export interface SalesDocument {
+  id: string;
+  docType: SalesDocType;
+  docNo: string;
+  customerId: string;
+  customerName: string | null;
+  docDate: string;
+  validUntil: string | null;
+  status: string;
+  memo: string | null;
+  totalAmount: number;
+  sourceId: string | null;
+  invoiceId: string | null;
+  lines: SalesDocumentLine[];
+}
+
+export interface SalesDocumentInput {
+  customerId?: string;
+  docDate?: string;
+  validUntil?: string;
+  memo?: string;
+  lines?: Array<{ itemId?: string; qty?: number; unitPrice?: number; discountRate?: number; taxRate?: number }>;
+}
+
+const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const PREFIX: Record<SalesDocType, string> = { quotation: 'QUO', order: 'SO' };
+
+export function computeDocumentTotal(lines: Array<{ qty: number; unitPrice: number; discountRate: number; taxRate: number }>): number {
+  let total = 0;
+  for (const l of lines) {
+    const net = round2(l.qty * l.unitPrice * (1 - l.discountRate / 100));
+    total += round2(net * (1 + l.taxRate / 100));
+  }
+  return round2(total);
+}
+
+function cleanLines(input: SalesDocumentInput['lines']): SalesDocumentLine[] {
+  if (!Array.isArray(input) || input.length === 0) throw new ValidationError('يجب إضافة بند واحد على الأقل');
+  assertMaxDocumentLines(input);
+  return input.map((l, i) => {
+    if (!l || !l.itemId || !isUuid(l.itemId)) throw new ValidationError(`الصنف مطلوب فى البند ${i + 1}`);
+    const qty = Number(l.qty);
+    const unitPrice = Number(l.unitPrice);
+    const discountRate = l.discountRate === undefined ? 0 : Number(l.discountRate);
+    const taxRate = l.taxRate === undefined ? 0 : Number(l.taxRate);
+    if (!Number.isFinite(qty) || qty <= 0) throw new ValidationError(`الكمية يجب أن تكون أكبر من صفر فى البند ${i + 1}`);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new ValidationError(`السعر غير صالح فى البند ${i + 1}`);
+    if (!Number.isFinite(discountRate) || discountRate < 0 || discountRate > 100) throw new ValidationError(`نسبة الخصم يجب أن تكون بين 0 و 100 فى البند ${i + 1}`);
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) throw new ValidationError(`نسبة الضريبة يجب أن تكون بين 0 و 100 فى البند ${i + 1}`);
+    return { lineNo: i + 1, itemId: l.itemId, qty, unitPrice, discountRate, taxRate };
+  });
+}
+
+const SELECT_DOCS = `
+  SELECT d.id, d.doc_type, d.doc_no, d.customer_id, c.name_ar AS customer_name, d.doc_date::text AS doc_date,
+         d.valid_until::text AS valid_until, d.status, d.memo, d.total_amount, d.source_id, d.invoice_id,
+         COALESCE((SELECT json_agg(json_build_object('lineNo', l.line_no, 'itemId', l.item_id, 'qty', l.qty,
+                  'unitPrice', l.unit_price, 'discountRate', l.discount_rate, 'taxRate', l.tax_rate) ORDER BY l.line_no)
+                  FROM sales_document_lines l WHERE l.company_id = d.company_id AND l.document_id = d.id), '[]'::json) AS lines
+  FROM sales_documents d
+  LEFT JOIN sales_customers c ON c.company_id = d.company_id AND c.id = d.customer_id`;
+
+function mapDoc(r: any): SalesDocument {
+  const lines = (typeof r.lines === 'string' ? JSON.parse(r.lines) : r.lines || []).map((l: any) => ({
+    lineNo: Number(l.lineNo), itemId: l.itemId, qty: Number(l.qty), unitPrice: Number(l.unitPrice),
+    discountRate: Number(l.discountRate), taxRate: Number(l.taxRate),
+  }));
+  return {
+    id: r.id, docType: r.doc_type, docNo: r.doc_no, customerId: r.customer_id, customerName: r.customer_name ?? null,
+    docDate: r.doc_date, validUntil: r.valid_until ?? null, status: r.status, memo: r.memo ?? null,
+    totalAmount: Number(r.total_amount), sourceId: r.source_id ?? null, invoiceId: r.invoice_id ?? null, lines,
+  };
+}
+
+async function insertDocument(
+  ex: DbExecutor, companyId: string, docType: SalesDocType, input: SalesDocumentInput & { sourceId?: string }, userId?: string
+): Promise<string> {
+  if (!input.customerId || !isUuid(input.customerId)) throw new ValidationError('العميل مطلوب');
+  if (input.docDate && !isDate(input.docDate)) throw new ValidationError('تاريخ المستند غير صالح');
+  if (input.validUntil && !isDate(input.validUntil)) throw new ValidationError('تاريخ الصلاحية غير صالح');
+  const lines = cleanLines(input.lines);
+  const cust = await ex.query<any>(`SELECT is_active FROM sales_customers WHERE company_id = $1 AND id = $2`, [companyId, input.customerId]);
+  if (cust.rows.length === 0 || !cust.rows[0].is_active) throw new ValidationError('العميل غير موجود أو غير نشط');
+  await ex.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`sales_documents:${companyId}:${docType}`]);
+  const cnt = await ex.query<any>(`SELECT COUNT(*)::int AS n FROM sales_documents WHERE company_id = $1 AND doc_type = $2`, [companyId, docType]);
+  const docNo = `${PREFIX[docType]}-${String(Number(cnt.rows[0].n) + 1).padStart(6, '0')}`;
+  const total = computeDocumentTotal(lines);
+  const res = await ex.query<any>(
+    `INSERT INTO sales_documents (company_id, doc_type, doc_no, customer_id, doc_date, valid_until, status, memo, total_amount, source_id, created_by)
+     VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6::date, $7, $8, $9, $10, $11) RETURNING id`,
+    [companyId, docType, docNo, input.customerId, input.docDate || null, input.validUntil || null,
+      docType === 'quotation' ? 'draft' : 'open', input.memo?.trim() || null, total, input.sourceId || null, userId || null]
+  );
+  const id = res.rows[0].id as string;
+  for (const l of lines) {
+    await ex.query(
+      `INSERT INTO sales_document_lines (company_id, document_id, line_no, item_id, qty, unit_price, discount_rate, tax_rate)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [companyId, id, l.lineNo, l.itemId, l.qty, l.unitPrice, l.discountRate, l.taxRate]
+    );
+  }
+  return id;
+}
+
+async function loadOne(ex: DbExecutor, companyId: string, docType: SalesDocType, id: string): Promise<SalesDocument> {
+  if (!isUuid(id)) throw new ValidationError('معرف المستند غير صالح');
+  const res = await ex.query<any>(`${SELECT_DOCS} WHERE d.company_id = $1 AND d.doc_type = $2 AND d.id = $3`, [companyId, docType, id]);
+  if (res.rows.length === 0) throw new NotFoundError(docType === 'quotation' ? 'عرض السعر غير موجود' : 'أمر البيع غير موجود');
+  return mapDoc(res.rows[0]);
+}
+
+export class SalesDocumentService {
+  async list(companyId: string, docType: SalesDocType): Promise<SalesDocument[]> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    return withTenantTransaction(companyId, async (ex) => {
+      const res = await ex.query<any>(`${SELECT_DOCS} WHERE d.company_id = $1 AND d.doc_type = $2 ORDER BY d.created_at DESC LIMIT 500`, [companyId, docType]);
+      return res.rows.map(mapDoc);
+    });
+  }
+
+  async create(companyId: string, docType: SalesDocType, input: SalesDocumentInput, userId?: string): Promise<SalesDocument> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    return withTenantTransaction(companyId, async (ex) => {
+      const id = await insertDocument(ex, companyId, docType, input, userId);
+      return loadOne(ex, companyId, docType, id);
+    });
+  }
+
+  async rejectQuotation(companyId: string, id: string): Promise<SalesDocument> {
+    return this.setStatus(companyId, 'quotation', id, 'draft', 'rejected', 'يمكن رفض عرض السعر وهو فى حالة مسودة فقط');
+  }
+
+  async cancelOrder(companyId: string, id: string): Promise<SalesDocument> {
+    return this.setStatus(companyId, 'order', id, 'open', 'cancelled', 'يمكن إلغاء أمر البيع وهو مفتوح فقط');
+  }
+
+  private async setStatus(companyId: string, docType: SalesDocType, id: string, from: string, to: string, msg: string): Promise<SalesDocument> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    return withTenantTransaction(companyId, async (ex) => {
+      const cur = await loadOne(ex, companyId, docType, id);
+      if (cur.status !== from) throw new ConflictError(msg);
+      await ex.query(`UPDATE sales_documents SET status = $4, updated_at = now() WHERE company_id = $1 AND doc_type = $2 AND id = $3`, [companyId, docType, id, to]);
+      return loadOne(ex, companyId, docType, id);
+    });
+  }
+
+  async convertQuotationToOrder(companyId: string, id: string, userId?: string): Promise<SalesDocument> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    return withTenantTransaction(companyId, async (ex) => {
+      const q = await loadOne(ex, companyId, 'quotation', id);
+      if (q.status !== 'draft') throw new ConflictError('يمكن تحويل عرض السعر وهو فى حالة مسودة فقط');
+      const orderId = await insertDocument(ex, companyId, 'order', {
+        customerId: q.customerId, memo: q.memo || undefined, sourceId: q.id,
+        lines: q.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, discountRate: l.discountRate, taxRate: l.taxRate })),
+      }, userId);
+      await ex.query(`UPDATE sales_documents SET status = 'converted', updated_at = now() WHERE company_id = $1 AND id = $2`, [companyId, id]);
+      return loadOne(ex, companyId, 'order', orderId);
+    });
+  }
+
+  async createInvoiceFromOrder(companyId: string, id: string, userId?: string): Promise<SalesDocument> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    const order = await withTenantTransaction(companyId, (ex) => loadOne(ex, companyId, 'order', id));
+    if (order.status !== 'open') throw new ConflictError('يمكن إنشاء فاتورة من أمر بيع مفتوح فقط');
+    const invoice = await defaultSalesInvoiceService.createInvoice(
+      companyId,
+      {
+        customerId: order.customerId,
+        memo: `أمر بيع ${order.docNo}`,
+        lines: order.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, taxRate: l.taxRate, discountRate: l.discountRate })),
+      },
+      userId
+    );
+    return withTenantTransaction(companyId, async (ex) => {
+      const upd = await ex.query<any>(
+        `UPDATE sales_documents SET status = 'invoiced', invoice_id = $3, updated_at = now()
+         WHERE company_id = $1 AND doc_type = 'order' AND id = $2 AND status = 'open' RETURNING id`,
+        [companyId, id, (invoice as any).id]
+      );
+      if (upd.rows.length === 0) throw new ConflictError('تم تغيير حالة أمر البيع أثناء إنشاء الفاتورة');
+      return loadOne(ex, companyId, 'order', id);
+    });
+  }
+}
+
+export const defaultSalesDocumentService = new SalesDocumentService();

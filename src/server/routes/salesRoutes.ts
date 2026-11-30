@@ -9,6 +9,7 @@ import { defaultSalesReturnService } from '../sales/salesReturnService.js';
 import { defaultArAgingService } from '../sales/arAgingService.js';
 import { defaultCustomerStatementService } from '../sales/customerStatementService.js';
 import { defaultTaxCodeService } from '../sales/taxCodeService.js';
+import { defaultSalesDocumentService, SalesDocType } from '../sales/salesDocumentService.js';
 import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
@@ -503,5 +504,115 @@ salesRoutes.put(
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
     const taxCode = await defaultTaxCodeService.setActive(companyId, req.params.id, req.body?.isActive);
     return res.status(200).json({ status: 'ok', taxCode });
+  })
+);
+
+salesRoutes.get(
+  '/quotations',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
+    const documents = await defaultSalesDocumentService.list(companyId, 'quotation' as SalesDocType);
+    return res.status(200).json({ status: 'ok', documents });
+  })
+);
+
+salesRoutes.post(
+  '/quotations',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'docDate', 'validUntil', 'memo', 'lines'], 'عرض السعر');
+    for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
+      assertOnlyKnownFields(l || {}, ['itemId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند عرض السعر');
+    }
+    const { customerId, docDate, validUntil, memo, lines } = req.body || {};
+    const document = await defaultSalesDocumentService.create(companyId, 'quotation' as SalesDocType, { customerId, docDate, validUntil, memo, lines }, user.id);
+    return res.status(201).json({ status: 'ok', document });
+  })
+);
+
+salesRoutes.post(
+  '/quotations/:id/convert',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId'], 'الطلب');
+    const document = await defaultSalesDocumentService.convertQuotationToOrder(companyId, req.params.id, user.id);
+    return res.status(200).json({ status: 'ok', document });
+  })
+);
+
+salesRoutes.post(
+  '/quotations/:id/reject',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId'], 'الطلب');
+    const document = await defaultSalesDocumentService.rejectQuotation(companyId, req.params.id);
+    return res.status(200).json({ status: 'ok', document });
+  })
+);
+
+salesRoutes.get(
+  '/orders',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
+    const documents = await defaultSalesDocumentService.list(companyId, 'order' as SalesDocType);
+    return res.status(200).json({ status: 'ok', documents });
+  })
+);
+
+salesRoutes.post(
+  '/orders',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'docDate', 'validUntil', 'memo', 'lines'], 'أمر البيع');
+    for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
+      assertOnlyKnownFields(l || {}, ['itemId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند أمر البيع');
+    }
+    const { customerId, docDate, validUntil, memo, lines } = req.body || {};
+    const document = await defaultSalesDocumentService.create(companyId, 'order' as SalesDocType, { customerId, docDate, validUntil, memo, lines }, user.id);
+    return res.status(201).json({ status: 'ok', document });
+  })
+);
+
+salesRoutes.post(
+  '/orders/:id/invoice',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId'], 'الطلب');
+    const document = await defaultSalesDocumentService.createInvoiceFromOrder(companyId, req.params.id, user.id);
+    return res.status(200).json({ status: 'ok', document });
+  })
+);
+
+salesRoutes.post(
+  '/orders/:id/cancel',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId'], 'الطلب');
+    const document = await defaultSalesDocumentService.cancelOrder(companyId, req.params.id);
+    return res.status(200).json({ status: 'ok', document });
   })
 );

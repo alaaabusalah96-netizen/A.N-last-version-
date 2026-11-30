@@ -20,6 +20,7 @@ import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 import { SalesReturnsPanel } from './SalesReturnsPanel.js';
 import { CustomerStatementPanel } from './CustomerStatementPanel.js';
 import { TaxCodesPanel } from './TaxCodesPanel.js';
+import { SalesDocumentsPanel } from './SalesDocumentsPanel.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
 import { useConfirm } from '../ui/useConfirm.js';
 
@@ -57,7 +58,7 @@ interface SalesWorkspaceProps {
   userRole?: string;
 }
 
-type SalesTab = 'customers' | 'deliveries' | 'invoices' | 'collections' | 'returns' | 'aging' | 'statement' | 'taxcodes';
+type SalesTab = 'customers' | 'deliveries' | 'invoices' | 'collections' | 'returns' | 'aging' | 'statement' | 'taxcodes' | 'quotations' | 'orders';
 
 function sumCollectionLines(rows: Array<{ amount: string }>): number {
   let t = 0;
@@ -828,6 +829,30 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           <FileText className="w-4 h-4" />
           <span>رموز الضريبة</span>
         </button>
+        <button
+          onClick={() => setActiveTab('quotations')}
+          data-testid="tab-quotations"
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+            activeTab === 'quotations'
+              ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>عروض الأسعار</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('orders')}
+          data-testid="tab-orders"
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+            activeTab === 'orders'
+              ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>أوامر البيع</span>
+        </button>
       </div>
 
       {/* Tab 1: Customers */}
@@ -1163,6 +1188,14 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           invoices={invoices}
           warehouses={warehouses}
         />
+      )}
+
+      {activeTab === 'quotations' && (
+        <SalesDocumentsPanel companyId={selectedCompanyId} docType="quotation" customers={customers} items={items} canWrite={canWrite} />
+      )}
+
+      {activeTab === 'orders' && (
+        <SalesDocumentsPanel companyId={selectedCompanyId} docType="order" customers={customers} items={items} canWrite={canWrite} onInvoiceCreated={loadData} />
       )}
 
       {activeTab === 'taxcodes' && (

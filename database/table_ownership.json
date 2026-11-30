@@ -350,6 +350,16 @@
     "reason": "Per-company named tax rates selectable on invoice lines"
   },
   {
+    "table": "sales_documents",
+    "scope": "tenant",
+    "reason": "Sales quotations and sales orders (pre-invoice documents, no GL effect)"
+  },
+  {
+    "table": "sales_document_lines",
+    "scope": "tenant",
+    "reason": "Lines of sales quotations and sales orders"
+  },
+  {
     "table": "sales_customers",
     "scope": "tenant",
     "reason": "Per-company sales customers master"
