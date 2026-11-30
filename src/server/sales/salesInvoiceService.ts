@@ -143,6 +143,11 @@ export class SalesInvoiceService {
             throw new ValidationError('نسبة الضريبة يجب أن تكون بين 0 و 100');
           }
         }
+        if (line.discountRate !== undefined && line.discountRate !== null) {
+          if (typeof line.discountRate !== 'number' || !Number.isFinite(line.discountRate) || line.discountRate < 0 || line.discountRate > 100) {
+            throw new ValidationError('نسبة الخصم يجب أن تكون بين 0 و 100');
+          }
+        }
         if (line.deliveryLineId) {
           if (seenDeliveryLines.has(line.deliveryLineId)) {
             throw new ValidationError('لا يمكن تكرار نفس بند إذن التسليم في نفس الفاتورة');

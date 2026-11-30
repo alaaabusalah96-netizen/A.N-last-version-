@@ -50,6 +50,8 @@ export interface ComputedInvoiceTotals {
   lines: Array<
     CreateSalesInvoiceLineInput & {
       taxRate: number;
+      discountRate: number;
+      listPrice: number | null;
       lineSubtotal: string;
       taxAmount: string;
       lineTotal: string;
@@ -64,7 +66,11 @@ export function computeSalesInvoiceTotals(lines: CreateSalesInvoiceLineInput[]):
 
   const computedLines = lines.map((l, idx) => {
     const qty = l.qty;
-    const unitPrice = l.unitPrice;
+    // The net price (after the line discount) is what gets stored as unit_price and posted.
+    const discountRate = Number(toDecimal(l.discountRate ?? 0, 2));
+    const listUnits = toMinorUnits(l.unitPrice, 4);
+    const netUnits = discountRate > 0 ? listUnits - percentOfMinorUnits(listUnits, discountRate) : listUnits;
+    const unitPrice = discountRate > 0 ? Number(fromMinorUnits(netUnits, 4)) : l.unitPrice;
     const lineSubUnits = multiplyToMinorUnits(qty, 4, unitPrice, 4, MONEY_SCALE);
     const taxRate = toDecimal(l.taxRate ?? 0, 2);
     const lineTaxUnits = percentOfMinorUnits(lineSubUnits, taxRate);
@@ -75,7 +81,10 @@ export function computeSalesInvoiceTotals(lines: CreateSalesInvoiceLineInput[]):
 
     return {
       ...l,
+      unitPrice,
       taxRate,
+      discountRate,
+      listPrice: discountRate > 0 ? l.unitPrice : null,
       lineSubtotal: fromMinorUnits(lineSubUnits, MONEY_SCALE),
       taxAmount: fromMinorUnits(lineTaxUnits, MONEY_SCALE),
       lineTotal: fromMinorUnits(lineTotalUnits, MONEY_SCALE),
@@ -163,6 +172,8 @@ function mapLineRow(row: any): SalesInvoiceLine {
     qty: toDecimal(row.qty ?? 0, 4),
     unitPrice: toDecimal(row.unit_price ?? 0, 4),
     taxRate: toDecimal(row.tax_rate ?? 0, 2),
+    discountRate: toDecimal(row.discount_rate ?? 0, 2),
+    listPrice: row.list_price !== undefined && row.list_price !== null ? toDecimal(row.list_price, 4) : null,
     taxAmount: toMoney(fromMinorUnits(taxAmountUnits, MONEY_SCALE)),
     lineTotal: toMoney(fromMinorUnits(lineTotalUnits, MONEY_SCALE)),
     netAmount: toMoney(fromMinorUnits(netUnits, MONEY_SCALE)),
@@ -223,7 +234,7 @@ export class SalesInvoiceRepository {
       const linesSql = `
         SELECT 
           l.id, l.invoice_id, l.company_id, l.item_id, l.delivery_line_id, l.qty, l.unit_price,
-          l.tax_rate, l.tax_amount, l.line_total, l.cogs_cost, l.line_no,
+          l.tax_rate, l.tax_amount, l.line_total, l.cogs_cost, l.line_no, l.list_price, l.discount_rate,
           i.code as item_code, i.name_ar as item_name_ar, i.uom as item_uom
         FROM sales_invoice_lines l
         INNER JOIN inv_items i ON i.id = l.item_id AND i.company_id = l.company_id
@@ -297,14 +308,16 @@ export class SalesInvoiceRepository {
             line.taxRate,
             line.taxAmount,
             line.lineTotal,
-            line.lineNo
+            line.lineNo,
+            line.listPrice,
+            line.discountRate
           );
-          tuples.push(`($1, $2, $${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7}, $${o + 8})`);
+          tuples.push(`($1, $2, $${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7}, $${o + 8}, $${o + 9}, $${o + 10})`);
         }
         await executor.query(
           `INSERT INTO sales_invoice_lines (
              company_id, invoice_id, item_id, delivery_line_id, qty, unit_price,
-             tax_rate, tax_amount, line_total, line_no
+             tax_rate, tax_amount, line_total, line_no, list_price, discount_rate
            )
            VALUES ${tuples.join(', ')}`,
           params

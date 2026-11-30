@@ -181,7 +181,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   const [invDate, setInvDate] = useState(() => getLocalTodayDateString());
   const [invDueDate, setInvDueDate] = useState('');
   const [invMemo, setInvMemo] = useState('');
-  const [invLines, setInvLines] = useState<{ itemId: string; deliveryLineId?: string; qty: number; unitPrice: number; taxRate: number }[]>([
+  const [invLines, setInvLines] = useState<{ itemId: string; deliveryLineId?: string; qty: number; unitPrice: number; taxRate: number; discountRate?: number }[]>([
     { itemId: '', qty: 1, unitPrice: 0, taxRate: 0 },
   ]);
 
@@ -475,6 +475,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       return;
     }
     if (validLines.some((l) => l.taxRate < 0 || l.taxRate > 100)) { setModalError('نسبة الضريبة يجب أن تكون بين 0 و100'); return; }
+    if (validLines.some((l) => (l.discountRate ?? 0) < 0 || (l.discountRate ?? 0) > 100)) { setModalError('نسبة الخصم يجب أن تكون بين 0 و100'); return; }
     if (validLines.some((l) => !(l.unitPrice >= 0))) { setModalError('سعر البند غير صالح'); return; }
     if (validLines.some((l) => l.unitPrice === 0) && !(await askConfirm('تنبيه: في بند سعره صفر. الفاتورة بدون قيمة لهذا البند. هل تريد المتابعة؟'))) return;
     setActionLoading(true);
@@ -1543,6 +1544,22 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                         setInvLines(updated);
                       }}
                       className="w-24 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      placeholder="خصم %"
+                      title="نسبة خصم البند (%) من سعر القائمة"
+                      value={line.discountRate ?? 0}
+                      onChange={(e) => {
+                        const updated = [...invLines];
+                        updated[idx].discountRate = parseFloat(e.target.value) || 0;
+                        setInvLines(updated);
+                      }}
+                      className="w-20 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
+                      data-testid="inv-line-discount"
                     />
                     <input
                       type="number"

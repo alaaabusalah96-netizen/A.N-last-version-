@@ -108,6 +108,8 @@ export interface SalesInvoiceLine {
   qty: number;
   unitPrice: number;
   taxRate: number;
+  discountRate?: number;
+  listPrice?: number | null;
   taxAmount: number;
   lineTotal: number;
   netAmount?: number;
@@ -226,6 +228,8 @@ export interface CreateSalesInvoiceLineInput {
   qty: number;
   unitPrice: number;
   taxRate?: number;
+  /** Percent discount on the list price (0-100). unitPrice is the list price when a discount is given. */
+  discountRate?: number;
 }
 
 export interface CreateSalesInvoiceInput {
