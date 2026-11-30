@@ -557,7 +557,7 @@ salesRoutes.post(
     const companyId = (req.body?.companyId as string) || '';
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
     assertOnlyKnownFields(req.body || {}, ['companyId'], 'الطلب');
-    const document = await defaultSalesDocumentService.rejectQuotation(companyId, req.params.id);
+    const document = await defaultSalesDocumentService.rejectQuotation(companyId, req.params.id, user.id);
     return res.status(200).json({ status: 'ok', document });
   })
 );
@@ -612,7 +612,7 @@ salesRoutes.post(
     const companyId = (req.body?.companyId as string) || '';
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
     assertOnlyKnownFields(req.body || {}, ['companyId'], 'الطلب');
-    const document = await defaultSalesDocumentService.cancelOrder(companyId, req.params.id);
+    const document = await defaultSalesDocumentService.cancelOrder(companyId, req.params.id, user.id);
     return res.status(200).json({ status: 'ok', document });
   })
 );

@@ -4,6 +4,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../http/errors.js
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
 import { defaultSalesInvoiceService } from './salesInvoiceService.js';
 import { computeSalesInvoiceTotals } from './salesInvoiceRepository.js';
+import { defaultAuditService } from '../audit/auditService.js';
 
 export type SalesDocType = 'quotation' | 'order';
 
@@ -132,6 +133,13 @@ async function loadOne(ex: DbExecutor, companyId: string, docType: SalesDocType,
   return mapDoc(res.rows[0]);
 }
 
+async function auditDoc(ex: DbExecutor, companyId: string, userId: string | undefined, action: string, id: string, metadata: Record<string, unknown>): Promise<void> {
+  await defaultAuditService.record(
+    { actorUserId: userId || null, companyId, action, entityType: 'sales_documents', entityId: id, metadata },
+    { executor: ex }
+  );
+}
+
 export class SalesDocumentService {
   async list(companyId: string, docType: SalesDocType): Promise<SalesDocument[]> {
     if (!companyId) throw new ValidationError('companyId is required');
@@ -145,19 +153,21 @@ export class SalesDocumentService {
     if (!companyId) throw new ValidationError('companyId is required');
     return withTenantTransaction(companyId, async (ex) => {
       const id = await insertDocument(ex, companyId, docType, input, userId);
-      return loadOne(ex, companyId, docType, id);
+      const created = await loadOne(ex, companyId, docType, id);
+      await auditDoc(ex, companyId, userId, docType === 'quotation' ? 'SALES_QUOTATION_CREATE' : 'SALES_ORDER_CREATE', id, { docNo: created.docNo, total: created.totalAmount });
+      return created;
     });
   }
 
-  async rejectQuotation(companyId: string, id: string): Promise<SalesDocument> {
-    return this.setStatus(companyId, 'quotation', id, 'draft', 'rejected', 'يمكن رفض عرض السعر وهو فى حالة مسودة فقط');
+  async rejectQuotation(companyId: string, id: string, userId?: string): Promise<SalesDocument> {
+    return this.setStatus(companyId, 'quotation', id, 'draft', 'rejected', 'يمكن رفض عرض السعر وهو فى حالة مسودة فقط', userId);
   }
 
-  async cancelOrder(companyId: string, id: string): Promise<SalesDocument> {
-    return this.setStatus(companyId, 'order', id, 'open', 'cancelled', 'يمكن إلغاء أمر البيع وهو مفتوح فقط');
+  async cancelOrder(companyId: string, id: string, userId?: string): Promise<SalesDocument> {
+    return this.setStatus(companyId, 'order', id, 'open', 'cancelled', 'يمكن إلغاء أمر البيع وهو مفتوح فقط', userId);
   }
 
-  private async setStatus(companyId: string, docType: SalesDocType, id: string, from: string, to: string, msg: string): Promise<SalesDocument> {
+  private async setStatus(companyId: string, docType: SalesDocType, id: string, from: string, to: string, msg: string, userId?: string): Promise<SalesDocument> {
     if (!companyId) throw new ValidationError('companyId is required');
     return withTenantTransaction(companyId, async (ex) => {
       await loadOne(ex, companyId, docType, id);
@@ -166,6 +176,7 @@ export class SalesDocumentService {
         [companyId, docType, id, to, from]
       );
       if (upd.rows.length === 0) throw new ConflictError(msg);
+      await auditDoc(ex, companyId, userId, to === 'rejected' ? 'SALES_QUOTATION_REJECT' : 'SALES_ORDER_CANCEL', id, { from, to });
       return loadOne(ex, companyId, docType, id);
     });
   }
@@ -186,6 +197,7 @@ export class SalesDocumentService {
         customerId: q.customerId, memo: q.memo || undefined, sourceId: q.id,
         lines: q.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, discountRate: l.discountRate, taxRate: l.taxRate })),
       }, userId);
+      await auditDoc(ex, companyId, userId, 'SALES_QUOTATION_CONVERT', id, { orderId });
       return loadOne(ex, companyId, 'order', orderId);
     });
   }
@@ -213,6 +225,7 @@ export class SalesDocumentService {
         userId
       );
       await ex.query(`UPDATE sales_documents SET invoice_id = $3 WHERE company_id = $1 AND id = $2`, [companyId, id, (invoice as any).id]);
+      await auditDoc(ex, companyId, userId, 'SALES_ORDER_INVOICE', id, { invoiceId: (invoice as any).id });
       return loadOne(ex, companyId, 'order', id);
     });
   }

@@ -44,6 +44,8 @@ async function main() {
   await check('R3: 3 concurrent invoice creations from one order -> exactly 1 succeeds', inv.filter((r) => r.status === 'fulfilled').length === 1, inv.map((r) => r.status).join(','));
   const n2 = await withTenantTransaction(cid, async (tx) => Number((await tx.query<any>('SELECT count(*)::int n FROM sales_invoices WHERE company_id = $1', [cid])).rows[0].n));
   await check('R4: exactly one sales invoice row exists in the company', n2 === 1, `n=${n2}`);
+  const au = await withTenantTransaction(cid, async (tx) => (await tx.query<any>("SELECT action FROM audit_logs WHERE company_id = $1 AND entity_type = 'sales_documents'", [cid])).rows.map((r: any) => r.action).sort());
+  await check('R5: audit log has create, convert and invoice records, each exactly once', ['SALES_ORDER_INVOICE', 'SALES_QUOTATION_CONVERT', 'SALES_QUOTATION_CREATE'].every((a) => au.filter((x: string) => x === a).length === 1), au.join(','));
   console.log('[verify:sales-doc-race] done');
   await closeAllExecutors();
   process.exit(summary().exitCode);
