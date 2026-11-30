@@ -8,8 +8,7 @@ async function main() {
   const check = (name: string, ok: boolean) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); ok ? passed++ : failed++; };
   try {
     await client.query('BEGIN');
-    const c = await client.query(`SELECT id FROM companies LIMIT 1`);
-    if (!c.rows[0]) { console.log('BLOCKED no company'); process.exit(2); }
+    const c = await client.query(`INSERT INTO companies (code, name_ar) VALUES ('DRAFTNO-1', 'draft no test') RETURNING id`);
     const cid = c.rows[0].id;
     await client.query("SELECT set_config('app.current_tenant_id', $1, true)", [cid]);
     const a = await allocateDraftNo(client as any, cid, 'sales_invoice_draft', 'DRF-SINV');
