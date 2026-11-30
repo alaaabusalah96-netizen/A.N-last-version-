@@ -8,6 +8,7 @@ const MAX_LINES = 100;
 
 interface Props {
   companyId: string;
+  orgUnitId?: string;
   canWrite: boolean;
   canPost: boolean;
   invoices: any[];
@@ -46,7 +47,7 @@ const ReturnLineRow = React.memo(function ReturnLineRow({ idx, line, qty, onQty 
 
 const STATUS_AR: Record<string, string> = { draft: 'مسودة', posted: 'مرحّل بالـ GL', cancelled: 'ملغى' };
 
-export function SalesReturnsPanel({ companyId, canWrite, canPost, invoices, warehouses }: Props) {
+export function SalesReturnsPanel({ companyId, orgUnitId, canWrite, canPost, invoices, warehouses }: Props) {
   const [returns, setReturns] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -124,6 +125,7 @@ export function SalesReturnsPanel({ companyId, canWrite, canPost, invoices, ware
           companyId,
           customerId: inv.customerId,
           invoiceId,
+          orgUnitId: orgUnitId || undefined,
           warehouseId,
           returnDate,
           reason: reason || undefined,

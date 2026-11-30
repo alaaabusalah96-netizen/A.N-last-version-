@@ -39,6 +39,7 @@ export interface SupplierPayment {
 }
 
 export interface CreateSupplierPaymentInput {
+  orgUnitId?: string | null;
   supplierId: string;
   /** Legacy single-invoice form (invoiceId + amount). Ignored when lines is given. */
   invoiceId?: string;

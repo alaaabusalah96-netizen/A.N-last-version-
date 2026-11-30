@@ -1,4 +1,5 @@
 import { defaultInvoiceRepository, InvoiceRepository } from './invoiceRepository.js';
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultSupplierRepository, SupplierRepository } from './supplierRepository.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
 import { defaultJournalRepository, JournalRepository } from '../accounting/journalRepository.js';
@@ -182,6 +183,7 @@ export class InvoiceService {
         actorId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'purch_supplier_invoices', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {
@@ -561,6 +563,7 @@ export class InvoiceService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'purch_supplier_invoices', invoiceId),
           memo: `ترحيل فاتورة مورد رقم ${invoiceNo} (فاتورة رقم: ${invoice.supplierInvoiceNo})`,
           lines: jeLines,
         },

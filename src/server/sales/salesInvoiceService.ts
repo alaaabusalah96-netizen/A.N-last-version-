@@ -3,6 +3,7 @@ import {
   defaultSalesInvoiceRepository,
   multiplyToMinorUnits,
 } from './salesInvoiceRepository.js';
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
@@ -203,6 +204,7 @@ export class SalesInvoiceService {
         actorUserId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'sales_invoices', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {
@@ -677,6 +679,7 @@ export class SalesInvoiceService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'sales_invoices', id),
           memo: `ترحيل فاتورة مبيعات رقم ${invoiceNo} للعميل ${invoice.customerNameAr || invoice.customerId}`,
           lines,
         },
@@ -912,6 +915,7 @@ export class SalesInvoiceService {
           companyId,
           {
             entryDate: today,
+            orgUnitId: await resolveDocOrgUnit(tx, companyId, 'sales_invoices', invoiceId),
             memo: `عكس تكلفة البضاعة المباعة (COGS) للفاتورة ${invoiceId} — ${reason}`,
             lines: [
               {

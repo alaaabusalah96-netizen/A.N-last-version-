@@ -1,3 +1,4 @@
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultPurchReturnRepository, PurchReturnRepository, PurchReturnHeader, CreatePurchReturnInput } from './purchReturnRepository.js';
 import { defaultSupplierRepository, SupplierRepository } from './supplierRepository.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
@@ -193,6 +194,7 @@ export class PurchReturnService {
         actorId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'purch_returns', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {
@@ -431,6 +433,7 @@ export class PurchReturnService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'purch_returns', returnId),
           memo: `ترحيل مرتجع مشتريات رقم ${returnNo} (مورد: ${ret.supplierNameAr || ret.supplierId})`,
           lines: [
             {

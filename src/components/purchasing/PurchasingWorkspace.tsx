@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { BranchSelect } from '../ui/BranchSelect.js';
 import {
   ShoppingBag,
   Users,
@@ -237,6 +238,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const [askConfirm, confirmDialog] = useConfirm();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  const [docBranch, setDocBranch] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'suppliers' | 'po' | 'grn' | 'invoices' | 'match' | 'returns' | 'ap' | 'payments'>('suppliers');
 
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
@@ -439,6 +441,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           supplierId: returnSupplierId,
           warehouseId: returnWarehouseId,
           grnId: returnGrnId,
@@ -512,6 +515,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           supplierId: paySupplierId,
           lines: payLines.map((l) => ({ invoiceId: l.invoiceId, amount: Number(l.amount) })),
           registerId: payRegisterId,
@@ -644,6 +648,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         method: 'POST',
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           supplierId: invSupplierId,
           supplierInvoiceNo: invSupplierInvoiceNo,
           invoiceDate: invDate || undefined,
@@ -1100,6 +1105,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           supplierId: grnSupplierId,
           warehouseId: grnWarehouseId,
           memo: grnMemo,
@@ -1179,6 +1185,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               ))}
             </select>
           </div>
+          <BranchSelect companyId={selectedCompanyId} value={docBranch} onChange={setDocBranch} />
 
           <button
             onClick={loadData}

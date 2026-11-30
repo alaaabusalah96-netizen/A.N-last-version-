@@ -52,6 +52,7 @@ export interface CreatePurchReturnLineInput {
 }
 
 export interface CreatePurchReturnInput {
+  orgUnitId?: string | null;
   supplierId: string;
   warehouseId: string;
   grnId: string;

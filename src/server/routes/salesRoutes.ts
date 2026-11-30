@@ -151,7 +151,8 @@ salesRoutes.post(
     const { customerId, warehouseId, deliveryDate, memo, lines } = req.body || {};
     const delivery = await defaultSalesDeliveryService.createDelivery(
       companyId,
-      { customerId, warehouseId, deliveryDate, memo, lines },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, customerId, warehouseId, deliveryDate, memo, lines },
       user.id
     );
     return res.status(201).json({ status: 'ok', delivery });
@@ -233,14 +234,15 @@ salesRoutes.post(
     const user = req.user!;
     const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
-    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'deliveryId', 'invoiceDate', 'dueDate', 'memo', 'lines'], 'الفاتورة');
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'deliveryId', 'invoiceDate', 'dueDate', 'memo', 'lines', 'orgUnitId'], 'الفاتورة');
     for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
       assertOnlyKnownFields(l || {}, ['itemId', 'deliveryLineId', 'qty', 'unitPrice', 'taxRate'], 'بند الفاتورة');
     }
     const { customerId, deliveryId, invoiceDate, dueDate, memo, lines } = req.body || {};
     const invoice = await defaultSalesInvoiceService.createInvoice(
       companyId,
-      { customerId, deliveryId, invoiceDate, dueDate, memo, lines },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, customerId, deliveryId, invoiceDate, dueDate, memo, lines },
       user.id
     );
     return res.status(201).json({ status: 'ok', invoice });
@@ -327,7 +329,8 @@ salesRoutes.post(
     const { customerId, invoiceId, lines, registerId, collectionDate, amount, reference, memo } = req.body || {};
     const collection = await defaultSalesCollectionService.createCollection(
       companyId,
-      { customerId, invoiceId, lines, registerId, collectionDate, amount, reference, memo },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, customerId, invoiceId, lines, registerId, collectionDate, amount, reference, memo },
       user.id
     );
     return res.status(201).json({ status: 'ok', collection });
@@ -399,7 +402,8 @@ salesRoutes.post(
     const { customerId, invoiceId, warehouseId, returnDate, reason, memo, lines } = req.body || {};
     const salesReturn = await defaultSalesReturnService.createReturn(
       companyId,
-      { customerId, invoiceId, warehouseId, returnDate, reason, memo, lines },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, customerId, invoiceId, warehouseId, returnDate, reason, memo, lines },
       user.id
     );
     return res.status(201).json({ status: 'ok', return: salesReturn });

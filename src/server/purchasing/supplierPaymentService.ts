@@ -1,3 +1,4 @@
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultSupplierPaymentRepository, SupplierPaymentRepository, SupplierPayment, CreateSupplierPaymentInput } from './supplierPaymentRepository.js';
 import { defaultCashRegisterRepository, CashRegisterRepository } from '../cash/cashRegisterRepository.js';
 import { defaultCashRegisterService, CashRegisterService } from '../cash/cashRegisterService.js';
@@ -136,6 +137,7 @@ export class SupplierPaymentService {
         actorId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'purch_supplier_payments', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {
@@ -265,6 +267,7 @@ export class SupplierPaymentService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'purch_supplier_payments', paymentId),
           memo: `ترحيل سند سداد مورد رقم ${paymentNo} من صندوق ${regLocked.nameAr} (مورد: ${payment.supplierNameAr})`,
           lines: [
             ...payLines.map((l) => ({

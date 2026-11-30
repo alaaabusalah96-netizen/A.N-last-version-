@@ -1,3 +1,4 @@
+import { setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { SalesDeliveryRepository, defaultSalesDeliveryRepository } from './salesDeliveryRepository.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
 import { StockRepository, defaultStockRepository } from '../inventory/stockRepository.js';
@@ -78,6 +79,7 @@ export class SalesDeliveryService {
         actorUserId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'sales_delivery_notes', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {

@@ -125,7 +125,8 @@ purchasingRoutes.post(
     const { supplierId, warehouseId, memo, lines, poId, purchaseOrderId } = req.body;
     const grn = await defaultGrnService.createGrn(
       companyId,
-      { supplierId, warehouseId, memo, lines, poId, purchaseOrderId } as any,
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, supplierId, warehouseId, memo, lines, poId, purchaseOrderId } as any,
       user.id
     );
 
@@ -346,7 +347,8 @@ purchasingRoutes.post(
     const { supplierId, supplierInvoiceNo, invoiceDate, dueDate, memo, lines } = req.body || {};
     const invoice = await defaultInvoiceService.createInvoice(
       companyId,
-      { supplierId, supplierInvoiceNo, invoiceDate, dueDate, memo, lines },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, supplierId, supplierInvoiceNo, invoiceDate, dueDate, memo, lines },
       user.id
     );
 
@@ -547,7 +549,8 @@ purchasingRoutes.post(
     const { supplierId, warehouseId, grnId, invoiceId, returnDate, reason, memo, lines } = req.body || {};
     const purchaseReturn = await defaultPurchReturnService.createReturn(
       companyId,
-      { supplierId, warehouseId, grnId, invoiceId, returnDate, reason, memo, lines },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, supplierId, warehouseId, grnId, invoiceId, returnDate, reason, memo, lines },
       user.id
     );
     return res.status(201).json({ status: 'ok', purchaseReturn });
@@ -670,7 +673,8 @@ purchasingRoutes.post(
     const { supplierId, invoiceId, lines, registerId, paymentDate, amount, reference, memo } = req.body || {};
     const payment = await defaultSupplierPaymentService.createPayment(
       companyId,
-      { supplierId, invoiceId, lines, registerId, paymentDate, amount, reference, memo },
+      {
+        orgUnitId: (req.body && req.body.orgUnitId) || null, supplierId, invoiceId, lines, registerId, paymentDate, amount, reference, memo },
       user.id
     );
     return res.status(201).json({ status: 'ok', payment });

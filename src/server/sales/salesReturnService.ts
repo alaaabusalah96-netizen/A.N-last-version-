@@ -1,3 +1,4 @@
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { SalesReturnRepository, defaultSalesReturnRepository, PersistSalesReturnLineData } from './salesReturnRepository.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
@@ -375,6 +376,7 @@ export class SalesReturnService {
         actorUserId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'sales_returns', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {
@@ -672,6 +674,7 @@ export class SalesReturnService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'sales_returns', id),
           memo: `ترحيل مرتجع مبيعات رقم ${returnNo} للعميل ${ret.customerNameAr || ret.customerId} (فاتورة ${ret.invoiceNo || ret.invoiceId})`,
           lines: jeLines,
         },

@@ -57,6 +57,7 @@ export interface CreateGrnLineInput {
 }
 
 export interface CreateGrnInput {
+  orgUnitId?: string | null;
   supplierId: string;
   warehouseId: string;
   memo?: string;
@@ -157,6 +158,7 @@ export interface CreateSupplierInvoiceLineInput {
 }
 
 export interface CreateSupplierInvoiceInput {
+  orgUnitId?: string | null;
   supplierId: string;
   supplierInvoiceNo: string;
   invoiceDate?: string;

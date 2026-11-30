@@ -1,4 +1,5 @@
 import { defaultGrnRepository, GrnRepository } from './grnRepository.js';
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultSupplierRepository, SupplierRepository } from './supplierRepository.js';
 import { defaultWarehouseRepository, WarehouseRepository } from '../inventory/warehouseRepository.js';
 import { defaultItemRepository, ItemRepository } from '../inventory/itemRepository.js';
@@ -186,6 +187,7 @@ export class GrnService {
       }
 
       const grn = await this.grnRepo.createDraft(companyId, input, actorId, tx);
+      await setDocOrgUnit(tx, companyId, 'purch_grn', grn.id, (input as any).orgUnitId);
 
       if (poId) {
         await tx.query(
@@ -448,6 +450,7 @@ export class GrnService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'purch_grn', grnId),
           memo: `ترحيل سند استلام بضائع رقم ${grnNo}`,
           lines: [
             { accountId: gl.inventoryAccountId, debit: totalAmount, credit: 0, lineMemo: `استلام مخزون سند ${grnNo}` },

@@ -1,3 +1,4 @@
+import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { SalesCollectionRepository, defaultSalesCollectionRepository } from './salesCollectionRepository.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
 import { toMoney } from '../lib/numeric.js';
@@ -102,6 +103,7 @@ export class SalesCollectionService {
         actorUserId,
         tx
       );
+      await setDocOrgUnit(tx, companyId, 'sales_collections', created.id, (input as any).orgUnitId);
 
       await this.auditService.record(
         {
@@ -245,6 +247,7 @@ export class SalesCollectionService {
         companyId,
         {
           entryDate,
+          orgUnitId: await resolveDocOrgUnit(tx, companyId, 'sales_collections', id),
           memo: `ترحيل سند تحصيل نقدي رقم ${collectionNo} من العميل ${collection.customerNameAr || collection.customerId}`,
           lines,
         },

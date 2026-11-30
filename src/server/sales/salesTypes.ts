@@ -86,6 +86,7 @@ export interface CreateDeliveryLineInput {
 }
 
 export interface CreateDeliveryInput {
+  orgUnitId?: string | null;
   customerId: string;
   warehouseId: string;
   deliveryDate?: string;
@@ -207,6 +208,7 @@ export interface CreateSalesReturnLineInput {
 }
 
 export interface CreateSalesReturnInput {
+  orgUnitId?: string | null;
   customerId: string;
   invoiceId: string;
   warehouseId: string;
@@ -225,6 +227,7 @@ export interface CreateSalesInvoiceLineInput {
 }
 
 export interface CreateSalesInvoiceInput {
+  orgUnitId?: string | null;
   customerId: string;
   deliveryId?: string;
   invoiceDate?: string;
@@ -271,6 +274,7 @@ export interface SalesCollection {
 }
 
 export interface CreateSalesCollectionInput {
+  orgUnitId?: string | null;
   customerId: string;
   /** Legacy single-invoice form (invoiceId + amount). Ignored when lines is given. */
   invoiceId?: string;

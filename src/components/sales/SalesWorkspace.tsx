@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BranchSelect } from '../ui/BranchSelect.js';
 import {
   Users,
   Truck,
@@ -119,6 +120,7 @@ const CollectionLineRow = React.memo(function CollectionLineRow({
 export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  const [docBranch, setDocBranch] = useState<string>('');
   const [activeTab, setActiveTab] = useState<SalesTab>('customers');
   const [editingCustomer, setEditingCustomer] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
@@ -385,6 +387,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           customerId: delCustomerId,
           warehouseId: delWarehouseId,
           deliveryDate: delDate,
@@ -458,6 +461,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           customerId: invCustomerId,
           deliveryId: invDeliveryId || undefined,
           invoiceDate: invDate,
@@ -537,6 +541,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId: selectedCompanyId,
+          orgUnitId: docBranch || undefined,
           customerId: colCustomerId,
           lines: payloadLines,
           registerId: colRegisterId,
@@ -624,6 +629,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
               ))}
             </select>
           </div>
+          <BranchSelect companyId={selectedCompanyId} value={docBranch} onChange={setDocBranch} />
 
           {canWrite && (
             <div className="flex items-center gap-2">
@@ -1102,6 +1108,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       {activeTab === 'returns' && (
         <SalesReturnsPanel
           companyId={selectedCompanyId}
+          orgUnitId={docBranch}
           canWrite={canWrite}
           canPost={canPost}
           invoices={invoices}
