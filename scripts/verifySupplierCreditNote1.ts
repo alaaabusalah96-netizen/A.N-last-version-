@@ -178,6 +178,15 @@ async function run() {
       )
     );
 
+    const notesBeforeAp = await sql.query(`SELECT COUNT(*)::int AS n FROM purch_supplier_credit_notes WHERE company_id = $1`, [companyId]);
+    const apRefused = await expectValidation(
+      defaultSupplierCreditApplicationService.issueCreditNote(companyId, { invoiceId: postedInv.id, amount: 10, counterAccountId: apAcc.id }, userId)
+    );
+    const notesAfterAp = await sql.query(`SELECT COUNT(*)::int AS n FROM purch_supplier_credit_notes WHERE company_id = $1`, [companyId]);
+    await check(
+      'N2b: a credit note whose counter account is the supplier control (AP) account is refused and nothing is stored (it would be balanced with zero accounting effect)',
+      apRefused && notesAfterAp.rows[0].n === notesBeforeAp.rows[0].n
+    );
     const note1 = await defaultSupplierCreditApplicationService.issueCreditNote(
       companyId,
       { invoiceId: postedInv.id, amount: 150, counterAccountId: discAcc.id, reason: 'خصم تجاري' },

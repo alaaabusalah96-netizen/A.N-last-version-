@@ -322,6 +322,9 @@ export class SupplierCreditApplicationService {
       }
 
       const apAccountId = await this.resolveApAccount(companyId);
+      if (counterAcc.id === apAccountId || input.counterAccountId === apAccountId) {
+        throw new ValidationError('الحساب المقابل لا يمكن أن يكون حساب الدائنين (الموردون) نفسه، لأن القيد يصبح متوازنا بلا أي أثر محاسبي');
+      }
       const date = input.noteDate || (await resolveCompanyToday(companyId, tx));
       const noteNo = await this.journalRepo.allocateSequenceNumber(companyId, 'supplier_credit_note', 'SCN', tx);
       const amount = Number(fromMinorUnits(amountUnits, MONEY_SCALE));
