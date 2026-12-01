@@ -285,6 +285,7 @@ async function run() {
           'inv_cost_adjustments',
           'inv_ma_source_events',
           'inv_ma_source_balances',
+          'inv_cost_allocations',
           'inv_cost_layers',
           'inv_valuation_movements',
           'inv_valuation_balances',
