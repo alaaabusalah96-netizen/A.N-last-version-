@@ -261,6 +261,8 @@ const scripts = [
   'scripts/verifySupplierCreditRefund1.ts',
   'scripts/verifySupplierCreditNote1.ts',
   'scripts/verifyTbUnassigned1.ts',
+
+  'scripts/verifyPurchCreditUi1.ts',
   'scripts/verifyReportsOps1.ts',
   'scripts/verifyDbModesScope1.ts',
   'scripts/verifyBackupRestore1.ts',

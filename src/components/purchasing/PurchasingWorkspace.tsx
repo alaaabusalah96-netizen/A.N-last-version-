@@ -357,6 +357,13 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   // A127: the payment rejection must be shown inside the payment modal, not on the page behind its overlay.
   const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
   const [creditApply, setCreditApply] = useState<{ source: any; targetId: string; amount: string } | null>(null);
+  // Migration 111/112 screens: refunding supplier credit as cash, and standalone credit notes.
+  const [creditRefund, setCreditRefund] = useState<{ source: any; registerId: string; amount: string; refundDate: string; memo: string } | null>(null);
+  const [creditNote, setCreditNote] = useState<{ invoice: any; amount: string; counterAccountId: string; noteDate: string; reason: string } | null>(null);
+  const [creditRefunds, setCreditRefunds] = useState<any[]>([]);
+  const [creditNotes, setCreditNotes] = useState<any[]>([]);
+  const [counterAccounts, setCounterAccounts] = useState<any[]>([]);
+  const [creditModalError, setCreditModalError] = useState<string | null>(null);
   const [paySupplierId, setPaySupplierId] = useState('');
   const [payLines, setPayLines] = useState<Array<{ invoiceId: string; amount: string }>>([{ invoiceId: '', amount: '' }]);
   const payBaseOpts = React.useMemo(
@@ -566,6 +573,79 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       await loadData();
     } catch (err: any) {
       setError(err.message || 'فشل تطبيق رصيد المورد');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRefundSupplierCredit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCompanyId || !creditRefund) return;
+    setActionLoading(true);
+    setError(null);
+    setCreditModalError(null);
+    try {
+      await apiCall('/api/purchasing/ap/credit-refunds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyId: selectedCompanyId,
+          sourceInvoiceId: creditRefund.source.invoiceId,
+          registerId: creditRefund.registerId,
+          amount: Number(creditRefund.amount),
+          refundDate: creditRefund.refundDate || undefined,
+          memo: creditRefund.memo || undefined,
+        }),
+      });
+      setSuccess('تم تسجيل سند استرداد رصيد المورد في الصندوق وترحيله محاسبياً');
+      setCreditRefund(null);
+      await loadData();
+    } catch (err: any) {
+      setCreditModalError(err.message || 'فشل تسجيل سند استرداد الرصيد');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openCreditNoteModal = async (invoice: any) => {
+    setCreditModalError(null);
+    setCreditNote({ invoice, amount: '', counterAccountId: '', noteDate: '', reason: '' });
+    if (counterAccounts.length > 0 || !selectedCompanyId) return;
+    try {
+      const res = await apiFetch(`/api/accounting/accounts?companyId=${selectedCompanyId}`);
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      const list = Array.isArray(data?.accounts) ? data.accounts : [];
+      setCounterAccounts(list.filter((a: any) => a.isPostable !== false && a.isActive !== false && !a.reservedRole));
+    } catch {
+      // The picker stays empty; the modal explains what is missing instead of failing silently.
+    }
+  };
+
+  const handleIssueCreditNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCompanyId || !creditNote) return;
+    setActionLoading(true);
+    setError(null);
+    setCreditModalError(null);
+    try {
+      await apiCall('/api/purchasing/ap/credit-notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          companyId: selectedCompanyId,
+          invoiceId: creditNote.invoice.invoiceId,
+          amount: Number(creditNote.amount),
+          counterAccountId: creditNote.counterAccountId,
+          noteDate: creditNote.noteDate || undefined,
+          reason: creditNote.reason || undefined,
+        }),
+      });
+      setSuccess('تم إصدار إشعار الدائن من المورد وترحيله محاسبياً');
+      setCreditNote(null);
+      await loadData();
+    } catch (err: any) {
+      setCreditModalError(err.message || 'فشل إصدار إشعار الدائن');
     } finally {
       setActionLoading(false);
     }
@@ -880,6 +960,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         apiFetch(`/api/purchasing/ap/open-items?companyId=${targetCompanyId}`, reqInit),
         apiFetch(`/api/purchasing/supplier-payments?companyId=${targetCompanyId}`, reqInit),
         apiFetch(`/api/cash/registers?companyId=${targetCompanyId}`, reqInit),
+        apiFetch(`/api/purchasing/ap/credit-refunds?companyId=${targetCompanyId}`, reqInit),
+        apiFetch(`/api/purchasing/ap/credit-notes?companyId=${targetCompanyId}`, reqInit),
       ];
 
       if (canReadPo) {
@@ -900,6 +982,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         apJson,
         payJson,
         regJson,
+        refundJson,
+        noteJson,
         poJson,
       ] = await Promise.all([
         results[0].ok ? results[0].json().catch(() => null) : null,
@@ -912,7 +996,9 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         results[7].ok ? results[7].json().catch(() => null) : null,
         results[8].ok ? results[8].json().catch(() => null) : null,
         results[9].ok ? results[9].json().catch(() => null) : null,
-        results[10] && results[10].ok ? results[10].json().catch(() => null) : null,
+        results[10].ok ? results[10].json().catch(() => null) : null,
+        results[11].ok ? results[11].json().catch(() => null) : null,
+        results[12] && results[12].ok ? results[12].json().catch(() => null) : null,
       ]);
 
       if (!isCurrentLoad()) return;
@@ -933,6 +1019,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       if (apJson) setApOpenItems(apJson.openItems || []);
       if (payJson) setSupplierPayments(payJson.payments || []);
       if (regJson) setCashRegisters(regJson.registers || []);
+      if (refundJson) setCreditRefunds(refundJson.refunds || []);
+      if (noteJson) setCreditNotes(noteJson.creditNotes || []);
 
       if (poJson) {
         setPurchaseOrders(poJson.purchaseOrders || []);
@@ -2053,12 +2141,108 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                             تطبيق الرصيد على فاتورة أخرى
                           </button>
                         )}
+                        {canWrite && item.supplierCreditAmount > 0 && (
+                          <button
+                            data-testid="refund-supplier-credit"
+                            onClick={() => {
+                              setCreditModalError(null);
+                              const active = cashRegisters.filter((r) => r.isActive !== false);
+                              setCreditRefund({ source: item, registerId: active[0]?.id || '', amount: String(item.supplierCreditAmount), refundDate: '', memo: '' });
+                            }}
+                            className="mr-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                          >
+                            استرداد الرصيد نقداً
+                          </button>
+                        )}
+                        {canWrite && (
+                          <button
+                            data-testid="issue-supplier-credit-note"
+                            onClick={() => { void openCreditNoteModal(item); }}
+                            className="mr-1 px-2.5 py-1 bg-violet-700 hover:bg-violet-600 text-white rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                          >
+                            إشعار دائن
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+          </div>
+
+          <div className="border-t border-slate-800 p-4 flex flex-col gap-4" data-testid="ap-credit-documents">
+            <div>
+              <h4 className="text-xs font-bold text-white mb-2">سندات استرداد رصيد المورد (نقداً من المورد إلى الصندوق)</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-semibold">
+                      <th className="py-2.5 px-4">رقم السند</th>
+                      <th className="py-2.5 px-4">المورد</th>
+                      <th className="py-2.5 px-4 text-center">التاريخ</th>
+                      <th className="py-2.5 px-4 text-center font-bold text-emerald-400">المبلغ</th>
+                      <th className="py-2.5 px-4">البيان</th>
+                      <th className="py-2.5 px-4 text-center">قيد اليومية</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                    {creditRefunds.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-slate-500">لا توجد سندات استرداد رصيد مسجلة حتى الآن.</td>
+                      </tr>
+                    ) : (
+                      creditRefunds.map((rf) => (
+                        <tr key={rf.id} data-testid="credit-refund-row">
+                          <td className="py-2.5 px-4 font-mono font-bold text-white">{docNo(rf.refundNo)}</td>
+                          <td className="py-2.5 px-4">{suppliers.find((s) => s.id === rf.supplierId)?.nameAr || 'مورد'}</td>
+                          <td className="py-2.5 px-4 text-center font-mono">{rf.refundDate?.slice(0, 10)}</td>
+                          <td className="py-2.5 px-4 text-center font-mono font-bold text-emerald-400">{Number(rf.amount).toFixed(2)}</td>
+                          <td className="py-2.5 px-4 text-slate-300">{rf.memo || '—'}</td>
+                          <td className="py-2.5 px-4 text-center font-mono text-slate-400">{rf.journalEntryId ? 'مرحّل' : '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-bold text-white mb-2">إشعارات دائن من المورد (تخفيض قيمة بدون مرتجع)</h4>
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead>
+                    <tr className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-semibold">
+                      <th className="py-2.5 px-4">رقم الإشعار</th>
+                      <th className="py-2.5 px-4">المورد</th>
+                      <th className="py-2.5 px-4 text-center">التاريخ</th>
+                      <th className="py-2.5 px-4 text-center font-bold text-violet-300">المبلغ</th>
+                      <th className="py-2.5 px-4">السبب</th>
+                      <th className="py-2.5 px-4 text-center">قيد اليومية</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                    {creditNotes.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-slate-500">لا توجد إشعارات دائن مسجلة حتى الآن.</td>
+                      </tr>
+                    ) : (
+                      creditNotes.map((cn) => (
+                        <tr key={cn.id} data-testid="credit-note-row">
+                          <td className="py-2.5 px-4 font-mono font-bold text-white">{docNo(cn.noteNo)}</td>
+                          <td className="py-2.5 px-4">{suppliers.find((s) => s.id === cn.supplierId)?.nameAr || 'مورد'}</td>
+                          <td className="py-2.5 px-4 text-center font-mono">{cn.noteDate?.slice(0, 10)}</td>
+                          <td className="py-2.5 px-4 text-center font-mono font-bold text-violet-300">{Number(cn.amount).toFixed(2)}</td>
+                          <td className="py-2.5 px-4 text-slate-300">{cn.reason || '—'}</td>
+                          <td className="py-2.5 px-4 text-center font-mono text-slate-400">{cn.journalEntryId ? 'مرحّل' : '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -3024,6 +3208,166 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   {actionLoading ? 'جاري الحفظ...' : 'حفظ كمسودة سند سداد'}
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Supplier credit refund voucher modal (migration 111) */}
+      {creditRefund && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-testid="credit-refund-modal">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h4 className="font-bold text-white text-sm">سند استرداد رصيد المورد نقداً</h4>
+              <button onClick={() => setCreditRefund(null)} className="text-slate-400 hover:text-white cursor-pointer" aria-label="إغلاق">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300">
+              رصيد لنا عند المورد على الفاتورة {creditRefund.source.supplierInvoiceNo}: {Number(creditRefund.source.supplierCreditAmount).toFixed(2)}
+            </p>
+            <form onSubmit={handleRefundSupplierCredit} className="flex flex-col gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">الصندوق المستلم *</label>
+                <select
+                  required
+                  value={creditRefund.registerId}
+                  onChange={(e) => setCreditRefund({ ...creditRefund, registerId: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white cursor-pointer"
+                >
+                  <option value="">اختر الصندوق</option>
+                  {cashRegisters.filter((r) => r.isActive !== false).map((reg) => (
+                    <option key={reg.id} value={reg.id}>
+                      {reg.nameAr || reg.name} ({reg.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {Number(creditRefund.source.supplierCreditAmount).toFixed(2)}) *</label>
+                <input
+                  required
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={Number(creditRefund.source.supplierCreditAmount)}
+                  value={creditRefund.amount}
+                  onChange={(e) => setCreditRefund({ ...creditRefund, amount: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الاسترداد</label>
+                <input
+                  type="date"
+                  value={creditRefund.refundDate}
+                  onChange={(e) => setCreditRefund({ ...creditRefund, refundDate: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">اتركه فارغاً لاستخدام تاريخ اليوم في إعدادات الشركة.</p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">البيان</label>
+                <input
+                  type="text"
+                  value={creditRefund.memo}
+                  onChange={(e) => setCreditRefund({ ...creditRefund, memo: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                />
+              </div>
+              {creditModalError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-200 text-xs" data-testid="credit-refund-error">
+                  {creditModalError}
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={actionLoading || !creditRefund.registerId || !(Number(creditRefund.amount) > 0)}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                تسجيل السند
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Standalone supplier credit note modal (migration 112) */}
+      {creditNote && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" data-testid="credit-note-modal">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h4 className="font-bold text-white text-sm">إشعار دائن من المورد</h4>
+              <button onClick={() => setCreditNote(null)} className="text-slate-400 hover:text-white cursor-pointer" aria-label="إغلاق">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300">
+              الفاتورة {creditNote.invoice.supplierInvoiceNo} | إجماليها {Number(creditNote.invoice.invoiceTotal).toFixed(2)} | المتبقي عليها {Number(creditNote.invoice.remainingOpenAmount).toFixed(2)}
+            </p>
+            <form onSubmit={handleIssueCreditNote} className="flex flex-col gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>
+                <input
+                  required
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={creditNote.amount}
+                  onChange={(e) => setCreditNote({ ...creditNote, amount: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">الحساب المقابل *</label>
+                <select
+                  required
+                  value={creditNote.counterAccountId}
+                  onChange={(e) => setCreditNote({ ...creditNote, counterAccountId: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white cursor-pointer"
+                >
+                  <option value="">اختر الحساب</option>
+                  {counterAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code} - {a.nameAr || a.name}
+                    </option>
+                  ))}
+                </select>
+                {counterAccounts.length === 0 && (
+                  <p className="text-[10px] text-amber-300 mt-1">لا توجد حسابات متاحة للاختيار. تحتاج صلاحية قراءة دليل الحسابات لعرض الحسابات المقابلة.</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">تاريخ الإشعار</label>
+                <input
+                  type="date"
+                  value={creditNote.noteDate}
+                  onChange={(e) => setCreditNote({ ...creditNote, noteDate: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">اتركه فارغاً لاستخدام تاريخ اليوم في إعدادات الشركة.</p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">سبب الإشعار</label>
+                <input
+                  type="text"
+                  value={creditNote.reason}
+                  onChange={(e) => setCreditNote({ ...creditNote, reason: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                />
+              </div>
+              {creditModalError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-200 text-xs" data-testid="credit-note-error">
+                  {creditModalError}
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={actionLoading || !creditNote.counterAccountId || !(Number(creditNote.amount) > 0)}
+                className="px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                إصدار الإشعار
+              </button>
             </form>
           </div>
         </div>
