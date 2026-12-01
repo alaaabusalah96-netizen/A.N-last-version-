@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { AppError, CorsOriginError } from './errors.js';
 import { redactSecrets, emitOpsAlert } from '../ops/opsAlerts.js';
+import { ForbiddenError, UnauthorizedError } from './errors.js';
+import { recordSecurityDenial, SECURITY_EVENT } from '../audit/securityAudit.js';
 
 export interface ExtendedRequest extends Request {
   requestId?: string;
@@ -25,12 +27,12 @@ function sanitizeErrorText(input: string): string {
   return redactSecrets(input);
 }
 
-export function errorHandler(
+export async function errorHandler(
   err: any,
   req: ExtendedRequest,
   res: Response,
   _next: NextFunction
-): void {
+): Promise<void> {
   const requestId = req.requestId || 'unknown-request';
   const rawMessage = err instanceof Error ? err.message : String(err);
   const safeMessage = sanitizeErrorText(rawMessage);
@@ -43,6 +45,25 @@ export function errorHandler(
 
   const message = err instanceof Error ? err.message : String(err);
   const code = err?.code;
+
+  // Security events for denials thrown by services and guards (middleware denials record their own).
+  if (err instanceof ForbiddenError || err instanceof UnauthorizedError) {
+    const permission = err instanceof ForbiddenError ? /'([^']+)'/.exec(err.message)?.[1] : undefined;
+    const requestedCompanyId = (req.params as any)?.companyId || (req.query as any)?.companyId || (req as any).body?.companyId || null;
+    await recordSecurityDenial(
+      err instanceof ForbiddenError ? SECURITY_EVENT.permissionDenied : SECURITY_EVENT.sessionInvalid,
+      {
+        method: req.method,
+        path: `${req.baseUrl || ''}${req.path}`,
+        ip: req.ip,
+        userAgent: req.headers?.['user-agent'] as string | undefined,
+        actorUserId: (req as any).user?.id ?? null,
+        permission,
+        reason: err instanceof ForbiddenError ? 'forbidden_thrown' : 'unauthorized_thrown',
+        requestedCompanyId: typeof requestedCompanyId === 'string' ? requestedCompanyId : null,
+      },
+    );
+  }
 
   // CORS Origin Error (identify strictly via CorsOriginError or code CORS_FORBIDDEN)
   if (err instanceof CorsOriginError || code === 'CORS_FORBIDDEN') {
@@ -61,6 +82,16 @@ export function errorHandler(
     res.status(503).json({
       error: 'Service Unavailable',
       code: 'DB_UNAVAILABLE',
+    });
+    return;
+  }
+
+  // Body larger than the parser limit (body-parser PayloadTooLargeError, type "entity.too.large").
+  // This is the caller's fault, not a server failure: answer 413 and raise no ops alert.
+  if (err?.type === 'entity.too.large' || (err?.status === 413 && /too large|entity\.too\.large/i.test(message))) {
+    res.status(413).json({
+      error: 'Payload Too Large',
+      code: 'PAYLOAD_TOO_LARGE',
     });
     return;
   }
@@ -88,6 +119,16 @@ export function errorHandler(
     res.status(400).json({
       error: 'Bad Request',
       code: 'INVALID_UUID',
+    });
+    return;
+  }
+
+  // Postgres rejected a value that came from the request: bad date or time text, negative OFFSET or LIMIT.
+  // That is the caller's mistake, not a server failure: answer 400 and raise no critical ops alert.
+  if (code === '22007' || code === '22008' || code === '2201X' || code === '2201W') {
+    res.status(400).json({
+      error: 'Bad Request',
+      code: 'INVALID_INPUT',
     });
     return;
   }

@@ -11,6 +11,7 @@ import { defaultWarehouseService } from '../src/server/inventory/warehouseServic
 import { defaultItemService } from '../src/server/inventory/itemService.js';
 import { defaultCashRegisterService } from '../src/server/cash/cashRegisterService.js';
 import { ensureTestCostingProfile } from './helpers/ensureTestCostingProfile.js';
+import { writeE2eCompany } from './lib/e2eCompany.js';
 
 async function main() {
   if (process.env.NODE_ENV !== 'test') { console.error('[seed:e2e-purchasing] REFUSED: only with NODE_ENV=test'); process.exit(1); }
@@ -19,7 +20,9 @@ async function main() {
   if (!dbUrl || !['localhost', '127.0.0.1', '::1'].includes(new URL(dbUrl).hostname)) { blocked('DATABASE_URL missing or not loopback. Estimate history test is BLOCKED.'); process.exit(summary().exitCode); }
   const sfx = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
   const actor = (await new UserRepository().createUser({ username: (process.env.E2E_PURCH_USER || 'e2e_purch_admin'), passwordHash: await hashPassword(process.env.E2E_PURCH_PASSWORD || ''), role: 'platform_admin' as any })).id;
-  const cid = (await new CompanyRepository().create({ code: `E2EP_${sfx}`, nameAr: process.env.E2E_COMPANY_NAME || 'شركة e2e مشتريات', createdBy: actor })).id;
+    const companyCode = `E2EP_${sfx}`;
+  const companyNameAr = process.env.E2E_COMPANY_NAME || 'شركة e2e مشتريات';
+  const cid = (await new CompanyRepository().create({ code: companyCode, nameAr: companyNameAr, createdBy: actor })).id;
   const a = (c: string, n: string, t: any) => defaultAccountService.createAccount(cid, { code: c, nameAr: n, accountType: t, isPostable: true }, actor).then((x) => x.id);
   const inv = await a('1310', 'المخزون', 'asset'); const bank = await a('1010', 'البنك', 'asset');
   const clr = await a('2110', 'مشتريات معلقة', 'liability'); const ap = await a('2120', 'الدائنون', 'liability');
@@ -32,6 +35,7 @@ async function main() {
   await ensureTestCostingProfile(cid, [item.id], actor);
   const eq = await a('3010', 'رأس المال', 'equity');
   await defaultCashRegisterService.createRegister(cid, { code: 'REG-E2E', nameAr: 'صندوق المدفوعات', glAccountId: bank, openingBalance: 5000, openingOffsetAccountId: eq }, actor);
+  writeE2eCompany('purchasing', { id: cid, code: companyCode, nameAr: companyNameAr });
   console.log('[seed:e2e-purchasing] SUCCESS: company seeded');
   process.exit(0);
 }

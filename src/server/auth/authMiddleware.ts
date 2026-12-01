@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { defaultAuthService } from './authService.js';
 import { User } from './userStore.js';
 import { wrap } from '../http/asyncHandler.js';
+import { recordSecurityDenial, SECURITY_EVENT } from '../audit/securityAudit.js';
 
 export interface AuthenticatedRequest extends Request {
   user?: Omit<User, 'passwordHash'>;
@@ -33,6 +34,13 @@ export const requireAuth = wrap(async (
   }
 
   if (!token) {
+    await recordSecurityDenial(SECURITY_EVENT.sessionInvalid, {
+      method: req.method,
+      path: `${req.baseUrl || ''}${req.path}`,
+      ip: req.ip,
+      userAgent: req.headers?.['user-agent'] as string | undefined,
+      reason: 'missing_session',
+    });
     res.status(401).json({
       error: 'Unauthorized',
       message: 'Authentication session required',
@@ -42,6 +50,14 @@ export const requireAuth = wrap(async (
 
   const user = await defaultAuthService.getSessionUser(token);
   if (!user || (user as any).isActive === false) {
+    await recordSecurityDenial(SECURITY_EVENT.sessionInvalid, {
+      method: req.method,
+      path: `${req.baseUrl || ''}${req.path}`,
+      ip: req.ip,
+      userAgent: req.headers?.['user-agent'] as string | undefined,
+      actorUserId: user?.id ?? null,
+      reason: user ? 'inactive_user' : 'invalid_session',
+    });
     res.status(401).json({
       error: 'Unauthorized',
       message: 'Session has expired or is invalid',

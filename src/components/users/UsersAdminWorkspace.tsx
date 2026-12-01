@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, RefreshCw, AlertCircle, CheckCircle, UserCheck, UserX, Key, Network, X, Shield } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { UserScopesPanel } from '../org/UserScopesPanel.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface CompanyDynamicRole {
   id: string;
@@ -31,6 +32,10 @@ export function UsersAdminWorkspace({ userRole }: { userRole?: string } = {}) {
 
   const [companies, setCompanies] = useState<Array<{ id: string; code: string; nameAr: string }>>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.users.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [dynamicRoles, setDynamicRoles] = useState<CompanyDynamicRole[]>([]);
   const [rolesLoading, setRolesLoading] = useState<boolean>(false);
   const [rolesError, setRolesError] = useState<string | null>(null);
@@ -159,9 +164,8 @@ export function UsersAdminWorkspace({ userRole }: { userRole?: string } = {}) {
         const compBody = await compRes.json().catch(() => ({}));
         const list = compBody.companies || [];
         setCompanies(list);
-        if (list.length > 0 && !selectedCompanyId) {
-          setSelectedCompanyId(list[0].id);
-        }
+        // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+        setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.users.selectedCompanyId')));
         setCompaniesLoaded(true);
       } catch {
         setCompaniesLoaded(true);
@@ -322,6 +326,7 @@ export function UsersAdminWorkspace({ userRole }: { userRole?: string } = {}) {
               className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-indigo-500"
               aria-label="الشركة المختارة"
             >
+              <option value="">اختر الشركة</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} - {c.nameAr}

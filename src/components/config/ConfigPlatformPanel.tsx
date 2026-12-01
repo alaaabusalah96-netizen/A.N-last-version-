@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { SlidersHorizontal, Building2, RefreshCw, AlertCircle, Save, CheckCircle2, History, RotateCcw, Eye, Layers } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { AccountOption, usableAccounts, isUsable } from '../../lib/accountRules.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface Company {
   id: string;
@@ -49,6 +50,10 @@ interface ConfigPlatformPanelProps {
 export function ConfigPlatformPanel({ userRole }: ConfigPlatformPanelProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.config.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
 
   const [definitions, setDefinitions] = useState<ConfigDefinition[]>([]);
@@ -106,9 +111,8 @@ export function ConfigPlatformPanel({ userRole }: ConfigPlatformPanelProps) {
         const data = await res.json();
         const list: Company[] = data.companies || [];
         setCompanies(list);
-        if (list.length > 0) {
-          setSelectedCompanyId(list[0].id);
-        }
+        // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+        setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.config.selectedCompanyId')));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'خطأ في جلب الشركات');
       } finally {
@@ -462,6 +466,7 @@ export function ConfigPlatformPanel({ userRole }: ConfigPlatformPanelProps) {
                 onChange={(e) => setSelectedCompanyId(e.target.value)}
                 className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3.5 py-2 focus:outline-none focus:border-indigo-500"
               >
+                <option value="">-- اختر الشركة --</option>
                 {companies.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.code} - {c.nameAr}

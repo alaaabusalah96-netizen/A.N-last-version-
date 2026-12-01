@@ -242,7 +242,7 @@ export class RoleService {
     const uniqueCodes: string[] = [];
     for (const c of codes) {
       if (typeof c !== 'string' || !VALID_PERMISSION_SET.has(c)) {
-        throw new ValidationError(`كود الصلاحية غير معروف في الكتالوج: ${String(c)}`);
+        throw new ValidationError(`كود الصلاحية غير معروف في الكتالوج: ${typeof c === 'string' ? c : typeof c}`);
       }
       if (!uniqueCodes.includes(c)) {
         uniqueCodes.push(c);

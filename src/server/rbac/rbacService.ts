@@ -29,7 +29,11 @@ export class RbacService {
       return;
     }
     if (userId) {
-      this.cache.delete(`${companyId}:${userId}`);
+      // a user may hold several cached entries (one per role id they were given): drop them all
+      const userPrefix = `${companyId}:${userId}:`;
+      for (const key of this.cache.keys()) {
+        if (key.startsWith(userPrefix)) this.cache.delete(key);
+      }
       return;
     }
     const prefix = `${companyId}:`;
@@ -56,7 +60,8 @@ export class RbacService {
       return ROLE_PERMISSIONS[membership.role as RoleName] || [];
     }
 
-    const cacheKey = `${membership.companyId}:${userId}`;
+    // the role id is part of the key: a user moved to another role (here or on another instance) never reads the old role's permissions
+    const cacheKey = `${membership.companyId}:${userId}:${membership.roleId}`;
     const cached = this.cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return cached.permissions;

@@ -19,6 +19,7 @@ import { wrap } from '../http/asyncHandler.js';
 import { isUuid } from '../http/validators.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../http/errors.js';
+import { assertOnlyKnownFields } from '../http/knownFields.js';
 
 import { inventoryValuationRoutes } from '../inventory/inventoryValuationRoutes.js';
 
@@ -138,6 +139,21 @@ inventoryRoutes.post(
   })
 );
 
+
+inventoryRoutes.post(
+  '/items/import',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertInventoryPermission(user, PERMISSIONS.INVENTORY_WRITE, companyId);
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'items'], 'استيراد الأصناف');
+    const rows = Array.isArray(req.body?.items) ? req.body.items : [];
+    rows.forEach((r: any) => assertOnlyKnownFields(r || {}, ['code', 'nameAr', 'nameEn', 'uom'], 'صف الصنف'));
+    const result = await defaultItemService.importItems(companyId, rows, user.id);
+    return res.status(201).json({ status: 'ok', imported: result.imported });
+  })
+);
 
 inventoryRoutes.put(
   '/items/:id',

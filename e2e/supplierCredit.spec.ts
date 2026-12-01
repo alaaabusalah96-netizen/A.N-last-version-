@@ -1,7 +1,9 @@
 import { test, expect, type Page } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2eSupplierCredit.ts: invoice A has a 200 supplier credit (return after full payment), invoice B of the same supplier has 500 open.
 const USER = process.env.E2E_SCA_USER || '';
+let companyId = '';
 const PASS = process.env.E2E_SCA_PASSWORD || '';
 const SHOTS = process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots';
 const banner = async (page: Page) => (await page.locator('main div.text-emerald-300, main div.text-red-300, main div.text-rose-300').allTextContents()).join(' ');
@@ -14,7 +16,9 @@ test('accountant applies a supplier credit to another invoice through the screen
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'supplier-credit');
   await page.locator('aside').getByRole('button', { name: 'المشتريات', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   await page.locator('main').getByRole('button', { name: /المستحقات المفتوحة/ }).first().click();
   const neg = page.getByTestId('ap-negative-balance');
   await expect(neg).toHaveText('-200.00', { timeout: 15_000 });

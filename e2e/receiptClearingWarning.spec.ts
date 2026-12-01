@@ -1,7 +1,9 @@
 import { test, expect } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2eSupplierCredit.ts, then the company's purchasesClearingAccountId set to NULL (owner SQL).
 const USER = process.env.E2E_SCA_USER || '';
+let companyId = '';
 const PASS = process.env.E2E_SCA_PASSWORD || '';
 const SHOTS = process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots';
 
@@ -11,7 +13,9 @@ test('receipt form warns when the purchases-clearing account is not configured',
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'no-clearing');
   await page.locator('aside').getByRole('button', { name: 'المخزون', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   await page.getByRole('button', { name: 'إذن استلام' }).first().click();
   const warn = page.getByTestId('receipt-no-clearing-warning');
   await expect(warn).toBeVisible({ timeout: 15_000 });

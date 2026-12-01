@@ -2,7 +2,7 @@ import { defaultItemRepository, ItemRepository } from './itemRepository.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { defaultCustomFieldService, CustomFieldService } from '../customization/customFieldService.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
-import { ValidationError, NotFoundError } from '../http/errors.js';
+import { ValidationError, NotFoundError, ConflictError } from '../http/errors.js';
 import { Item, CreateItemInput, UpdateItemInput } from './inventoryTypes.js';
 
 export class ItemService {
@@ -91,6 +91,44 @@ export class ItemService {
       );
 
       return item;
+    });
+  }
+
+  async importItems(
+    companyId: string,
+    rows: CreateItemInput[],
+    actorId?: string
+  ): Promise<{ imported: number }> {
+    if (!companyId || typeof companyId !== 'string') throw new ValidationError('companyId is required');
+    if (!Array.isArray(rows) || rows.length === 0) throw new ValidationError('لا توجد صفوف للاستيراد');
+    if (rows.length > 100) throw new ValidationError('الحد الأقصى 100 صنف فى الملف الواحد');
+    const errors: string[] = [];
+    const seen = new Set<string>();
+    const clean = rows.map((r, i) => {
+      const n = i + 1;
+      const code = String(r?.code ?? '').trim().toUpperCase();
+      const nameAr = String(r?.nameAr ?? '').trim();
+      if (!code) errors.push(`الصف ${n}: الكود مطلوب`);
+      else if (seen.has(code)) errors.push(`الصف ${n}: الكود ${code} مكرر داخل الملف`);
+      seen.add(code);
+      if (!nameAr) errors.push(`الصف ${n}: الاسم مطلوب`);
+      return { ...r, code, nameAr };
+    });
+    if (errors.length > 0) throw new ValidationError(errors.slice(0, 10).join('، '));
+    return await withTenantTransaction(companyId, async (tx) => {
+      const existing = await tx.query<any>(
+        `SELECT upper(code) AS code FROM inv_items WHERE company_id = $1 AND upper(code) = ANY($2::text[])`,
+        [companyId, clean.map((c) => c.code)]
+      );
+      if ((existing.rows?.length ?? 0) > 0) {
+        throw new ConflictError(`أكواد موجودة بالفعل فى هذه الشركة: ${existing.rows.slice(0, 10).map((r: any) => r.code).join('، ')}`);
+      }
+      for (const c of clean) await this.itemRepo.create(companyId, c, tx);
+      await this.auditService.record(
+        { actorUserId: actorId || null, companyId, action: 'ITEMS_IMPORT', entityType: 'inv_item', entityId: companyId, metadata: { count: clean.length } },
+        { executor: tx }
+      );
+      return { imported: clean.length };
     });
   }
 

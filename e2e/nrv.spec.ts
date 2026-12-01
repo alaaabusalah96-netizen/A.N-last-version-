@@ -1,7 +1,9 @@
 import { test, expect, type Page } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2eSales.ts (item with 10 in stock at cost 60 = 600, expense and asset accounts). Run it after the sales spec or on a fresh seed.
 const USER = process.env.E2E_SALES_ADMIN_USERNAME || '';
+let companyId = '';
 const PASS = process.env.E2E_SALES_PASSWORD || '';
 const banner = async (page: Page) => (await page.locator('main div.text-emerald-300, main div.text-red-300, main div.text-rose-300').allTextContents()).join(' ');
 
@@ -13,7 +15,9 @@ test('inventory write-down to net realisable value through the screen', async ({
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'sales');
   await page.locator('aside').getByRole('button', { name: 'المخزون', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   await page.locator('main').getByRole('button', { name: 'صافي القيمة البيعية' }).first().click();
   const row = page.locator('main table').first().locator('tbody tr').first();
   await expect(row).toContainText('600.00', { timeout: 15_000 });
@@ -55,6 +59,7 @@ test('NRV form explains what to create when no eligible provision account exists
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'sales');
   await page.locator('aside').getByRole('button', { name: 'المخزون', exact: true }).click();
   await page.locator('main').getByRole('button', { name: 'صافي القيمة البيعية' }).first().click();
   await page.locator('main table').first().locator('tbody tr').first().getByRole('button', { name: 'تقييم' }).click();

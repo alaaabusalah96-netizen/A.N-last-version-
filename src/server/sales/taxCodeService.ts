@@ -38,8 +38,8 @@ export class TaxCodeService {
     customExecutor?: DbExecutor
   ): Promise<TaxCode> {
     if (!companyId) throw new ValidationError('companyId is required');
-    const code = (input.code || '').trim().toUpperCase();
-    const nameAr = (input.nameAr || '').trim();
+    const code = (typeof input.code === 'string' ? input.code : '').trim().toUpperCase();
+    const nameAr = (typeof input.nameAr === 'string' ? input.nameAr : '').trim();
     if (!CODE_RE.test(code)) throw new ValidationError('رمز الضريبة يجب أن يكون حروفا أو أرقاما إنجليزية (حتى 30 حرفا)');
     if (!nameAr) throw new ValidationError('اسم رمز الضريبة مطلوب');
     if (typeof input.rate !== 'number' || !Number.isFinite(input.rate) || input.rate < 0 || input.rate > 100) {

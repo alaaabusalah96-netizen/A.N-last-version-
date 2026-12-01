@@ -3,6 +3,7 @@ import { TenantDatabaseResolver, defaultResolver } from './TenantDatabaseResolve
 import { PostgresqlAdapter } from './adapters/PostgresqlAdapter.js';
 import { assertSafeDbRole } from './roleGuard.js';
 import { DbExecutor } from './types.js';
+import { ValidationError } from '../http/errors.js';
 
 export * from './types.js';
 export * from './DatabaseEngine.js';
@@ -79,6 +80,9 @@ export async function getDefaultExecutor(): Promise<DbExecutor | null> {
  * FAIL-CLOSED: Throws TENANT_CONTEXT_REQUIRED if companyId is blank or whitespace.
  */
 export async function getExecutorForCompany(companyId: string): Promise<DbExecutor> {
+  if (companyId !== undefined && companyId !== null && typeof companyId !== 'string') {
+    throw new ValidationError('Invalid or missing company ID format');
+  }
   if (!companyId || !companyId.trim()) {
     throw new Error('TENANT_CONTEXT_REQUIRED: companyId must be provided and non-empty');
   }

@@ -1,8 +1,10 @@
 import { test, expect, type Page, type Browser } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2eAssets.ts to have run (company, assets with posted depreciation, an impaired asset).
 const COMPANY = process.env.E2E_COMPANY_NAME || 'شركة e2e أصول';
 const ADMIN = process.env.E2E_ASSETS_ADMIN_USERNAME || '';
+let companyId = '';
 const PASS = process.env.E2E_ASSETS_PASSWORD || '';
 
 async function openAssets(page: Page, user: string, pass: string, relogin = true) {
@@ -13,7 +15,9 @@ async function openAssets(page: Page, user: string, pass: string, relogin = true
     await page.locator('button[type="submit"]').click();
   }
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'assets');
   await page.locator('aside').getByRole('button', { name: 'الأصول الثابتة', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   const sel = page.getByLabel('الشركة').first();
   await expect(sel).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => (await sel.locator('option').allTextContents()).some((t) => t.includes(COMPANY)), { timeout: 15_000 }).toBe(true);
@@ -169,6 +173,7 @@ test('a read-only user sees the tables but no write forms', async ({ page, brows
   await p2.locator('input[type="text"]').fill(uname); await p2.locator('input[type="password"]').fill(PASS);
   await p2.locator('button[type="submit"]').click();
   await expect(p2.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(p2, 'assets');
   await p2.locator('aside').getByRole('button', { name: 'الأصول الثابتة', exact: true }).click();
   await expect(p2.locator('[data-testid=fa-part-replacement]')).toBeVisible({ timeout: 15_000 });
   await expect(p2.locator('[data-testid=fa-part-replacement] tbody')).toContainText('PUMP-1');

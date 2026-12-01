@@ -25,6 +25,8 @@ import { SupplyListPanel } from './SupplyListPanel.js';
 import { GroupTransfersPanel } from './GroupTransfersPanel.js';
 import { StockDocumentModal } from './StockDocumentModal.js';
 import { EditRecordModal } from '../ui/EditRecordModal.js';
+import { resolveCompanySelection, isCompanyConfirmed, readStoredCompanyId, writeStoredCompanyId } from '../../lib/companySelection.js';
+import { ItemsCsvImport } from './ItemsCsvImport.js';
 import {
   DynamicFieldGroup,
   DynamicFieldDefinition,
@@ -236,6 +238,12 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
 
   const isAdminRole = userRole === 'platform_admin' || userRole === 'company_admin';
   const canWrite = isAdminRole || permissions.includes('inventory:write');
+  // Writes need a company the user actually picked and that still exists in the loaded list.
+  const companyConfirmed = isCompanyConfirmed(companies, selectedCompanyId);
+  const canWriteConfirmed = canWrite && companyConfirmed;
+  useEffect(() => {
+    if (companyConfirmed) writeStoredCompanyId(selectedCompanyId, undefined, 'an.inventory.selectedCompanyId');
+  }, [selectedCompanyId, companyConfirmed]);
   // Each action is gated by the permission the API actually requires (movement for receive/issue/transfer, valuation:adjust for adjustments).
   const canMove = isAdminRole || permissions.includes('inventory:movement');
   const canAdjust = isAdminRole || permissions.includes('inventory:valuation:adjust');
@@ -255,9 +263,8 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
           const data = await res.json();
           const list: Company[] = data.companies || [];
           setCompanies(list);
-          if (list.length > 0) {
-            setSelectedCompanyId(list[0].id);
-          }
+          // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+          setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.inventory.selectedCompanyId')));
         }
       } catch (err) {
         console.error('Failed to load companies:', err);
@@ -1096,8 +1103,9 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
 
       {activeTab === 'items' && (
         <div className="flex flex-col gap-4">
-          <div className="flex justify-end">
+          <div className="flex flex-col gap-3">
             {canWrite && (
+            <div className="flex justify-end">
               <button
                 onClick={() => setShowItemModal(true)}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition cursor-pointer"
@@ -1105,7 +1113,9 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 <Plus className="w-4 h-4" />
                 <span>إضافة صنف جديد</span>
               </button>
+            </div>
             )}
+            {canWrite && <ItemsCsvImport companyId={selectedCompanyId} onImported={() => loadData()} />}
           </div>
 
           <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">

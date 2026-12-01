@@ -1,7 +1,9 @@
 import { test, expect, type Page, type Locator } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2ePurchasing.ts (company, accounts, warehouse, item, cash register with 5000).
 const USER = process.env.E2E_PURCH_ADMIN_USERNAME || '';
+let companyId = '';
 const PASS = process.env.E2E_PURCH_PASSWORD || '';
 
 const modal = (page: Page) => page.locator('.fixed').last();
@@ -9,7 +11,6 @@ const modal = (page: Page) => page.locator('.fixed').last();
 const field = (scope: Locator, label: string) => scope.locator('label', { hasText: label }).first().locator('xpath=following-sibling::*[1]');
 const banner = async (page: Page) => (await page.locator('main div.text-emerald-300, main div.text-red-300').allTextContents()).join(' ');
 
-const shown = async (page: Page) => `${await banner(page)} ${await modal(page).innerText().catch(() => '')}`;
 
 async function openPurchasing(page: Page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -17,7 +18,9 @@ async function openPurchasing(page: Page) {
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'purchasing');
   await page.locator('aside').getByRole('button', { name: 'المشتريات', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   await expect(page.getByRole('button', { name: 'أمر شراء جديد' })).toBeVisible({ timeout: 15_000 });
 }
 const tab = (page: Page, name: RegExp) => page.locator('main').getByRole('button', { name }).first().click();
@@ -99,7 +102,8 @@ test('purchase cycle through the screens', async ({ page }) => {
   const amount = modal(page).locator('input[type=number]').first();
   await amount.fill('400');
   await modal(page).locator('button[type=submit]').click();
-  await expect.poll(() => shown(page)).toContain('يتجاوز الرصيد المتبقي المفتوح للفاتورة (300.00)');
+  // A127: the rejection must be announced inside the payment modal, not on the page behind its overlay.
+  await expect(modal(page).getByRole('alert')).toContainText('يتجاوز الرصيد المتبقي المفتوح للفاتورة (300.00)');
   await amount.fill('300');
   await modal(page).locator('button[type=submit]').click();
   await expect.poll(() => banner(page), { timeout: 15_000 }).toContain('مسودة سند السداد');

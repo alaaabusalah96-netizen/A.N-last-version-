@@ -48,6 +48,16 @@ async function main() {
   await check('GR-12 non member sees nothing (not found)', !!(await rejects(() => svc.get(OUT, g.id))));
   const lv = await svc.listForActor(GV); const lo = await svc.listForActor(OUT); const la = await svc.listForActor(PA);
   await check('GR-13 list is scoped: viewer 1, outsider 0, platform admin sees both groups', lv.length === 1 && lo.length === 0 && la.filter((x) => x.id === g.id || x.id === g2.id).length === 2, `${lv.length}/${lo.length}/${la.length}`);
+  // IDOR (OWASP): a real group id sent by a non member must answer like a missing group on every write, and change nothing
+  const gBefore = JSON.stringify(await svc.get(PA, g.id));
+  const outCalls: Array<[string, () => Promise<unknown>]> = [
+    ['update', () => svc.update(OUT, g.id, { nameAr: 'اختراق' })],
+    ['setUserByUsername', () => svc.setUserByUsername(OUT, g.id, `g_new_${sfx}`, 'group_admin')],
+    ['removeUser', () => svc.removeUser(OUT, g.id, gvId)],
+  ];
+  const outRes: string[] = [];
+  for (const [nm, fn] of outCalls) { const r = await rejects(fn); outRes.push(`${nm}=${r ?? 'ALLOWED'}`); }
+  await check('GR-31 a non member is refused as not found on rename, add user and remove user, and the group is unchanged', outRes.every((x) => x.endsWith('=المجموعة غير موجودة')) && gBefore === JSON.stringify(await svc.get(PA, g.id)), outRes.join(' '));
   await check('GR-14 viewer cannot rename', !!(await rejects(() => svc.update(GV, g.id, { nameAr: 'تعديل' }))));
   await check('GR-15 viewer cannot add users', !!(await rejects(() => svc.setUserByUsername(GV, g.id, `g_new_${sfx}`, 'group_viewer'))));
   await svc.update(GA, g.id, { nameAr: 'مجموعة معدلة' });

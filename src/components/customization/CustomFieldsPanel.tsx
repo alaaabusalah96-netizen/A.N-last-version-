@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import type { DynamicFieldDefinition, DynamicFieldType } from './DynamicFieldGroup.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface Company {
   id: string;
@@ -55,6 +56,10 @@ function parseOptionsText(raw: string): string[] {
 export function CustomFieldsPanel() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.customization.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [entityType] = useState<'item'>('item');
 
   const [fields, setFields] = useState<DynamicFieldDefinition[]>([]);
@@ -91,9 +96,8 @@ export function CustomFieldsPanel() {
         const data = await res.json();
         const list: Company[] = data.companies || [];
         setCompanies(list);
-        if (list.length > 0) {
-          setSelectedCompanyId(list[0].id);
-        }
+          // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+          setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.customization.selectedCompanyId')));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'خطأ أثناء تحميل الشركات');
       }
@@ -337,6 +341,7 @@ export function CustomFieldsPanel() {
               onChange={(e) => setSelectedCompanyId(e.target.value)}
               className="bg-transparent text-white focus:outline-none font-medium cursor-pointer"
             >
+              <option value="" className="bg-slate-900 text-white">-- اختر الشركة --</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id} className="bg-slate-900 text-white">
                   {c.nameAr} ({c.code})

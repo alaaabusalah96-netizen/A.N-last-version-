@@ -4,6 +4,7 @@ import { Settings, Save, RefreshCw, AlertCircle, CheckCircle, Globe, DollarSign,
 import { apiFetch } from '../../lib/apiClient.js';
 import { usableAccounts } from '../../lib/accountRules.js';
 import { StandardsPanel } from './StandardsPanel.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface Company {
   id: string;
@@ -42,6 +43,10 @@ interface CompanySettingsPanelProps {
 export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySettingsPanelProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.companies.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -58,9 +63,8 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
       const data = await res.json();
       const list = data.companies || [];
       setCompanies(list);
-      if (list.length > 0 && !selectedCompanyId) {
-        setSelectedCompanyId(list[0].id);
-      }
+          // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+          setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.companies.selectedCompanyId')));
     } catch (err: any) {
       setError(err.message);
     }
@@ -152,6 +156,7 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
             onChange={(e) => setSelectedCompanyId(e.target.value)}
             className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-indigo-500 min-w-[200px]"
           >
+            <option value="">-- اختر الشركة --</option>
             {companies.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nameAr} ({c.code})

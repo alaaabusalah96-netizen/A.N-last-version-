@@ -22,6 +22,7 @@ import {
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
 import { useConfirm } from '../ui/useConfirm.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 import { PriceVarianceExceptionPanel } from './PriceVarianceExceptionPanel.js';
 import {
   MatchReportController,
@@ -238,6 +239,10 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const [askConfirm, confirmDialog] = useConfirm();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.purchasing.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [docBranch, setDocBranch] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'suppliers' | 'po' | 'grn' | 'invoices' | 'match' | 'returns' | 'ap' | 'payments'>('suppliers');
 
@@ -349,6 +354,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const [supplierPayments, setSupplierPayments] = useState<any[]>([]);
   const [cashRegisters, setCashRegisters] = useState<any[]>([]);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  // A127: the payment rejection must be shown inside the payment modal, not on the page behind its overlay.
+  const [paymentModalError, setPaymentModalError] = useState<string | null>(null);
   const [creditApply, setCreditApply] = useState<{ source: any; targetId: string; amount: string } | null>(null);
   const [paySupplierId, setPaySupplierId] = useState('');
   const [payLines, setPayLines] = useState<Array<{ invoiceId: string; amount: string }>>([{ invoiceId: '', amount: '' }]);
@@ -508,7 +515,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
     e.preventDefault();
     if (!selectedCompanyId) return;
     setActionLoading(true);
-    setError(null);
+    setPaymentModalError(null);
     try {
       await apiCall('/api/purchasing/supplier-payments', {
         method: 'POST',
@@ -530,7 +537,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       setPayMemo('');
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'فشل إنشاء سند السداد');
+      setPaymentModalError(err.message || 'فشل إنشاء سند السداد');
     } finally {
       setActionLoading(false);
     }
@@ -812,10 +819,12 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           const data = await compRes.json();
           const list: Company[] = data.companies || [];
           setCompanies(list);
-          if (list.length > 0) {
-            selectedCompanyIdRef.current = list[0].id;
-            matchControllerRef.current!.setCompanyContext(list[0].id);
-            setSelectedCompanyId(list[0].id);
+          // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+          const restoredCompanyId = resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.purchasing.selectedCompanyId'));
+          if (restoredCompanyId) {
+            selectedCompanyIdRef.current = restoredCompanyId;
+            matchControllerRef.current!.setCompanyContext(restoredCompanyId);
+            setSelectedCompanyId((prev) => prev || restoredCompanyId);
           }
         }
 
@@ -1176,8 +1185,10 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <select
               value={selectedCompanyId}
               onChange={(e) => handleCompanyChange(e.target.value)}
+              data-testid="purchasing-company-select"
               className="bg-transparent text-white focus:outline-none font-medium cursor-pointer"
             >
+              <option value="" className="bg-slate-900 text-white">-- اختر الشركة --</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id} className="bg-slate-900 text-white">
                   {c.nameAr} ({c.code})
@@ -1263,6 +1274,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <button
               onClick={() => {
                 setShowPaymentModal(true);
+                setPaymentModalError(null);
                 setPaySupplierId('');
                 setPayLines([{ invoiceId: '', amount: '' }]);
                 setPayRegisterId('');
@@ -1280,7 +1292,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
 
       {/* Alerts */}
       {error && (
-        <div className="p-4 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs flex items-center gap-2">
+        <div role="alert" data-testid="purchasing-page-error" className="p-4 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
           <span>{error}</span>
         </div>
@@ -2870,7 +2882,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
 
       {showPaymentModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl p-6 flex flex-col gap-4">
+          <div data-testid="supplier-payment-modal" role="dialog" aria-modal="true" aria-label="سداد مورد نقداً" className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto shadow-2xl p-6 flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-emerald-400" />
@@ -2979,6 +2991,13 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
+
+              {paymentModalError && (
+                <div role="alert" data-testid="supplier-payment-error" className="p-3 bg-red-950/60 border border-red-800/70 rounded-xl text-red-300 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>{paymentModalError}</span>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
                 <button

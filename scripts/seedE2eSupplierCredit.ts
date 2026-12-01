@@ -19,6 +19,7 @@ import { defaultApOpenItemsService } from '../src/server/purchasing/apOpenItemsS
 import { defaultSupplierCreditApplicationService as credit } from '../src/server/purchasing/supplierCreditApplicationService.js';
 import { defaultPurchaseOrderService } from '../src/server/purchasing/purchaseOrderService.js';
 import { ensureTestCostingProfile } from './helpers/ensureTestCostingProfile.js';
+import { writeE2eCompany } from './lib/e2eCompany.js';
 
 // Seed for e2e/supplierCredit.spec.ts. Row 53: a return after full payment leaves a credit on the invoice. It can be applied to another open invoice of the same supplier,
 // never above the credit or above what is open, and the invoice balances (and the payment guard) follow.
@@ -33,7 +34,9 @@ async function main() {
   if (!dbUrl || !['localhost', '127.0.0.1', '::1'].includes(new URL(dbUrl).hostname)) { blocked('DATABASE_URL missing or not loopback. Credit application test is BLOCKED.'); process.exit(summary().exitCode); }
   const sfx = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
   const actor = (await new UserRepository().createUser({ username: (process.env.E2E_SCA_USER || 'e2e_sca_admin'), passwordHash: await hashPassword(process.env.E2E_SCA_PASSWORD || ''), role: 'platform_admin' as any })).id;
-  const cid = (await new CompanyRepository().create({ code: `SCA_${sfx}`.slice(0, 20), nameAr: 'شركة تطبيق رصيد المورد', createdBy: actor })).id;
+  const companyCode = `SCA_${sfx}`.slice(0, 20);
+  const companyNameAr = 'شركة تطبيق رصيد المورد';
+  const cid = (await new CompanyRepository().create({ code: companyCode, nameAr: companyNameAr, createdBy: actor })).id;
   const a = (c: string, n: string, t: any) => defaultAccountService.createAccount(cid, { code: c, nameAr: n, accountType: t, isPostable: true }, actor).then((x) => x.id);
   const inv = await a('1310', 'المخزون', 'asset'); const clr = await a('2110', 'بضاعة مستلمة غير مفوترة', 'liability'); const ap = await a('2120', 'الدائنون', 'liability');
   const cash = await a('1110', 'الصندوق', 'asset'); const eq = await a('3110', 'رأس المال', 'equity');
@@ -67,6 +70,7 @@ async function main() {
   const a0 = await bal(A.invoiceId);
 
   const B = await postedInvoice(sup.id, `SC-B-${sfx}`, 5); // 500
+  writeE2eCompany('supplier-credit', { id: cid, code: companyCode, nameAr: companyNameAr });
   console.log('[seed:e2e-supplier-credit] SUCCESS: invoice A has a 200 supplier credit, invoice B has 500 open');
   await closeAllExecutors().catch(() => {});
   process.exit(0);

@@ -55,8 +55,8 @@ export class OrgUnitService {
    */
   async createUnit(companyId: string, input: CreateOrgUnitInput, actorId?: string): Promise<OrgUnit> {
     if (!companyId) throw new ValidationError('الشركة مطلوبة');
-    if (!input.code || input.code.trim().length < 1) throw new ValidationError('كود الوحدة مطلوب');
-    if (!input.nameAr || input.nameAr.trim().length < 1) throw new ValidationError('اسم الوحدة بالعربية مطلوب');
+    if (!input.code || typeof input.code !== 'string' || input.code.trim().length < 1) throw new ValidationError('كود الوحدة مطلوب');
+    if (!input.nameAr || typeof input.nameAr !== 'string' || input.nameAr.trim().length < 1) throw new ValidationError('اسم الوحدة بالعربية مطلوب');
     if (!['branch', 'department', 'cost_center', 'division'].includes(input.unitType)) {
       throw new ValidationError('نوع الوحدة غير صحيح (فرع أو إدارة أو مركز تكلفة أو قسم)');
     }

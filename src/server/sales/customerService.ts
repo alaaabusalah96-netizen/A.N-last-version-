@@ -25,7 +25,7 @@ export class CustomerService {
 
   async createCustomer(companyId: string, input: CreateCustomerInput, actorUserId?: string): Promise<Customer> {
     if (!companyId) throw new ValidationError('companyId is required');
-    if (!input.code || input.code.trim() === '') {
+    if (!input.code || typeof input.code !== 'string' || input.code.trim() === '') {
       throw new ValidationError('كود العميل مطلوب');
     }
     if (!input.nameAr || input.nameAr.trim() === '') {

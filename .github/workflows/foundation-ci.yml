@@ -248,6 +248,15 @@ jobs:
           E2E_SALES_ADMIN_USERNAME: e2e_sales_admin
           E2E_SALES_PASSWORD: E2eSalesPass12345
 
+      - name: Run Browser E2E (company selection without the helper)
+        run: npm run test:e2e-company-selection
+        timeout-minutes: 6
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SALES_ADMIN_USERNAME: e2e_sales_admin
+          E2E_SALES_PASSWORD: E2eSalesPass12345
+
       - name: Seed NRV E2E Company (test-only)
         run: npx tsx scripts/seedE2eSales.ts
         env:
@@ -265,6 +274,65 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:3000
           E2E_SALES_ADMIN_USERNAME: e2e_nrv_admin
           E2E_SALES_PASSWORD: E2eSalesPass12345
+
+      - name: Seed No-Clearing E2E Company (test-only)
+        run: npx tsx scripts/seedE2eNoClearing.ts
+        env:
+          DATABASE_URL: postgresql://an_app:AppRoleSecurePass123!@localhost:5432/an_foundation
+          NODE_ENV: test
+          DATABASE_SSL: disable
+          E2E_NC_USER: e2e_nc_admin
+          E2E_NC_PASSWORD: E2eNcPass12345
+
+      - name: Run Browser E2E (clearing warnings)
+        run: |
+          npm run test:e2e-doc-receipt-clearing-warning
+          npm run test:e2e-receipt-clearing-warning
+        timeout-minutes: 6
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SCA_USER: e2e_nc_admin
+          E2E_SCA_PASSWORD: E2eNcPass12345
+
+      - name: Seed Clearing-Account-Is-Payables E2E Company (test-only)
+        run: npx tsx scripts/seedE2eNoClearing.ts
+        env:
+          DATABASE_URL: postgresql://an_app:AppRoleSecurePass123!@localhost:5432/an_foundation
+          NODE_ENV: test
+          DATABASE_SSL: disable
+          E2E_NC_MODE: payables
+          E2E_NC_USER: e2e_ncp_admin
+          E2E_NC_PASSWORD: E2eNcpPass12345
+
+      - name: Run Browser E2E (settings clearing warning)
+        run: npm run test:e2e-settings-clearing-payables-warning
+        timeout-minutes: 6
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SCA_USER: e2e_ncp_admin
+          E2E_SCA_PASSWORD: E2eNcpPass12345
+
+      - name: Seed Movement E2E Company (test-only)
+        run: npx tsx scripts/seedE2eMovement.ts
+        env:
+          DATABASE_URL: postgresql://an_app:AppRoleSecurePass123!@localhost:5432/an_foundation
+          NODE_ENV: test
+          DATABASE_SSL: disable
+          E2E_MV_USER: e2e_mv_admin
+          E2E_MV_PASSWORD: E2eMvPass12345
+
+      - name: Run Browser E2E (movement counter accounts and stock document reversal)
+        run: |
+          npm run test:e2e-movement-counter-account
+          npm run test:e2e-stock-document-reverse
+        timeout-minutes: 8
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SCA_USER: e2e_mv_admin
+          E2E_SCA_PASSWORD: E2eMvPass12345
 
       - name: Run Foundation Test Battery
         id: battery

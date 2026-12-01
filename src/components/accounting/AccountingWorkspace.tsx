@@ -8,6 +8,7 @@ import { PeriodsPanel } from './PeriodsPanel.js';
 import { ReportsPanel } from './ReportsPanel.js';
 import { GlMappingPanel } from './GlMappingPanel.js';
 import { BankingReconcilePanel } from './BankingReconcilePanel.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface Company {
   id: string;
@@ -24,6 +25,10 @@ interface AccountingWorkspaceProps {
 export function AccountingWorkspace({ userRole, permissions = [] }: AccountingWorkspaceProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.accounting.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,9 +68,8 @@ export function AccountingWorkspace({ userRole, permissions = [] }: AccountingWo
         const data = await res.json();
         const list: Company[] = data.companies || [];
         setCompanies(list);
-        if (list.length > 0) {
-          setSelectedCompanyId(list[0].id);
-        }
+        // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+        setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.accounting.selectedCompanyId')));
       } catch (err) {
         setError(err instanceof Error ? err.message : 'خطأ في جلب الشركات');
       } finally {
@@ -110,11 +114,14 @@ export function AccountingWorkspace({ userRole, permissions = [] }: AccountingWo
                 {companies.length === 0 ? (
                   <option value="">لا توجد شركات متاحة</option>
                 ) : (
-                  companies.map((c) => (
+                  <>
+                  <option value="">-- اختر الشركة --</option>
+                  {companies.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nameAr} ({c.code})
                     </option>
-                  ))
+                  ))}
+                  </>
                 )}
               </select>
             )}

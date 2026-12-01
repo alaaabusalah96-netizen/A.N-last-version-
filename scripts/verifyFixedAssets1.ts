@@ -78,7 +78,15 @@ async function main() {
   let months: string[] = []; for (let y = 2026, m = 1; y * 12 + m <= 2028 * 12 + 3; m++) { if (m > 12) { m = 1; y++; } months.push(`${y}-${String(m).padStart(2, '0')}-01`); }
   months = months.map(me);
   const runs: any[] = [];
-  for (const pe of months) runs.push(await svc.postRun(A.cid, pe, actor, true));
+  for (const pe of months.slice(0, -1)) runs.push(await svc.postRun(A.cid, pe, actor, true));
+  // the last month is posted by two requests at the same moment (PostgreSQL docs, read committed: the advisory lock must make one of them lose)
+  const lastPe = months[months.length - 1];
+  const race = await Promise.allSettled([svc.postRun(A.cid, lastPe, actor, true), svc.postRun(A.cid, lastPe, actor, true)]);
+  const won = race.filter((r) => r.status === 'fulfilled') as PromiseFulfilledResult<any>[];
+  const lost = race.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+  runs.push(...won.map((w) => w.value));
+  const nRuns = await withTenantTransaction(A.cid, async (tx) => (await tx.query<any>(`SELECT (SELECT count(*) FROM fixed_asset_depr_runs WHERE period_end = $1::date)::int r, (SELECT count(*) FROM fixed_asset_depr_lines WHERE period_end = $1::date)::int l, (SELECT count(*) FROM journal_entries WHERE entry_date = $1::date AND memo LIKE 'إهلاك الأصول الثابتة%')::int j`, [lastPe])).rows[0]);
+  await check('FA-46 two simultaneous runs for the same month: exactly one wins, one is refused, and one run, one set of lines and one journal exist', won.length === 1 && lost.length === 1 && String(lost[0].reason?.message || lost[0].reason).includes('تم ترحيل إهلاك هذا الشهر') && nRuns.r === 1 && nRuns.j === 1, `won=${won.length} lost=${lost.length} ${String(lost[0]?.reason?.message || '')} ${JSON.stringify(nRuns)}`);
   await check('FA-26 27 monthly runs posted in order', runs.length === 27);
   const dupe = await rejects(() => svc.postRun(A.cid, '2026-03-31', actor, true));
   await check('FA-27 posting the same month twice refused (idempotent)', !!dupe, dupe || '');
@@ -114,6 +122,22 @@ async function main() {
   await check('FA-37 inserting a row for another company under company B context is refused by RLS', !!xr, xr || '');
   const xc = await rejects(() => svc.createAsset(B.cid, { assetNo: 'X1', nameAr: 'x', ...base, classId: C.id }, actor));
   await check('FA-38 company B cannot use company A class', !!xc, xc || '');
+
+  // IDOR (OWASP): a real asset id of company A, sent under company B context, must behave like a missing object on every id-taking operation
+  const stateOf = async () => withTenantTransaction(A.cid, async (tx) => (await tx.query<any>(`SELECT status, cost::float8 c FROM fixed_assets WHERE id = $1`, [a3.id])).rows[0]);
+  const stBefore = await stateOf();
+  const idorCalls: Array<[string, () => Promise<unknown>]> = [
+    ['listReviews', () => svc.listReviews(B.cid, a3.id)],
+    ['listHistory', () => svc.listHistory(B.cid, a3.id)],
+    ['createReview', () => svc.createReview(B.cid, a3.id, { effectiveMonth: '2026-12-01', remainingLifeMonths: 12, salvageValue: 0, method: 'straight_line', reason: 'IDOR probe' }, actor)],
+    ['recordImpairment', () => svc.recordImpairment(B.cid, a3.id, { testDate: '2026-11-30', recoverableAmount: 100, basis: 'IDOR probe', lossAccountId: A.exp, effectiveMonth: '2026-12-01', remainingLifeMonths: 6, salvageValue: 0, method: 'straight_line' }, actor, true)],
+    ['disposeAsset', () => svc.disposeAsset(B.cid, a3.id, { disposalDate: '2026-11-30', disposalType: 'scrap', proceeds: 0, gainLossAccountId: A.exp }, actor, true)],
+    ['replacePart', () => svc.replacePart(B.cid, a3.id, { replacementDate: '2026-11-30', removedCost: 100, costBasis: 'IDOR probe', gainLossAccountId: A.exp, newPart: { assetNo: 'IDOR-N1', nameAr: 'x', cost: 100, usefulLifeMonths: 12, method: 'straight_line', startConvention: 'in_service_month' } }, actor, true)],
+  ];
+  const idorOut: string[] = [];
+  for (const [nm, fn] of idorCalls) { const r = await rejects(fn); idorOut.push(`${nm}=${r ? 'refused:' + r : 'ALLOWED'}`); }
+  const stAfter = await stateOf();
+  await check('FA-45 company A asset id under company B context is refused on every id-taking operation (IDOR) and the asset is unchanged', idorOut.every((x) => x.includes('=refused:الأصل غير موجود')) && JSON.stringify(stBefore) === JSON.stringify(stAfter), idorOut.join(' '));
 
   // rollback: no period defined for 2030, the journal post fails and no run row remains
   const CB = await cls(B);

@@ -1,7 +1,9 @@
 import { test, expect } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2eSupplierCredit.ts (accounts: 1310 inventory, 2110 clearing, 2120 payables, 1110 cash, 3110 equity).
 const USER = process.env.E2E_SCA_USER || '';
+let companyId = '';
 const PASS = process.env.E2E_SCA_PASSWORD || '';
 const SHOTS = process.env.E2E_SHOTS_DIR || '.test-reports/e2e-shots';
 
@@ -11,7 +13,9 @@ test('receipt modal lists only eligible counter accounts and shows a server erro
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'movement');
   await page.locator('aside').getByRole('button', { name: 'المخزون', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   await page.getByRole('button', { name: 'إذن استلام' }).first().click();
   const sel = page.locator('select').filter({ hasText: 'استخدام الحساب الافتراضي' });
   await expect(sel).toBeVisible({ timeout: 15_000 });

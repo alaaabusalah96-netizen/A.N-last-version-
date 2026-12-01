@@ -203,7 +203,7 @@ export class InventoryValuationService {
     userId?: string
   ): Promise<CostingProfile> {
     if (!companyId) throw new ValidationError('companyId is required');
-    if (!input.name?.trim() || !input.costingMethod) {
+    if (typeof input.name !== 'string' || !input.name.trim() || !input.costingMethod) {
       throw new ValidationError('اسم ملف التكلفة وطريقة التكلفة مطلوبان');
     }
     if (!['FIFO', 'PERPETUAL_MOVING_AVERAGE'].includes(input.costingMethod)) {

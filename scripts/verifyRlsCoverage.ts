@@ -206,6 +206,28 @@ async function runTests() {
     await check('RLS and table ownership query execution', false, err instanceof Error ? err.message : String(err));
   }
 
+  // Money must be exact (PostgreSQL docs, numeric types): no float, real or money column anywhere in the public schema
+  try {
+    const { getDefaultExecutor: getExec } = await import('../src/server/db/index.js');
+    const ex = await getExec();
+    if (!ex) throw new Error('no database executor');
+    const inexact = await ex.query<{ t: string; c: string; d: string }>(
+      `SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns
+        WHERE table_schema = 'public' AND data_type IN ('double precision', 'real', 'money') ORDER BY 1, 2`
+    );
+    // OWASP Multi-Tenant Security: the request-path role must not be a superuser or BYPASSRLS role, and must not own the tenant tables
+    const roleRes = await ex.query<{ u: string; su: boolean; bypass: boolean; owns: number }>(
+      `SELECT current_user AS u, r.rolsuper AS su, r.rolbypassrls AS bypass,
+              (SELECT count(*)::int FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND pg_get_userbyid(c.relowner) = current_user) AS owns
+         FROM pg_roles r WHERE r.rolname = current_user`
+    );
+    const rr = roleRes.rows[0];
+    await check('The request-path database role is not a superuser, not BYPASSRLS and owns no public table (RLS always applies to it)', !!rr && rr.su === false && rr.bypass === false && rr.owns === 0, rr ? `${rr.u} su=${rr.su} bypass=${rr.bypass} owns=${rr.owns}` : 'role not found');
+    await check('No public column uses an inexact or locale-bound type (double precision, real, money): amounts are numeric', inexact.rows.length === 0, inexact.rows.map((r) => `${r.t}.${r.c}:${r.d}`).join(', '));
+  } catch (e) {
+    blocked(`Inexact-type column check could not run: ${String(e)}`);
+  }
+
   const { exitCode } = summary();
   process.exit(exitCode);
 }

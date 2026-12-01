@@ -130,11 +130,15 @@ export class FixedAssetService {
 
   async listReviews(companyId: string, assetId: string) {
     if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
-    return withTenantTransaction(companyId, async (tx) => (await tx.query<any>(
+    return withTenantTransaction(companyId, async (tx) => {
+      // an id that is not an asset of this company answers like a missing object, not an empty list (OWASP IDOR)
+      if (!(await tx.query<any>(`SELECT 1 FROM fixed_assets WHERE id = $1 AND company_id = $2`, [assetId, companyId])).rows[0]) throw new NotFoundError('الأصل غير موجود');
+      return (await tx.query<any>(
       `SELECT id, to_char(effective_month,'YYYY-MM-DD') as "effectiveMonth", reason, opening_accumulated::float8 as "openingAccumulated",
               remaining_life_months as "remainingLifeMonths", salvage_value::float8 as "salvageValue", method, declining_rate::float8 as "decliningRate",
               rate_basis as "rateBasis", prev_remaining_life_months as "prevRemainingLifeMonths", prev_salvage_value::float8 as "prevSalvageValue", prev_method as "prevMethod", prev_declining_rate::float8 as "prevDecliningRate", prev_rate_basis as "prevRateBasis", created_at as "createdAt"
-         FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month`, [assetId])).rows);
+         FROM fixed_asset_reviews WHERE asset_id = $1 ORDER BY effective_month`, [assetId])).rows;
+    });
   }
 
   /**

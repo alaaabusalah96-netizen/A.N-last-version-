@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { UserScopesPanel, ScopeRecord } from './UserScopesPanel.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface OrgUnit {
   id: string;
@@ -49,6 +50,10 @@ const unitTypeLabels: Record<OrgUnit['unitType'], string> = {
 export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.org.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [units, setUnits] = useState<OrgUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -120,9 +125,8 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
           const data = await res.json();
           const list: Company[] = data.companies || [];
           setCompanies(list);
-          if (list.length > 0) {
-            setSelectedCompanyId(list[0].id);
-          }
+          // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+          setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.org.selectedCompanyId')));
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'تعذر تحميل قائمة الشركات');
@@ -342,6 +346,7 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
               onChange={(e) => setSelectedCompanyId(e.target.value)}
               className="px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold text-white focus:outline-none focus:border-indigo-500 transition min-w-[200px]"
             >
+              <option value="">-- اختر الشركة --</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nameAr} ({c.code})

@@ -5,6 +5,7 @@ import { defaultRbacService, RbacService } from './rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
 import { isUuid } from '../http/validators.js';
 import { ValidationError } from '../http/errors.js';
+import { recordSecurityDenial, SECURITY_EVENT } from '../audit/securityAudit.js';
 
 /**
  * Middleware factory requiring a specific permission.
@@ -17,6 +18,13 @@ export function requirePermission(
 ) {
   return wrap(async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
+      await recordSecurityDenial(SECURITY_EVENT.sessionInvalid, {
+        method: req.method,
+        path: `${req.baseUrl || ''}${req.path}`,
+        ip: req.ip,
+        userAgent: req.headers?.['user-agent'] as string | undefined,
+        reason: 'no_user_context',
+      });
       res.status(401).json({
         error: 'Unauthorized',
         message: 'Authentication required before checking permissions',
@@ -34,6 +42,16 @@ export function requirePermission(
 
     const allowed = await rbacService.hasPermission(req.user, permission, companyId);
     if (!allowed) {
+      await recordSecurityDenial(SECURITY_EVENT.permissionDenied, {
+        method: req.method,
+        path: `${req.baseUrl || ''}${req.path}`,
+        ip: req.ip,
+        userAgent: req.headers?.['user-agent'] as string | undefined,
+        actorUserId: req.user.id,
+        permission,
+        reason: 'missing_permission',
+        requestedCompanyId: companyId || null,
+      });
       res.status(403).json({
         error: 'Forbidden',
         code: 'FORBIDDEN',

@@ -53,8 +53,8 @@ export class CompanyGroupService {
 
   async create(actor: Actor, input: { code: string; nameAr: string; nameEn?: string }, ip?: string): Promise<CompanyGroup> {
     if (actor.role !== 'platform_admin') throw new ForbiddenError('إنشاء مجموعة شركات متاح لمدير المنصة فقط');
-    const code = (input.code || '').trim();
-    const nameAr = (input.nameAr || '').trim();
+    const code = (typeof input.code === 'string' ? input.code : '').trim();
+    const nameAr = (typeof input.nameAr === 'string' ? input.nameAr : '').trim();
     if (!code || !isValidCompanyCode(code)) throw new ValidationError('كود المجموعة مطلوب (حروف وأرقام وشرطات، حتى 50)');
     if (!nameAr) throw new ValidationError('اسم المجموعة بالعربية مطلوب');
     const e = await this.exec();

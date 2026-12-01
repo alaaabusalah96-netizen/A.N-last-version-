@@ -1,0 +1,58 @@
+import { check, blocked, summary } from './lib/testkit.js';
+import { UserRepository } from '../src/server/auth/userRepository.js';
+import { hashPassword } from '../src/server/auth/passwordHash.js';
+import { CompanyRepository } from '../src/server/org/companyRepository.js';
+import { defaultAccountService } from '../src/server/accounting/accountService.js';
+import { defaultPeriodService } from '../src/server/accounting/periodService.js';
+import { defaultCustomerService } from '../src/server/sales/customerService.js';
+import { defaultItemService } from '../src/server/inventory/itemService.js';
+import { defaultWarehouseService } from '../src/server/inventory/warehouseService.js';
+import { defaultSalesDocumentService as svc } from '../src/server/sales/salesDocumentService.js';
+import { closeAllExecutors } from '../src/server/db/index.js';
+import { withTenantTransaction } from '../src/server/db/transactionManager.js';
+
+async function main() {
+  if (process.env.NODE_ENV !== 'test') { console.error('REFUSED: NODE_ENV=test only'); process.exit(1); }
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl || !['localhost', '127.0.0.1', '::1'].includes(new URL(dbUrl).hostname)) {
+    blocked('DATABASE_URL missing or not loopback. Order date/reservation proof is BLOCKED.');
+    process.exit(summary().exitCode);
+  }
+  const sfx = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+  const actor = (await new UserRepository().createUser({ username: `ord_${sfx}`, passwordHash: await hashPassword('Ord-Pass-12345'), role: 'platform_admin' as any })).id;
+  const cid = (await new CompanyRepository().create({ code: `ORD_${sfx}`, nameAr: 'أوامر بيع', createdBy: actor })).id;
+  await defaultAccountService.createAccount(cid, { code: '1200', nameAr: 'العملاء', accountType: 'asset' as any, isPostable: true }, actor);
+  const now = new Date(); const y = now.getUTCFullYear(); const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const last = new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate();
+  await defaultPeriodService.createPeriod(cid, { code: `${y}-${m}-ORD`, startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${String(last).padStart(2, '0')}` }, actor);
+  const cust = await defaultCustomerService.createCustomer(cid, { code: 'C-ORD', nameAr: 'عميل أوامر' } as any, actor);
+  const item = await defaultItemService.createItem(cid, { code: 'I-ORD', nameAr: 'صنف أوامر', uom: 'قطعة' }, actor);
+  await defaultWarehouseService.createWarehouse(cid, { code: 'WH-ORD', nameAr: 'مستودع أوامر' } as any, actor);
+  const today = `${y}-${m}-${String(now.getUTCDate()).padStart(2, '0')}`;
+  const past = `${y}-${m}-01`;
+  const lines = [{ itemId: item.id, qty: 3, unitPrice: 40, discountRate: 0, taxRate: 0 }];
+
+  const expired = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, validUntil: past, lines }, actor);
+  const expiredConv = await svc.convertQuotationToOrder(cid, expired.id, actor).then(() => null, (e) => e);
+  await check('D1: a quotation whose valid_until has passed is refused for conversion', expiredConv instanceof Error, String(expiredConv?.message ?? 'converted'));
+
+  const q = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, lines }, actor);
+  const order = await svc.convertQuotationToOrder(cid, q.id, actor);
+  const orderDate = String((order as any).docDate).slice(0, 10);
+  await check('D2: the order is dated today, not the quotation date', orderDate === today, `orderDate=${orderDate} quotationDate=${past} today=${today}`);
+  await check('D3: the order keeps the customer and line values of the quotation', order.customerId === cust.id && order.lines.length === 1 && Number(order.lines[0].qty) === 3 && Number(order.lines[0].unitPrice) === 40, `customer=${order.customerId} lines=${order.lines.length}`);
+  const invoiced = await svc.createInvoiceFromOrder(cid, order.id, actor);
+  const invRes = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT invoice_date::text AS d, status FROM sales_invoices WHERE company_id = $1 ORDER BY created_at DESC LIMIT 1', [cid])).rows[0]);
+  await check('D4: the invoice created from the order is dated today and is a draft', String(invRes.d).slice(0, 10) === today && invRes.status === 'draft', `invoiceDate=${invRes.d} status=${invRes.status}`);
+
+  const moves = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT count(*)::int AS n FROM inv_stock_movements WHERE company_id = $1', [cid])).rows[0].n);
+  const balances = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT COALESCE(SUM(qty),0)::text AS q FROM inv_stock_balances WHERE company_id = $1', [cid])).rows[0].q);
+  await check('S1: order + draft invoice create no stock movement (no reservation is held)', Number(moves) === 0, `movements=${moves}`);
+  await check('S2: stock on hand stays zero until a stock document posts', Number(balances) === 0, `onHand=${balances}`);
+  await check('S3: the order is marked invoiced and linked to the invoice', (invoiced as any).status === 'invoiced' && Boolean((invoiced as any).invoiceId), `status=${(invoiced as any).status}`);
+
+  console.log('[verify:order-reservation] done');
+  await closeAllExecutors();
+  process.exit(summary().exitCode);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

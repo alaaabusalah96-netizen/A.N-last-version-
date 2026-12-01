@@ -23,6 +23,7 @@ import { CustodyShortageAgeingPanel } from './CustodyShortageAgeingPanel.js';
 import { CustodyLimitPanel } from './CustodyLimitPanel.js';
 import { AccountOption, usableAccounts } from '../../lib/accountRules.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
+import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 
 interface Company {
   id: string;
@@ -270,6 +271,10 @@ function toCents(val: number | string): number {
 export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorkspaceProps) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+  // Persist the choice so a remount or reload keeps the same company instead of guessing one.
+  useEffect(() => {
+    if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.cash.selectedCompanyId');
+  }, [companies, selectedCompanyId]);
   const [activeTab, setActiveTab] = useState<CashTabKey>('registers');
 
   const [registers, setRegisters] = useState<CashRegister[]>([]);
@@ -397,9 +402,8 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
         if (!mounted) return;
         const list: Company[] = data.companies || [];
         setCompanies(list);
-        if (list.length > 0) {
-          setSelectedCompanyId(list[0].id);
-        }
+        // Restore the company the user picked earlier; never guess one (a guessed company means wrong-tenant writes).
+        setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.cash.selectedCompanyId')));
       } catch {
         // handled cleanly
       }
@@ -952,6 +956,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
               onChange={(e) => setSelectedCompanyId(e.target.value)}
               className="bg-transparent text-white focus:outline-none font-medium cursor-pointer"
             >
+              <option value="" className="bg-slate-900 text-white">اختر الشركة</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id} className="bg-slate-900 text-white">
                   {c.nameAr} ({c.code})

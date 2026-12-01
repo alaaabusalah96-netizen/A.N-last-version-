@@ -1,7 +1,9 @@
 import { test, expect, type Page } from 'playwright/test';
+import { selectSeededCompany, companyIdsSeen } from './helpers/companySelection.js';
 
 // Needs scripts/seedE2eSales.ts (company, accounts, warehouse, item with 10 in stock at cost 60, cash register with 5000).
 const USER = process.env.E2E_SALES_ADMIN_USERNAME || '';
+let companyId = '';
 const PASS = process.env.E2E_SALES_PASSWORD || '';
 
 const modal = (page: Page) => page.locator('.fixed').last();
@@ -13,7 +15,9 @@ async function openSales(page: Page) {
   await page.locator('input[type="password"]').fill(PASS);
   await page.locator('button[type="submit"]').click();
   await expect(page.locator('aside')).toBeVisible({ timeout: 20_000 });
+  companyId = await selectSeededCompany(page, 'sales');
   await page.locator('aside').getByRole('button', { name: 'المبيعات', exact: true }).click();
+  await expect.poll(() => companyIdsSeen(page)).toContain(companyId);
   await expect(page.getByRole('button', { name: 'عميل جديد' })).toBeVisible({ timeout: 15_000 });
 }
 const tab = (page: Page, name: RegExp) => page.locator('main').getByRole('button', { name }).first().click();
@@ -50,7 +54,11 @@ test('sales cycle through the screens', async ({ page }) => {
   await modal(page).getByPlaceholder('السعر').fill('150');
   await modal(page).locator('button[type=submit]').click();
   await expect.poll(() => banner(page)).toContain('تم إنشاء مسودة فاتورة المبيعات بنجاح');
+  // zero-VAT guard: the first press only warns and posts nothing, the second posts
   await page.locator('main table').last().getByRole('button', { name: 'ترحيل للـ GL' }).click();
+  await expect(page.getByTestId('zero-tax-warning')).toBeVisible();
+  await expect(page.locator('main table').last()).not.toContainText('مرحّل بالـ GL');
+  await page.locator('main table').last().getByRole('button', { name: 'تأكيد الترحيل بدون ضريبة' }).click();
   await expect.poll(() => banner(page), { timeout: 15_000 }).toContain('تم ترحيل فاتورة المبيعات');
   await expect(page.locator('main table').last()).toContainText('600', { timeout: 15_000 });
   // collection of 600 into the register

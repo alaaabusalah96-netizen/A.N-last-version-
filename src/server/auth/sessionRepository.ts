@@ -27,12 +27,12 @@ export class SessionRepository {
     return isNaN(parsed) || parsed <= 0 ? 12 : parsed;
   }
 
-  /** Idle timeout in minutes (SESSION_IDLE_MINUTES, default 60). 0 disables it. */
+  /** Idle timeout in minutes (SESSION_IDLE_MINUTES, default 30). 0 disables it. */
   getIdleMinutes(): number {
     const raw = process.env.SESSION_IDLE_MINUTES;
-    if (raw === undefined || raw === '') return 60;
+    if (raw === undefined || raw === '') return 30;
     const parsed = parseInt(raw, 10);
-    return isNaN(parsed) || parsed < 0 ? 60 : parsed;
+    return isNaN(parsed) || parsed < 0 ? 30 : parsed;
   }
 
   async createSession(userId: string): Promise<{ id: string; userId: string; rawToken: string; expiresAt: Date }> {

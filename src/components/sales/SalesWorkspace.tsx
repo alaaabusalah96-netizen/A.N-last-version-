@@ -17,6 +17,7 @@ import {
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo, docStatusView } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
+import { resolveCompanySelection, isCompanyConfirmed, readStoredCompanyId, writeStoredCompanyId } from '../../lib/companySelection.js';
 import { SalesReturnsPanel } from './SalesReturnsPanel.js';
 import { CustomerStatementPanel } from './CustomerStatementPanel.js';
 import { TaxCodesPanel } from './TaxCodesPanel.js';
@@ -224,6 +225,12 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   const isPlatformAdmin = userRole === 'platform_admin';
   const canWrite = isPlatformAdmin || userRole === 'company_admin' || userPermissions.includes('sales:write');
+  // A write is only allowed against a company the user actually selected and that still exists in the list.
+  const companyConfirmed = isCompanyConfirmed(companies, selectedCompanyId);
+  const canWriteConfirmed = canWrite && companyConfirmed;
+  useEffect(() => {
+    if (companyConfirmed) writeStoredCompanyId(selectedCompanyId, undefined, 'an.sales.selectedCompanyId');
+  }, [selectedCompanyId, companyConfirmed]);
   const canPost = isPlatformAdmin || userRole === 'company_admin' || userPermissions.includes('sales:post');
 
   // Load Companies & User Permissions on Mount
@@ -239,9 +246,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           const compData = await compRes.json();
           const list = compData.companies || [];
           setCompanies(list);
-          if (list.length > 0 && !selectedCompanyId) {
-            setSelectedCompanyId(list[0].id);
-          }
+          // Restore the company the user picked earlier. Never fall back to the first company:
+          // writing to a guessed company is a wrong-tenant write.
+          setSelectedCompanyId((prev) => prev || resolveCompanySelection(list, readStoredCompanyId(undefined, 'an.sales.selectedCompanyId')));
         }
 
         if (meRes.ok) {
@@ -357,6 +364,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   // Handlers - Customer
   const handleCreateCustomer = async (e: React.FormEvent) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     e.preventDefault();
     if (!selectedCompanyId) return;
     if (!custCode.trim()) { setModalError('كود العميل مطلوب'); return; }
@@ -401,6 +409,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   // Handlers - Delivery
   const handleCreateDelivery = async (e: React.FormEvent) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     e.preventDefault();
     if (!selectedCompanyId) return;
     const validLines = delLines.filter((l) => l.itemId && l.qty > 0);
@@ -438,6 +447,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   };
 
   const handlePostDelivery = async (id: string) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     setActionLoading(true);
     setError(null);
     try {
@@ -457,6 +467,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   };
 
   const handleDeleteDelivery = async (id: string) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     setActionLoading(true);
     setError(null);
     try {
@@ -475,6 +486,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   // Handlers - Invoice
   const handleCreateInvoice = async (e: React.FormEvent) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     e.preventDefault();
     if (!selectedCompanyId) return;
     setModalError(null);
@@ -521,7 +533,20 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
     }
   };
 
+  // Zero-VAT guard: a draft with no tax at all is easy to post by mistake (the line default is 0).
+  // The first press only warns; pressing again on the same invoice posts it. Nothing is changed or blocked server-side.
+  const [zeroTaxWarnId, setZeroTaxWarnId] = useState<string | null>(null);
+  const requestPostInvoice = (inv: { id: string; taxAmount?: number | string | null }) => {
+    if (Number(inv.taxAmount ?? 0) === 0 && zeroTaxWarnId !== inv.id) {
+      setZeroTaxWarnId(inv.id);
+      return;
+    }
+    setZeroTaxWarnId(null);
+    void handlePostInvoice(inv.id);
+  };
+
   const handlePostInvoice = async (id: string) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     setActionLoading(true);
     setError(null);
     try {
@@ -541,6 +566,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   };
 
   const handleDeleteInvoice = async (id: string) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     setActionLoading(true);
     setError(null);
     try {
@@ -559,6 +585,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   // Handlers - Collection
   const handleCreateCollection = async (e: React.FormEvent) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     e.preventDefault();
     if (!selectedCompanyId) return;
     const payloadLines: Array<{ invoiceId: string; amount: number }> = [];
@@ -602,6 +629,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   };
 
   const handlePostCollection = async (id: string) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     setActionLoading(true);
     setError(null);
     try {
@@ -621,6 +649,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   };
 
   const handleDeleteCollection = async (id: string) => {
+    if (!canWriteConfirmed) { setError('اختر الشركة أولاً قبل أى إضافة أو تعديل'); return; }
     setActionLoading(true);
     setError(null);
     try {
@@ -658,8 +687,10 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
             <select
               value={selectedCompanyId}
               onChange={(e) => setSelectedCompanyId(e.target.value)}
+              data-testid="sales-company-select"
               className="bg-transparent text-white focus:outline-none w-full sm:w-48 cursor-pointer"
             >
+              <option value="" className="bg-slate-900 text-white">-- اختر الشركة --</option>
               {companies.map((c) => (
                 <option key={c.id} value={c.id} className="bg-slate-900 text-white">
                   {c.nameAr || c.name} ({c.code})
@@ -669,7 +700,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           </div>
           <BranchSelect companyId={selectedCompanyId} value={docBranch} onChange={setDocBranch} />
 
-          {canWrite && (
+          {canWriteConfirmed && (
             <div className="flex items-center gap-2">
               {activeTab === 'customers' && (
                 <button
@@ -712,9 +743,16 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
         </div>
       </div>
 
-      {activeTab === 'customers' && canWrite && (
+      {activeTab === 'customers' && canWriteConfirmed && (
         <div className="w-full min-w-0">
           <CustomersCsvImport companyId={selectedCompanyId} onImported={() => loadData()} />
+        </div>
+      )}
+
+      {companies.length > 0 && !companyConfirmed && (
+        <div className="flex items-center gap-2 p-3 bg-amber-950/60 border border-amber-800/80 rounded-xl text-amber-200 text-xs" data-testid="sales-company-required">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>اختر الشركة أولاً: الإضافة والتعديل والاستيراد مقفولين لحد ما تختار شركة من القائمة.</span>
         </div>
       )}
 
@@ -909,7 +947,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-left">
-                        {canWrite && (
+                        {canWriteConfirmed && (
                           <button
                             onClick={() => setEditingCustomer(c)}
                             className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-bold cursor-pointer"
@@ -974,7 +1012,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                             <span>ترحيل وصرف</span>
                           </button>
                         )}
-                        {del.status === 'draft' && canWrite && (
+                        {del.status === 'draft' && canWriteConfirmed && (
                           <button
                             onClick={() => handleDeleteDelivery(del.id)}
                             disabled={actionLoading}
@@ -1040,15 +1078,20 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       <td className="py-3.5 px-4 text-left flex items-center justify-end gap-2">
                         {inv.status === 'draft' && canPost && (
                           <button
-                            onClick={() => handlePostInvoice(inv.id)}
+                            onClick={() => requestPostInvoice(inv)}
                             disabled={actionLoading}
                             className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
                           >
                             <Check className="w-3 h-3" />
-                            <span>ترحيل للـ GL</span>
+                            <span>{zeroTaxWarnId === inv.id ? 'تأكيد الترحيل بدون ضريبة' : 'ترحيل للـ GL'}</span>
                           </button>
                         )}
-                        {inv.status === 'draft' && canWrite && (
+                        {inv.status === 'draft' && zeroTaxWarnId === inv.id && (
+                          <span role="alert" data-testid="zero-tax-warning" className="text-[11px] text-amber-300">
+                            تنبيه: ضريبة هذه الفاتورة صفر. المعدل القياسي في مصر 14% للأصناف الخاضعة. اضغط مرة أخرى للترحيل كما هي.
+                          </span>
+                        )}
+                        {inv.status === 'draft' && canWriteConfirmed && (
                           <button
                             onClick={() => handleDeleteInvoice(inv.id)}
                             disabled={actionLoading}
@@ -1128,7 +1171,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                             <span>ترحيل</span>
                           </button>
                         )}
-                        {col.status === 'draft' && canWrite && (
+                        {col.status === 'draft' && canWriteConfirmed && (
                           <button
                             onClick={() => handleDeleteCollection(col.id)}
                             disabled={actionLoading}
@@ -1293,6 +1336,12 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       {showCustomerModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl p-6 flex flex-col gap-4">
+            {error && (
+              <div role="alert" data-testid="sales-modal-error" className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h4 className="font-bold text-white text-sm">إضافة عميل جديد</h4>
               <button onClick={() => setShowCustomerModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -1370,6 +1419,12 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       {showDeliveryModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+            {error && (
+              <div role="alert" data-testid="sales-modal-error" className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h4 className="font-bold text-white text-sm">إنشاء إذن تسليم وصرف بضاعة جديد</h4>
               <button onClick={() => setShowDeliveryModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -1496,6 +1551,12 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       {showInvoiceModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+            {error && (
+              <div role="alert" data-testid="sales-modal-error" className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h4 className="font-bold text-white text-sm">إنشاء فاتورة مبيعات جديدة (AR Invoice)</h4>
               <button onClick={() => setShowInvoiceModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -1699,6 +1760,12 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       {showCollectionModal && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-2xl p-6 flex flex-col gap-4" data-testid="collection-modal">
+            {error && (
+              <div role="alert" data-testid="sales-modal-error" className="px-3 py-2 bg-rose-950/60 border border-rose-800 text-rose-200 rounded-xl text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h4 className="font-bold text-white text-sm">إنشاء سند تحصيل نقدي من عميل</h4>
               <button onClick={() => setShowCollectionModal(false)} className="text-slate-400 hover:text-white cursor-pointer">

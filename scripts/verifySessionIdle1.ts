@@ -33,21 +33,21 @@ async function main() {
     delete process.env.SESSION_IDLE_MINUTES;
     const t1 = await mk(u.id);
     await check('I1: a fresh session is valid', !!(await defaultSessionStore.getSession(t1)));
-    await age(t1, 61 * 60);
-    await check('I2: idle for 61 minutes (default 60) is refused', (await defaultSessionStore.getSession(t1)) === null);
+    await age(t1, 31 * 60);
+    await check('I2: idle for 31 minutes (default 30) is refused', (await defaultSessionStore.getSession(t1)) === null);
     const t2 = await mk(u.id);
-    await age(t2, 30 * 60);
+    await age(t2, 29 * 60);
     const ok2 = !!(await defaultSessionStore.getSession(t2));
-    await check('I3: idle for 30 minutes is still valid and last_seen_at is refreshed', ok2 && (await seen(t2)) < 5, `age after=${await seen(t2)}s`);
+    await check('I3: idle for 29 minutes is still valid and last_seen_at is refreshed', ok2 && (await seen(t2)) < 5, `age after=${await seen(t2)}s`);
     const t3 = await mk(u.id);
     await age(t3, 10);
     await defaultSessionStore.getSession(t3);
     const s3 = await seen(t3);
     await check('I4: a request within a minute of the last refresh does not write (throttled)', s3 >= 9, `age=${s3}s`);
-    process.env.SESSION_IDLE_MINUTES = '30';
+    process.env.SESSION_IDLE_MINUTES = '60';
     const t4 = await mk(u.id);
-    await age(t4, 31 * 60);
-    await check('I5: SESSION_IDLE_MINUTES=30 refuses 31 minutes idle', (await defaultSessionStore.getSession(t4)) === null);
+    await age(t4, 61 * 60);
+    await check('I5: SESSION_IDLE_MINUTES=60 refuses 61 minutes idle', (await defaultSessionStore.getSession(t4)) === null);
     process.env.SESSION_IDLE_MINUTES = '0';
     const t5 = await mk(u.id);
     await age(t5, 5 * 3600);
@@ -59,6 +59,14 @@ async function main() {
     await check('I7: resetPassword revokes every open session of that user', (await defaultSessionStore.getSession(a)) === null && (await defaultSessionStore.getSession(b)) === null);
     const other = await mk(admin.id);
     await check('I8: other users sessions are untouched by the reset', !!(await defaultSessionStore.getSession(other)));
+    // OWASP Session Management: absolute timeout, logout, and a new unguessable id for every login
+    const s1 = await mk(u.id); const s2 = await mk(u.id);
+    await check('I9: two logins of the same user get different 64-hex session tokens (no reuse, no fixation by a supplied id)', s1 !== s2 && /^[0-9a-f]{64}$/.test(s1) && /^[0-9a-f]{64}$/.test(s2));
+    await owner.query(`UPDATE user_sessions SET expires_at = NOW() - INTERVAL '1 second' WHERE token_hash = encode(sha256($1::bytea), 'hex')`, [s1]);
+    await check('I10: a session past its absolute expiry is refused even though it was just active', (await defaultSessionStore.getSession(s1)) === null && !!(await defaultSessionStore.getSession(s2)));
+    await defaultSessionStore.revokeSession(s2);
+    await check('I11: a logged-out (revoked) token is refused and cannot be revoked twice', (await defaultSessionStore.getSession(s2)) === null && (await defaultSessionStore.revokeSession(s2)) === false);
+    await check('I12: an unknown or empty token is refused', (await defaultSessionStore.getSession('f'.repeat(64))) === null && (await defaultSessionStore.getSession('')) === null);
   } finally {
     await owner.end();
     await closeAllExecutors();

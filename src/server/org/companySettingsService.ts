@@ -37,6 +37,9 @@ export class CompanySettingsService {
   }
 
   async upsertSettings(actorId: string, companyId: string, input: UpsertCompanySettingsInput): Promise<CompanySettings> {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+      throw new ValidationError('بيانات الإعدادات يجب أن تكون كائناً');
+    }
     return await withTenantTransaction(companyId, async (tx) => {
       // Basic validation
       if (input.fiscalYearStartMonth !== undefined && (input.fiscalYearStartMonth < 1 || input.fiscalYearStartMonth > 12)) {
