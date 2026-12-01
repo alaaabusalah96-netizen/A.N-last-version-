@@ -72,6 +72,25 @@ async function main() {
   await check('R4: exactly one sales invoice row exists in the company', n2 === 1, `n=${n2}`);
   const au = await withTenantTransaction(cid, async (tx) => (await tx.query<any>("SELECT action FROM audit_logs WHERE company_id = $1 AND entity_type = 'sales_documents'", [cid])).rows.map((r: any) => r.action).sort());
   await check('R5: audit log has three successful updates (E1, L1, one L4 winner; refused stale edits write none), two conversions and one invoice record', au.filter((x: string) => x === 'SALES_ORDER_INVOICE').length === 1 && au.filter((x: string) => x === 'SALES_QUOTATION_UPDATE').length === 3 && au.filter((x: string) => x === 'SALES_QUOTATION_CONVERT').length === 2, au.join(','));
+  // 3. audit trail of cancel / reject: recorded with the right user, company, entity and data, and no secrets
+  const qRej = await svc.create(cid, 'quotation', input, actor);
+  await svc.rejectQuotation(cid, qRej.id, actor);
+  const qOrd = await svc.create(cid, 'quotation', input, actor);
+  const ordC = await svc.convertQuotationToOrder(cid, qOrd.id, actor);
+  await svc.cancelOrder(cid, ordC.id, actor);
+  const auditRow = async (action: string, entityId: string) => withTenantTransaction(cid, async (tx) => (await tx.query<any>(
+    'SELECT actor_user_id, company_id, entity_type, entity_id, metadata FROM audit_logs WHERE company_id = $1 AND action = $2 AND entity_id = $3', [cid, action, entityId])).rows);
+  const rej = await auditRow('SALES_QUOTATION_REJECT', qRej.id);
+  const can = await auditRow('SALES_ORDER_CANCEL', ordC.id);
+  await check('A1: rejecting a quotation records exactly one event with the actor, company, entity and from/to',
+    rej.length === 1 && rej[0].actor_user_id === actor && rej[0].company_id === cid && rej[0].entity_type === 'sales_documents' && rej[0].metadata?.from === 'draft' && rej[0].metadata?.to === 'rejected', JSON.stringify(rej));
+  await check('A2: cancelling an order records exactly one event with the actor, company, entity and from/to',
+    can.length === 1 && can[0].actor_user_id === actor && can[0].company_id === cid && can[0].entity_type === 'sales_documents' && can[0].metadata?.from === 'open' && can[0].metadata?.to === 'cancelled', JSON.stringify(can));
+  const again = await svc.cancelOrder(cid, ordC.id, actor).then(() => 'ok', () => 'refused');
+  const can2 = await auditRow('SALES_ORDER_CANCEL', ordC.id);
+  await check('A3: a refused second cancel leaves no extra audit event', again === 'refused' && can2.length === 1, `again=${again} n=${can2.length}`);
+  const allMeta = JSON.stringify([...rej, ...can]).toLowerCase();
+  await check('A4: the cancel/reject events hold no password, token or cookie', !/password|token|cookie|secret|authorization/.test(allMeta));
   console.log('[verify:sales-doc-race] done');
   await closeAllExecutors();
   process.exit(summary().exitCode);
