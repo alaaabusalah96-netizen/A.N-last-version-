@@ -278,7 +278,8 @@
     "perf:seed": "tsx scripts/perf/seedSynthetic.ts",
     "perf:load": "tsx scripts/perf/loadModel.ts",
     "test:reserved-roles": "tsx scripts/verifyReservedRoleAccounts.ts",
-    "test:purch-credit-ui-1": "tsx scripts/verifyPurchCreditUi1.ts"
+    "test:purch-credit-ui-1": "tsx scripts/verifyPurchCreditUi1.ts",
+    "test:static-cache-1": "tsx scripts/verifyStaticCache1.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

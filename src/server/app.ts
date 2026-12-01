@@ -101,6 +101,12 @@ export function createApp(): Express {
   // Static assets serving & SPA fallback in production
   const distPath = path.resolve(process.cwd(), 'dist');
   if (fs.existsSync(distPath)) {
+    // Hashed build assets never change for a given URL, so they can be cached for a year and marked immutable.
+    // index.html and everything else keep the previous behaviour (revalidate on every load).
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), { maxAge: '1y', immutable: true, index: false })
+    );
     app.use(express.static(distPath));
     app.get('*', (req: Request, res: Response, next) => {
       if (req.path.startsWith('/api')) {
