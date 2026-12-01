@@ -256,6 +256,7 @@ const scripts = [
   'scripts/verifyYearClose1.ts',
   'scripts/verifyYearCloseLedger1.ts',
   'scripts/verifyMigration110OldData1.ts',
+  'scripts/verifyBankReferenceNormalize1.ts',
   'scripts/verifyReportsOps1.ts',
   'scripts/verifyDbModesScope1.ts',
   'scripts/verifyBackupRestore1.ts',

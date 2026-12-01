@@ -5,6 +5,7 @@ import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { ValidationError, NotFoundError, ConflictError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { toMinorUnits, fromMinorUnits } from '../lib/numeric.js';
+import { normalizeBankReference, SQL_NORMALIZED_REFERENCE } from './bankReference.js';
 import {
   assertValidCalendarDate,
   assertOptionalCalendarDate,
@@ -108,6 +109,9 @@ export class BankReconcileService {
     if (!Array.isArray(lines) || lines.length === 0) {
       throw new ValidationError('يجب إدخال سطر واحد على الأقل من كشف الحساب البنكي');
     }
+    if (lines.length > 500) {
+      throw new ValidationError('الحد الأقصى 500 سطر فى الطلب الواحد، قسّم الكشف على أكثر من دفعة');
+    }
 
     const sanitized: CreateBankStatementLineInput[] = lines.map((line, idx) => {
       const statementDate = assertValidCalendarDate(line.statementDate, `السطر ${idx + 1} - تاريخ الكشف`);
@@ -126,7 +130,7 @@ export class BankReconcileService {
       return {
         statementDate,
         valueDate,
-        reference: line.reference ?? null,
+        reference: normalizeBankReference(line.reference),
         description: line.description.trim(),
         debitAmount: fromMinorUnits(debitUnits, 2),
         creditAmount: fromMinorUnits(creditUnits, 2),
@@ -148,7 +152,7 @@ export class BankReconcileService {
       const seenKeys = new Set<string>();
       for (let i = 0; i < sanitized.length; i++) {
         const l = sanitized[i];
-        const ref = (l.reference ?? '').toString().trim();
+        const ref = l.reference ?? '';
         if (!ref) continue;
         const key = [l.statementDate, ref, l.debitAmount, l.creditAmount].join('|');
         if (seenKeys.has(key)) {
@@ -158,7 +162,7 @@ export class BankReconcileService {
         const dup = await tx.query<any>(
           `SELECT 1 FROM fin_bank_statement_lines
             WHERE company_id = $1 AND bank_account_id = $2 AND statement_date = $3::date
-              AND reference = $4 AND debit_amount = $5::numeric AND credit_amount = $6::numeric
+              AND ${SQL_NORMALIZED_REFERENCE('reference')} = $4 AND debit_amount = $5::numeric AND credit_amount = $6::numeric
             LIMIT 1`,
           [companyId, bankAccountId, l.statementDate, ref, l.debitAmount, l.creditAmount]
         );

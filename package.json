@@ -217,6 +217,7 @@
     "test:year-close-1": "tsx scripts/verifyYearClose1.ts",
     "test:year-close-ledger-1": "tsx scripts/verifyYearCloseLedger1.ts",
     "test:migration-110-old-data-1": "tsx scripts/verifyMigration110OldData1.ts",
+    "test:bank-reference-normalize-1": "tsx scripts/verifyBankReferenceNormalize1.ts",
     "test:reports-ops-1": "tsx scripts/verifyReportsOps1.ts",
     "test:db-modes-scope-1": "tsx scripts/verifyDbModesScope1.ts",
     "test:backup-restore-1": "tsx scripts/verifyBackupRestore1.ts",

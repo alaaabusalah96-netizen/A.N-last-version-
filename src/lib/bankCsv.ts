@@ -1,6 +1,10 @@
 // Parses a bank statement CSV into statement lines for POST /api/banking/accounts/:id/statement-lines.
 // Debit = withdrawal (سحب / مدين), credit = deposit (إيداع / دائن). A single signed "amount" column is
 // also accepted: negative = debit, positive = credit. Dates are YYYY-MM-DD or day-first DD/MM/YYYY.
+import { splitCsvRowsDelimited } from './csvDelimiter.js';
+
+// A 500-line statement is a few tens of KB; anything this large is not a statement, so it is refused before it is read.
+export const MAX_BANK_CSV_BYTES = 512 * 1024;
 
 export interface BankCsvLine {
   statementDate: string;
@@ -26,30 +30,9 @@ const HEADERS: Record<string, string[]> = {
   amount: ['amount', 'المبلغ', 'القيمة'],
 };
 
+// One detected delimiter for the whole file (see csvDelimiter.ts); the customers import shares this splitter.
 export function splitCsvRows(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cur = '';
-  let q = false;
-  const src = text.replace(/^\uFEFF/, '');
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i];
-    if (q) {
-      if (c === '"') {
-        if (src[i + 1] === '"') { cur += '"'; i++; } else q = false;
-      } else cur += c;
-    } else if (c === '"') q = true;
-    else if (c === ',' || c === ';' || c === '\t') { row.push(cur); cur = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && src[i + 1] === '\n') i++;
-      row.push(cur); cur = '';
-      if (row.some((x) => x.trim() !== '')) rows.push(row);
-      row = [];
-    } else cur += c;
-  }
-  row.push(cur);
-  if (row.some((x) => x.trim() !== '')) rows.push(row);
-  return rows;
+  return splitCsvRowsDelimited(text);
 }
 
 export function parseBankDate(raw: string): string | null {
@@ -71,7 +54,21 @@ export function parseBankAmount(raw: string): { neg: boolean; abs: string } | nu
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (s.startsWith('-')) { neg = !neg; s = s.slice(1); }
-  s = s.replace(/,/g, '');
+  // Separators: when both are present the LAST one is the decimal mark.
+  // A comma alone is decimal only when a single comma is followed by 1-2 trailing digits;
+  // comma groups of three (1,234 / 1,234,567) are thousands separators.
+  const hasDot = s.includes('.');
+  const hasComma = s.includes(',');
+  if (hasDot && hasComma) {
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+    else s = s.replace(/,/g, '');
+  } else if (hasComma) {
+    if ((s.match(/,/g) || []).length === 1 && /,\d{1,2}$/.test(s) && !/^\d{1,3},\d{3}$/.test(s)) {
+      s = s.replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  }
   if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
   const [i, f = ''] = s.split('.');
   return { neg, abs: `${i.replace(/^0+(?=\d)/, '')}.${f.padEnd(2, '0')}` };
@@ -79,10 +76,15 @@ export function parseBankAmount(raw: string): { neg: boolean; abs: string } | nu
 
 const key = (h: string) => normDigits(h).toLowerCase().replace(/[\s_\-.]/g, '');
 
+export const MAX_BANK_IMPORT_LINES = 500;
+
 export function parseBankStatementCsv(text: string): BankCsvResult {
   const rows = splitCsvRows(text);
   const errors: string[] = [];
   if (rows.length < 2) return { lines: [], errors: ['الملف فارغ أو لا يحتوي على صفوف بيانات'] };
+  if (rows.length - 1 > MAX_BANK_IMPORT_LINES) {
+    return { lines: [], errors: [`الحد الأقصى ${MAX_BANK_IMPORT_LINES} سطر فى الملف الواحد (الملف به ${rows.length - 1}). قسّم الكشف على أكثر من ملف`] };
+  }
   const head = rows[0].map(key);
   const idx: Record<string, number> = {};
   for (const [field, names] of Object.entries(HEADERS)) {

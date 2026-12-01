@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Upload, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
-import { parseBankStatementCsv, BankCsvResult } from '../../lib/bankCsv.js';
+import { parseBankStatementCsv, BankCsvResult, MAX_BANK_CSV_BYTES } from '../../lib/bankCsv.js';
 
 interface Props {
   companyId: string;
@@ -21,6 +21,11 @@ export function BankCsvImport({ companyId, bankAccountId, onImported }: Props) {
     setError(null);
     if (!f) return;
     setFileName(f.name);
+    if (f.size > MAX_BANK_CSV_BYTES) {
+      setResult(null);
+      setError(`حجم الملف أكبر من الحد المسموح (${Math.round(MAX_BANK_CSV_BYTES / 1024)} كيلوبايت). قسّم الكشف`);
+      return;
+    }
     setResult(parseBankStatementCsv(await f.text()));
   };
 
