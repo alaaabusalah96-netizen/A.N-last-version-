@@ -221,6 +221,7 @@
     "test:bank-reference-normalize-1": "tsx scripts/verifyBankReferenceNormalize1.ts",
     "test:supplier-credit-refund-1": "tsx scripts/verifySupplierCreditRefund1.ts",
     "test:supplier-credit-note-1": "tsx scripts/verifySupplierCreditNote1.ts",
+    "test:tb-unassigned-1": "tsx scripts/verifyTbUnassigned1.ts",
     "test:reports-ops-1": "tsx scripts/verifyReportsOps1.ts",
     "test:db-modes-scope-1": "tsx scripts/verifyDbModesScope1.ts",
     "test:backup-restore-1": "tsx scripts/verifyBackupRestore1.ts",

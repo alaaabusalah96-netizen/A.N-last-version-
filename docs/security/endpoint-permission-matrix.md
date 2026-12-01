@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 373
+- **Total Mounted Endpoints**: 374
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 352
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 353
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -41,6 +41,7 @@
 | `/api/accounting` | `GET` | `/api/accounting/reports/ops-ar-ap-aging` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/reports/ops-cash-summary` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/trial-balance` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
+| `/api/accounting` | `GET` | `/api/accounting/trial-balance/unit-reconciliation` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `GET` | `/api/accounting/year-close` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `POST` | `/api/accounting/year-close/execute` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_POST` | `src/server/routes/accountingRoutes.ts` |
 | `/api/accounting` | `POST` | `/api/accounting/year-close/preview` | `true` | `PERMISSIONS.ACCOUNTING_JOURNALS_READ` | `src/server/routes/accountingRoutes.ts` |

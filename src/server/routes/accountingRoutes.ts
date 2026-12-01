@@ -305,6 +305,21 @@ accountingRoutes.get(
   })
 );
 
+// GET /api/accounting/trial-balance/unit-reconciliation?companyId=...&asOfDate=...
+accountingRoutes.get(
+  '/trial-balance/unit-reconciliation',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    const asOfDate = (req.query.asOfDate as string) || undefined;
+    await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
+    const { defaultTrialBalanceService } = await import('../accounting/trialBalanceService.js');
+    const reconciliation = await defaultTrialBalanceService.getUnitReconciliation(companyId, { asOfDate }, user.id, user.role === 'platform_admin');
+    return res.status(200).json({ status: 'ok', reconciliation });
+  })
+);
+
 // ==========================================
 // Accounting Periods Endpoints
 // ==========================================

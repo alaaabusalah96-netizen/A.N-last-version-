@@ -25,6 +25,29 @@ export interface TrialBalanceSummary {
   isBalanced: boolean;
 }
 
+/** Sentinel orgUnitId for journal entries that carry no organizational unit (legacy entries posted before units existed). */
+export const UNASSIGNED_ORG_UNIT = 'unassigned';
+export const UNASSIGNED_ORG_UNIT_NAME_AR = 'غير مخصص لوحدة';
+
+export interface UnitReconciliationRow {
+  orgUnitId: string | null;
+  orgUnitNameAr: string;
+  totalDebit: number;
+  totalCredit: number;
+  netBalance: number;
+}
+
+export interface UnitReconciliation {
+  asOfDate?: string | null;
+  company: { totalDebit: number; totalCredit: number };
+  units: UnitReconciliationRow[];
+  unassigned: UnitReconciliationRow;
+  /** company total minus (all units + unassigned); must be 0 in both debit and credit. */
+  differenceDebit: number;
+  differenceCredit: number;
+  reconciled: boolean;
+}
+
 export class TrialBalanceService {
   /**
    * Generates a Trial Balance summary for a company from POSTED journal lines only.
@@ -37,7 +60,15 @@ export class TrialBalanceService {
     actorId?: string,
     isPlatformAdmin: boolean = false
   ): Promise<TrialBalanceSummary> {
-    if (actorId && !isPlatformAdmin) {
+    const unassigned = opts?.orgUnitId === UNASSIGNED_ORG_UNIT;
+    if (unassigned && actorId && !isPlatformAdmin) {
+      const userScopes = await defaultOrgUnitService.listUserScopes(companyId, actorId);
+      if (userScopes.length > 0) {
+        throw new ForbiddenError('User is not authorized to view entries that are not assigned to an organizational unit');
+      }
+    } else if (unassigned) {
+      // company-wide readers only; nothing more to assert
+    } else if (actorId && !isPlatformAdmin) {
       const userScopes = await defaultOrgUnitService.listUserScopes(companyId, actorId);
       if (userScopes.length > 0) {
         if (!opts?.orgUnitId) {
@@ -70,7 +101,9 @@ export class TrialBalanceService {
     return await withTenantTransaction(companyId, async (executor: DbExecutor) => {
       let orgUnitNameAr: string | null = null;
 
-      if (opts?.orgUnitId) {
+      if (unassigned) {
+        orgUnitNameAr = UNASSIGNED_ORG_UNIT_NAME_AR;
+      } else if (opts?.orgUnitId) {
         const orgRes = await executor.query<{ name_ar: string }>(
           `SELECT name_ar FROM org_units WHERE id = $1 AND company_id = $2`,
           [opts.orgUnitId, companyId]
@@ -104,6 +137,7 @@ export class TrialBalanceService {
             AND l.company_id = $1
             AND ($2::date IS NULL OR e.entry_date <= $2::date)
             AND ($3::uuid IS NULL OR e.org_unit_id = $3::uuid)
+            AND (NOT $4::boolean OR e.org_unit_id IS NULL)
           GROUP BY l.account_id
         ) x ON x.account_id = a.id
         WHERE a.company_id = $1 AND a.is_postable = true
@@ -113,7 +147,8 @@ export class TrialBalanceService {
       const res = await executor.query<TrialBalanceRow>(sql, [
         companyId,
         opts?.asOfDate || null,
-        opts?.orgUnitId || null,
+        unassigned ? null : opts?.orgUnitId || null,
+        unassigned,
       ]);
 
       const mappedRows: TrialBalanceRow[] = res.rows.map((r: any) => ({
@@ -138,6 +173,77 @@ export class TrialBalanceService {
         grandTotalDebit: Number(fromMinorUnits(debitUnits, 2)),
         grandTotalCredit: Number(fromMinorUnits(creditUnits, 2)),
         isBalanced: debitUnits === creditUnits,
+      };
+    });
+  }
+
+  /**
+   * Reconciles per-unit trial balance totals to the company total (read-only). Entries without an organizational
+   * unit are reported as an explicit "unassigned" line, so units + unassigned always equal the company total.
+   * Company-wide readers only: a user with unit scopes is refused.
+   */
+  async getUnitReconciliation(
+    companyId: string,
+    opts?: { asOfDate?: string },
+    actorId?: string,
+    isPlatformAdmin: boolean = false
+  ): Promise<UnitReconciliation> {
+    if (actorId && !isPlatformAdmin) {
+      const userScopes = await defaultOrgUnitService.listUserScopes(companyId, actorId);
+      if (userScopes.length > 0) {
+        throw new ForbiddenError('Unit reconciliation is available to company-wide readers only');
+      }
+    }
+    return await withTenantTransaction(companyId, async (executor: DbExecutor) => {
+      const res = await executor.query<any>(
+        `SELECT e.org_unit_id AS "orgUnitId", u.name_ar AS "nameAr",
+                COALESCE(SUM(l.debit), 0)::text AS "totalDebit", COALESCE(SUM(l.credit), 0)::text AS "totalCredit"
+           FROM journal_lines l
+           INNER JOIN journal_entries e ON e.id = l.entry_id AND e.company_id = l.company_id
+           LEFT JOIN org_units u ON u.id = e.org_unit_id AND u.company_id = e.company_id
+          WHERE e.status = 'posted' AND l.company_id = $1 AND ($2::date IS NULL OR e.entry_date <= $2::date)
+          GROUP BY e.org_unit_id, u.name_ar
+          ORDER BY u.name_ar NULLS LAST`,
+        [companyId, opts?.asOfDate || null]
+      );
+      let cd = BigInt(0);
+      let cc = BigInt(0);
+      let ud = BigInt(0);
+      let uc = BigInt(0);
+      const units: UnitReconciliationRow[] = [];
+      let unassigned: UnitReconciliationRow = { orgUnitId: null, orgUnitNameAr: UNASSIGNED_ORG_UNIT_NAME_AR, totalDebit: 0, totalCredit: 0, netBalance: 0 };
+      for (const r of res.rows) {
+        const d = toMinorUnits(r.totalDebit, 2);
+        const c = toMinorUnits(r.totalCredit, 2);
+        cd += d;
+        cc += c;
+        const row: UnitReconciliationRow = {
+          orgUnitId: r.orgUnitId,
+          orgUnitNameAr: r.orgUnitId ? r.nameAr || '' : UNASSIGNED_ORG_UNIT_NAME_AR,
+          totalDebit: Number(fromMinorUnits(d, 2)),
+          totalCredit: Number(fromMinorUnits(c, 2)),
+          netBalance: Number(fromMinorUnits(d - c, 2)),
+        };
+        if (r.orgUnitId) {
+          units.push(row);
+          ud += d;
+          uc += c;
+        } else {
+          unassigned = row;
+          ud += d;
+          uc += c;
+        }
+      }
+      const diffD = cd - ud;
+      const diffC = cc - uc;
+      return {
+        asOfDate: opts?.asOfDate || null,
+        company: { totalDebit: Number(fromMinorUnits(cd, 2)), totalCredit: Number(fromMinorUnits(cc, 2)) },
+        units,
+        unassigned,
+        differenceDebit: Number(fromMinorUnits(diffD, 2)),
+        differenceCredit: Number(fromMinorUnits(diffC, 2)),
+        reconciled: diffD === BigInt(0) && diffC === BigInt(0),
       };
     });
   }
