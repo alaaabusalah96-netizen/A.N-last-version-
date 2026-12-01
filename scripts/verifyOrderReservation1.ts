@@ -28,13 +28,34 @@ async function main() {
   const cust = await defaultCustomerService.createCustomer(cid, { code: 'C-ORD', nameAr: 'عميل أوامر' } as any, actor);
   const item = await defaultItemService.createItem(cid, { code: 'I-ORD', nameAr: 'صنف أوامر', uom: 'قطعة' }, actor);
   await defaultWarehouseService.createWarehouse(cid, { code: 'WH-ORD', nameAr: 'مستودع أوامر' } as any, actor);
-  const today = `${y}-${m}-${String(now.getUTCDate()).padStart(2, '0')}`;
-  const past = `${y}-${m}-01`;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
+  const past = new Date(Date.UTC(y, now.getUTCMonth(), now.getUTCDate() - 1)).toISOString().slice(0, 10);
   const lines = [{ itemId: item.id, qty: 3, unitPrice: 40, discountRate: 0, taxRate: 0 }];
 
   const expired = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, validUntil: past, lines }, actor);
   const expiredConv = await svc.convertQuotationToOrder(cid, expired.id, actor).then(() => null, (e) => e);
   await check('D1: a quotation whose valid_until has passed is refused for conversion', expiredConv instanceof Error, String(expiredConv?.message ?? 'converted'));
+
+  // D5/D6: expiry follows the company's own calendar day (company_settings.timezone), not the database CURRENT_DATE.
+  const zones = await withTenantTransaction(cid, async (tx) => (await tx.query<any>(
+    `SELECT CURRENT_DATE::text AS db, (now() AT TIME ZONE 'Etc/GMT+12')::date::text AS behind, (now() AT TIME ZONE 'Pacific/Kiritimati')::date::text AS ahead`)).rows[0]);
+  const useAhead = zones.ahead !== zones.db;
+  const zone = useAhead ? 'Pacific/Kiritimati' : 'Etc/GMT+12';
+  const localDay = useAhead ? zones.ahead : zones.behind;
+  await withTenantTransaction(cid, async (tx) => { await tx.query(
+    `INSERT INTO company_settings (company_id, timezone) VALUES ($1, $2) ON CONFLICT (company_id) DO UPDATE SET timezone = EXCLUDED.timezone`, [cid, zone]); });
+  if (useAhead) {
+    // company day is later than the database day: a quotation valid until the database day is already expired for the company
+    const e2 = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, validUntil: zones.db, lines }, actor);
+    const r2 = await svc.convertQuotationToOrder(cid, e2.id, actor).then(() => null, (e) => e);
+    await check('D5: company day is ahead of the database day, a quotation valid until the database day is refused', r2 instanceof Error, `zone=${zone} companyDay=${localDay} dbDay=${zones.db} ${String(r2?.message ?? 'converted')}`);
+  } else {
+    // company day is earlier than the database day: a quotation valid until the company day is still valid
+    const e2 = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, validUntil: localDay, lines }, actor);
+    const r2 = await svc.convertQuotationToOrder(cid, e2.id, actor).then((o) => o, (e) => e);
+    await check('D6: company day is behind the database day, a quotation valid until the company day still converts', !(r2 instanceof Error), `zone=${zone} companyDay=${localDay} dbDay=${zones.db} ${String((r2 as any)?.message ?? 'converted')}`);
+  }
+  await withTenantTransaction(cid, async (tx) => { await tx.query(`UPDATE company_settings SET timezone = 'Africa/Cairo' WHERE company_id = $1`, [cid]); });
 
   const q = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, lines }, actor);
   const order = await svc.convertQuotationToOrder(cid, q.id, actor);

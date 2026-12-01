@@ -116,7 +116,7 @@ async function insertDocument(
   const total = computeDocumentTotal(lines);
   const res = await ex.query<any>(
     `INSERT INTO sales_documents (company_id, doc_type, doc_no, customer_id, doc_date, valid_until, status, memo, total_amount, source_id, created_by)
-     VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6::date, $7, $8, $9, $10, $11) RETURNING id`,
+     VALUES ($1, $2, $3, $4, COALESCE($5::date, (now() AT TIME ZONE COALESCE((SELECT timezone FROM company_settings WHERE company_id = $1), 'Africa/Cairo'))::date), $6::date, $7, $8, $9, $10, $11) RETURNING id`,
     [companyId, docType, docNo, input.customerId, input.docDate || null, input.validUntil || null,
       docType === 'quotation' ? 'draft' : 'open', input.memo?.trim() || null, total, input.sourceId || null, userId || null]
   );
@@ -214,6 +214,7 @@ export class SalesDocumentService {
     });
   }
 
+  // Expiry and the default document date use the company's own calendar day (company_settings.timezone), not the database server's CURRENT_DATE.
   async convertQuotationToOrder(companyId: string, id: string, userId?: string): Promise<SalesDocument> {
     if (!companyId) throw new ValidationError('companyId is required');
     return withTenantTransaction(companyId, async (ex) => {
@@ -222,7 +223,7 @@ export class SalesDocumentService {
       const claim = await ex.query<any>(
         `UPDATE sales_documents SET status = 'converted', updated_at = now()
          WHERE company_id = $1 AND doc_type = 'quotation' AND id = $2 AND status = 'draft'
-           AND (valid_until IS NULL OR valid_until >= CURRENT_DATE) RETURNING id`,
+           AND (valid_until IS NULL OR valid_until >= (now() AT TIME ZONE COALESCE((SELECT timezone FROM company_settings WHERE company_id = $1), 'Africa/Cairo'))::date) RETURNING id`,
         [companyId, id]
       );
       if (claim.rows.length === 0) throw new ConflictError('عرض السعر منتهى الصلاحية أو تم تحويله من قبل');
