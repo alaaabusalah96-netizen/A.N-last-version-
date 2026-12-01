@@ -6,6 +6,7 @@ import { ValidationError } from '../http/errors.js';
 import { requirePermission } from '../rbac/requirePermission.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 import { hashPassword } from '../auth/passwordHash.js';
+import { assertPasswordMaxLength } from '../auth/passwordPolicy.js';
 
 export const userAdminRoutes = Router();
 
@@ -36,6 +37,7 @@ userAdminRoutes.post(
     if (typeof password !== 'string' || password.length < 12) {
       throw new ValidationError('Password must be at least 12 characters long');
     }
+    assertPasswordMaxLength(password);
 
     const effectiveCompanyId = companyId || (req.headers['x-company-id'] as string);
     const ph = await hashPassword(password);
@@ -113,6 +115,7 @@ userAdminRoutes.post(
     if (typeof newPassword !== 'string' || newPassword.length < 12) {
       throw new ValidationError('New password must be at least 12 characters long');
     }
+    assertPasswordMaxLength(newPassword, 'كلمة السر الجديدة');
 
     const effectiveCompanyId = companyId || (req.headers['x-company-id'] as string);
     const ph = await hashPassword(newPassword);

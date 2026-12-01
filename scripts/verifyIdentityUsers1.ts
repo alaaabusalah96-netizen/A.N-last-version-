@@ -57,6 +57,18 @@ async function verifyIdentityUsers() {
   // S9: auditService.record used on mutating paths
   assertCheck('S9', 'userAdminService uses auditService.record on mutations', serviceContent.includes('defaultAuditService.record'));
 
+  // S8b: create and reset-password enforce the one shared password maximum from passwordPolicy.ts,
+  // so a password that can be created can always log in (login refuses > 1024)
+  const policyPath = path.resolve('src/server/auth/passwordPolicy.ts');
+  const policyContent = fs.existsSync(policyPath) ? fs.readFileSync(policyPath, 'utf8') : '';
+  const policyOk =
+    /export const MAX_PASSWORD_LENGTH = 128;/.test(policyContent) &&
+    policyContent.includes('يجب ألا تزيد عن');
+  const wiringOk =
+    routesContent.includes("from '../auth/passwordPolicy.js'") &&
+    (routesContent.match(/assertPasswordMaxLength\(/g) || []).length >= 2;
+  assertCheck('S8b', 'userAdminRoutes create and reset-password enforce the shared 128-char password maximum with an Arabic message', policyOk && wiringOk);
+
   // S10: AI_PROJECT_STATE marks AN-IDENTITY-USERS-1 IMPLEMENTED
   const statePath = path.resolve('docs/foundation/AI_PROJECT_STATE.md');
   const stateContent = fs.existsSync(statePath) ? fs.readFileSync(statePath, 'utf8') : '';
