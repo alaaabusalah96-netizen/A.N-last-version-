@@ -28,6 +28,8 @@ export interface SalesDocument {
   status: string;
   memo: string | null;
   totalAmount: number;
+  /** Exact DB timestamp text; sent back as expectedUpdatedAt to detect a concurrent edit. */
+  updatedAt: string;
   sourceId: string | null;
   invoiceId: string | null;
   lines: SalesDocumentLine[];
@@ -38,6 +40,8 @@ export interface SalesDocumentInput {
   docDate?: string;
   validUntil?: string;
   memo?: string;
+  /** The updatedAt the editor loaded. When given, the edit is refused if someone else saved first. */
+  expectedUpdatedAt?: string;
   lines?: Array<{ itemId?: string; qty?: number; unitPrice?: number; discountRate?: number; taxRate?: number }>;
 }
 
@@ -70,7 +74,7 @@ function cleanLines(input: SalesDocumentInput['lines']): SalesDocumentLine[] {
 
 const SELECT_DOCS = `
   SELECT d.id, d.doc_type, d.doc_no, d.customer_id, c.name_ar AS customer_name, d.doc_date::text AS doc_date,
-         d.valid_until::text AS valid_until, d.status, d.memo, d.total_amount, d.source_id, d.invoice_id,
+         d.valid_until::text AS valid_until, d.updated_at::text AS updated_at, d.status, d.memo, d.total_amount, d.source_id, d.invoice_id,
          COALESCE((SELECT json_agg(json_build_object('lineNo', l.line_no, 'itemId', l.item_id, 'qty', l.qty,
                   'unitPrice', l.unit_price, 'discountRate', l.discount_rate, 'taxRate', l.tax_rate) ORDER BY l.line_no)
                   FROM sales_document_lines l WHERE l.company_id = d.company_id AND l.document_id = d.id), '[]'::json) AS lines
@@ -85,7 +89,7 @@ function mapDoc(r: any): SalesDocument {
   return {
     id: r.id, docType: r.doc_type, docNo: r.doc_no, customerId: r.customer_id, customerName: r.customer_name ?? null,
     docDate: r.doc_date, validUntil: r.valid_until ?? null, status: r.status, memo: r.memo ?? null,
-    totalAmount: Number(r.total_amount), sourceId: r.source_id ?? null, invoiceId: r.invoice_id ?? null, lines,
+    totalAmount: Number(r.total_amount), updatedAt: String(r.updated_at), sourceId: r.source_id ?? null, invoiceId: r.invoice_id ?? null, lines,
   };
 }
 
@@ -170,15 +174,18 @@ export class SalesDocumentService {
     return withTenantTransaction(companyId, async (ex) => {
       const cur = await loadOne(ex, companyId, docType, id);
       if (cur.status !== editable) throw new ConflictError(docType === 'quotation' ? 'يمكن تعديل عرض السعر وهو فى حالة مسودة فقط' : 'يمكن تعديل أمر البيع وهو مفتوح فقط');
+      if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== cur.updatedAt) {
+        throw new ConflictError('تم تعديل المستند من مستخدم آخر. أعد تحميل المستند ثم أعد التعديل');
+      }
       const lines = await validateDocumentInput(ex, companyId, input);
       const total = computeDocumentTotal(lines);
       // Claim the row by status so a concurrent convert/cancel/invoice cannot interleave with the edit.
       const claim = await ex.query<any>(
         `UPDATE sales_documents SET customer_id = $4, doc_date = COALESCE($5::date, doc_date), valid_until = $6::date, memo = $7, total_amount = $8, updated_at = now()
-         WHERE company_id = $1 AND doc_type = $2 AND id = $3 AND status = $9 RETURNING id`,
-        [companyId, docType, id, input.customerId, input.docDate || null, input.validUntil || null, input.memo?.trim() || null, total, editable]
+         WHERE company_id = $1 AND doc_type = $2 AND id = $3 AND status = $9 AND ($10::text IS NULL OR updated_at::text = $10::text) RETURNING id`,
+        [companyId, docType, id, input.customerId, input.docDate || null, input.validUntil || null, input.memo?.trim() || null, total, editable, input.expectedUpdatedAt ?? null]
       );
-      if (claim.rows.length === 0) throw new ConflictError('تغيرت حالة المستند أثناء التعديل');
+      if (claim.rows.length === 0) throw new ConflictError('تغيرت حالة المستند أو تم تعديله من مستخدم آخر أثناء التعديل');
       await ex.query(`DELETE FROM sales_document_lines WHERE company_id = $1 AND document_id = $2`, [companyId, id]);
       for (const l of lines) {
         await ex.query(

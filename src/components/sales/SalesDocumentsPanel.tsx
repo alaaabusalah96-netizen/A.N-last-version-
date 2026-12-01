@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
 interface DocLine { itemId: string; qty: number; unitPrice: number; discountRate: number; taxRate: number }
-interface Doc { id: string; docNo: string; customerName: string | null; docDate: string; validUntil: string | null; status: string; totalAmount: number; invoiceId: string | null; customerId?: string; memo?: string | null; lines?: DocLine[] }
+interface Doc { id: string; docNo: string; customerName: string | null; docDate: string; validUntil: string | null; status: string; totalAmount: number; invoiceId: string | null; customerId?: string; memo?: string | null; updatedAt?: string; lines?: DocLine[] }
 interface Props {
   companyId: string;
   docType: 'quotation' | 'order';
@@ -31,6 +31,7 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingVersion, setEditingVersion] = useState<string | undefined>(undefined);
 
   const load = useCallback(async () => {
     if (!companyId) return;
@@ -61,13 +62,13 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
     if (!customerId) { setError('اختر العميل'); return; }
     if (lines.some((l) => !l.itemId)) { setError('اختر الصنف لكل بند'); return; }
     const ok = editingId
-      ? await send(`/api/sales/${path}/${editingId}`, { customerId, validUntil: validUntil || undefined, memo: memo || undefined, lines }, `تعذر تعديل ${label}`, `تم تعديل ${label} بنجاح`, 'PUT')
+      ? await send(`/api/sales/${path}/${editingId}`, { customerId, validUntil: validUntil || undefined, memo: memo || undefined, lines, expectedUpdatedAt: editingVersion }, `تعذر تعديل ${label}`, `تم تعديل ${label} بنجاح`, 'PUT')
       : await send(`/api/sales/${path}`, { customerId, validUntil: validUntil || undefined, memo: memo || undefined, lines }, `تعذر حفظ ${label}`, `تم حفظ ${label} بنجاح`);
-    if (ok) { setOpen(false); setEditingId(null); setCustomerId(''); setValidUntil(''); setMemo(''); setLines([emptyLine()]); }
+    if (ok) { setOpen(false); setEditingId(null); setEditingVersion(undefined); setCustomerId(''); setValidUntil(''); setMemo(''); setLines([emptyLine()]); }
   };
 
   const startEdit = (d: Doc) => {
-    setEditingId(d.id); setCustomerId(d.customerId || ''); setValidUntil(d.validUntil || ''); setMemo(d.memo || '');
+    setEditingId(d.id); setEditingVersion(d.updatedAt); setCustomerId(d.customerId || ''); setValidUntil(d.validUntil || ''); setMemo(d.memo || '');
     setLines(d.lines && d.lines.length > 0 ? d.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, discountRate: l.discountRate, taxRate: l.taxRate })) : [emptyLine()]);
     setError(null); setNotice(null); setOpen(true);
   };

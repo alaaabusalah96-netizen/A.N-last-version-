@@ -39,6 +39,22 @@ async function main() {
   const badEdit = await svc.update(cid, 'quotation', (await svc.create(cid, 'quotation', input, actor)).id, { ...input, lines: [{ itemId: item.id, qty: 0, unitPrice: 10 }] }, actor).then(() => false, () => true);
   await check('E3: an edit with invalid lines is refused', badEdit);
 
+  // 0b. lost update: two editors load the same draft; the second save is refused, not silently overwritten
+  const qv = await svc.create(cid, 'quotation', input, actor);
+  const loadedA = qv.updatedAt; const loadedB = qv.updatedAt;
+  const lineQty = (n: number) => [{ itemId: item.id, qty: n, unitPrice: 10, discountRate: 0, taxRate: 0 }];
+  const editA = await svc.update(cid, 'quotation', qv.id, { ...input, lines: lineQty(5), expectedUpdatedAt: loadedA }, actor);
+  await check('L1: first editor saves with the version it loaded', editA.totalAmount === 50 && editA.updatedAt !== loadedA);
+  const editB = await svc.update(cid, 'quotation', qv.id, { ...input, lines: lineQty(7), expectedUpdatedAt: loadedB }, actor).then(() => 'ok', (e: any) => String(e?.message || e));
+  await check('L2: second editor with the stale version is refused with an Arabic message', editB !== 'ok' && /مستخدم آخر/.test(editB), editB);
+  const afterB = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT total_amount::float t FROM sales_documents WHERE company_id = $1 AND id = $2', [cid, qv.id])).rows[0].t);
+  await check('L3: the first editor\'s data is kept (total 50, not overwritten by 70)', afterB === 50, `total=${afterB}`);
+  const race = await Promise.allSettled([
+    svc.update(cid, 'quotation', qv.id, { ...input, lines: lineQty(2), expectedUpdatedAt: editA.updatedAt }, actor),
+    svc.update(cid, 'quotation', qv.id, { ...input, lines: lineQty(3), expectedUpdatedAt: editA.updatedAt }, actor),
+  ]);
+  await check('L4: two truly concurrent edits from the same version -> exactly one succeeds', race.filter((r) => r.status === 'fulfilled').length === 1, race.map((r) => r.status).join(','));
+
   // 1. concurrent quotation -> order conversion: exactly one order
   const q = await svc.create(cid, 'quotation', input, actor);
   const conv = await Promise.allSettled([svc.convertQuotationToOrder(cid, q.id, actor), svc.convertQuotationToOrder(cid, q.id, actor), svc.convertQuotationToOrder(cid, q.id, actor)]);
@@ -55,7 +71,7 @@ async function main() {
   const n2 = await withTenantTransaction(cid, async (tx) => Number((await tx.query<any>('SELECT count(*)::int n FROM sales_invoices WHERE company_id = $1', [cid])).rows[0].n));
   await check('R4: exactly one sales invoice row exists in the company', n2 === 1, `n=${n2}`);
   const au = await withTenantTransaction(cid, async (tx) => (await tx.query<any>("SELECT action FROM audit_logs WHERE company_id = $1 AND entity_type = 'sales_documents'", [cid])).rows.map((r: any) => r.action).sort());
-  await check('R5: audit log has one update, two conversions (edit test + race test) and one invoice record', au.filter((x: string) => x === 'SALES_ORDER_INVOICE').length === 1 && au.filter((x: string) => x === 'SALES_QUOTATION_UPDATE').length === 1 && au.filter((x: string) => x === 'SALES_QUOTATION_CONVERT').length === 2, au.join(','));
+  await check('R5: audit log has three successful updates (E1, L1, one L4 winner; refused stale edits write none), two conversions and one invoice record', au.filter((x: string) => x === 'SALES_ORDER_INVOICE').length === 1 && au.filter((x: string) => x === 'SALES_QUOTATION_UPDATE').length === 3 && au.filter((x: string) => x === 'SALES_QUOTATION_CONVERT').length === 2, au.join(','));
   console.log('[verify:sales-doc-race] done');
   await closeAllExecutors();
   process.exit(summary().exitCode);
