@@ -1,4 +1,5 @@
 import { hashPassword, verifyPassword } from './passwordHash.js';
+import { MAX_PASSWORD_LENGTH } from './passwordPolicy.js';
 import { defaultUserStore, User, UserStore } from './userStore.js';
 import { defaultUserRepository, UserRepository } from './userRepository.js';
 import { defaultSessionStore, Session, SessionStore } from './sessionStore.js';
@@ -65,6 +66,10 @@ export function parsePlatformAdminEnvCredentials(
 
   if (password.length < 12) {
     throw new Error('[auth] FATAL: PLATFORM_ADMIN_PASSWORD must be at least 12 characters long');
+  }
+
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`[auth] FATAL: PLATFORM_ADMIN_PASSWORD must be at most ${MAX_PASSWORD_LENGTH} characters long`);
   }
 
   return { username, password };

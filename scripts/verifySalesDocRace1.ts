@@ -31,13 +31,17 @@ async function main() {
 
   // 0. edit: a draft quotation can be edited (total recomputed), a converted one cannot
   const q0 = await svc.create(cid, 'quotation', input, actor);
-  const edited = await svc.update(cid, 'quotation', q0.id, { ...input, lines: [{ itemId: item.id, qty: 3, unitPrice: 10, discountRate: 0, taxRate: 0 }] }, actor);
+  const edited = await svc.update(cid, 'quotation', q0.id, { ...input, lines: [{ itemId: item.id, qty: 3, unitPrice: 10, discountRate: 0, taxRate: 0 }], expectedUpdatedAt: q0.updatedAt }, actor);
   await check('E1: editing a draft quotation recomputes the total and replaces lines', edited.totalAmount === 30 && edited.lines.length === 1 && edited.lines[0].qty === 3, `total=${edited.totalAmount}`);
   await svc.convertQuotationToOrder(cid, q0.id, actor);
-  const blockedEdit = await svc.update(cid, 'quotation', q0.id, input, actor).then(() => false, () => true);
+  const blockedEdit = await svc.update(cid, 'quotation', q0.id, { ...input, expectedUpdatedAt: edited.updatedAt }, actor).then(() => false, () => true);
   await check('E2: a converted quotation cannot be edited', blockedEdit);
   const badEdit = await svc.update(cid, 'quotation', (await svc.create(cid, 'quotation', input, actor)).id, { ...input, lines: [{ itemId: item.id, qty: 0, unitPrice: 10 }] }, actor).then(() => false, () => true);
   await check('E3: an edit with invalid lines is refused', badEdit);
+
+  // 0a2. optimistic locking is mandatory: an update without the loaded version is refused
+  const noVersion = await svc.update(cid, 'quotation', (await svc.create(cid, 'quotation', input, actor)).id, { ...input, lines: [{ itemId: item.id, qty: 4, unitPrice: 10 }] }, actor).then(() => 'ok', (e: any) => String(e?.message || e));
+  await check('L0: an update without expectedUpdatedAt is refused', noVersion !== 'ok' && /expectedUpdatedAt/.test(noVersion), noVersion);
 
   // 0b. lost update: two editors load the same draft; the second save is refused, not silently overwritten
   const qv = await svc.create(cid, 'quotation', input, actor);

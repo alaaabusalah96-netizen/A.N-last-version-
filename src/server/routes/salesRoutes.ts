@@ -565,7 +565,7 @@ salesRoutes.put(
       assertOnlyKnownFields(l || {}, ['itemId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند المستند');
     }
     const { customerId, docDate, validUntil, memo, lines, expectedUpdatedAt } = req.body || {};
-    if (expectedUpdatedAt !== undefined && typeof expectedUpdatedAt !== 'string') throw new ValidationError('expectedUpdatedAt must be a string');
+    if (typeof expectedUpdatedAt !== 'string' || expectedUpdatedAt.trim() === '') throw new ValidationError('expectedUpdatedAt مطلوب لتعديل المستند');
     const document = await defaultSalesDocumentService.update(companyId, 'quotation' as SalesDocType, req.params.id, { customerId, docDate, validUntil, memo, lines, expectedUpdatedAt }, user.id);
     return res.status(200).json({ status: 'ok', document });
   })
@@ -638,7 +638,7 @@ salesRoutes.put(
       assertOnlyKnownFields(l || {}, ['itemId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند المستند');
     }
     const { customerId, docDate, validUntil, memo, lines, expectedUpdatedAt } = req.body || {};
-    if (expectedUpdatedAt !== undefined && typeof expectedUpdatedAt !== 'string') throw new ValidationError('expectedUpdatedAt must be a string');
+    if (typeof expectedUpdatedAt !== 'string' || expectedUpdatedAt.trim() === '') throw new ValidationError('expectedUpdatedAt مطلوب لتعديل المستند');
     const document = await defaultSalesDocumentService.update(companyId, 'order' as SalesDocType, req.params.id, { customerId, docDate, validUntil, memo, lines, expectedUpdatedAt }, user.id);
     return res.status(200).json({ status: 'ok', document });
   })

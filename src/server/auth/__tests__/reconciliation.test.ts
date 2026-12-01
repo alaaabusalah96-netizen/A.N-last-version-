@@ -67,6 +67,22 @@ describe('AuthService Startup Bootstrap Verification (Non-Mutating)', () => {
     await expect(authService.bootstrapPlatformAdminFromEnv()).rejects.toThrow('must be at least 12 characters long');
   });
 
+  it('should fail if password exceeds 128 characters', async () => {
+    process.env.PLATFORM_ADMIN_USERNAME = 'admin';
+    process.env.PLATFORM_ADMIN_PASSWORD = 'a'.repeat(129);
+
+    await expect(authService.bootstrapPlatformAdminFromEnv()).rejects.toThrow('must be at most 128 characters long');
+  });
+
+  it('should accept a 128-character password at the boundary', async () => {
+    process.env.PLATFORM_ADMIN_USERNAME = 'admin';
+    process.env.PLATFORM_ADMIN_PASSWORD = 'a'.repeat(128);
+
+    // 128 chars passes validation: no FATAL, and the existing-account check is consulted
+    await expect(authService.bootstrapPlatformAdminFromEnv()).resolves.toBe(false);
+    expect(mockUserStore.findByUsername).toHaveBeenCalledWith('admin');
+  });
+
   it('should preserve existing platform_admin passwordHash when env password matches', async () => {
     const existingSecret = 'ExistingProdAdminPass!2026';
     const existingHash = await hashPassword(existingSecret);

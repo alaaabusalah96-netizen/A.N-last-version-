@@ -174,7 +174,12 @@ export class SalesDocumentService {
     return withTenantTransaction(companyId, async (ex) => {
       const cur = await loadOne(ex, companyId, docType, id);
       if (cur.status !== editable) throw new ConflictError(docType === 'quotation' ? 'يمكن تعديل عرض السعر وهو فى حالة مسودة فقط' : 'يمكن تعديل أمر البيع وهو مفتوح فقط');
-      if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== cur.updatedAt) {
+      // Optimistic locking is mandatory: an update without the document version the user saw would overwrite a
+      // concurrent edit silently. Refuse it before touching the row.
+      if (typeof input.expectedUpdatedAt !== 'string' || input.expectedUpdatedAt.trim() === '') {
+        throw new ValidationError('expectedUpdatedAt مطلوب لتعديل المستند: أعد تحميل المستند ثم عدّل على النسخة التي رأيتها');
+      }
+      if (input.expectedUpdatedAt !== cur.updatedAt) {
         throw new ConflictError('تم تعديل المستند من مستخدم آخر. أعد تحميل المستند ثم أعد التعديل');
       }
       const lines = await validateDocumentInput(ex, companyId, input);
