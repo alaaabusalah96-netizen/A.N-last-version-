@@ -257,6 +257,40 @@ async function run() {
       ap4.length === 1 && ap4[0].signedBalance === 0 && ap4[0].supplierCreditAmount === 0
     );
 
+    // N11: two credit notes issued at the same moment must not both consume the same remaining value.
+    const beforeRace = await sql.query(
+      `SELECT COALESCE(SUM(amount), 0)::float8 AS noted FROM purch_supplier_credit_notes WHERE company_id = $1 AND invoice_id = $2`,
+      [companyId, postedInv.id]
+    );
+    const notedBefore = Number(beforeRace.rows[0].noted);
+    const race = await Promise.allSettled([
+      defaultSupplierCreditApplicationService.issueCreditNote(companyId, { invoiceId: postedInv.id, amount: 400, counterAccountId: discAcc.id, reason: 'سباق أ' }, userId),
+      defaultSupplierCreditApplicationService.issueCreditNote(companyId, { invoiceId: postedInv.id, amount: 400, counterAccountId: discAcc.id, reason: 'سباق ب' }, userId),
+    ]);
+    const raceOk = race.filter((r) => r.status === 'fulfilled').length;
+    const raceFailed = race.filter((r) => r.status === 'rejected');
+    const afterRace = await sql.query(
+      `SELECT COALESCE(SUM(amount), 0)::float8 AS noted, count(*)::int AS n FROM purch_supplier_credit_notes WHERE company_id = $1 AND invoice_id = $2`,
+      [companyId, postedInv.id]
+    );
+    const notedAfter = Number(afterRace.rows[0].noted);
+    await check(
+      'C1: two concurrent credit notes for the same value — exactly one succeeds',
+      raceOk === 1 && raceFailed.length === 1,
+      `ok=${raceOk} failed=${raceFailed.length}`
+    );
+    await check(
+      'C2: the rejected concurrent note is refused for exceeding the available value, not by a database error',
+      raceFailed.length === 1 &&
+        String((raceFailed[0] as PromiseRejectedResult).reason?.message || '').includes('أكبر من القيمة المتاحة'),
+      String((raceFailed[0] as PromiseRejectedResult)?.reason?.message || '')
+    );
+    await check(
+      'C3: the invoice total credited by notes grew by exactly one note (no double consumption)',
+      notedAfter - notedBefore === 400,
+      `before=${notedBefore} after=${notedAfter}`
+    );
+
     // Direct UPDATE/DELETE blocked by append-only trigger
     let updateBlocked = false;
     try {
