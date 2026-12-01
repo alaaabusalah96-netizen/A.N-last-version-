@@ -114,7 +114,7 @@ test('purchase cycle through the screens', async ({ page }) => {
   await expect.poll(() => banner(page), { timeout: 15_000 }).toContain('تم ترحيل');
   await expect(payRow).toContainText(/مرح/);
   await tab(page, /المستحقات المفتوحة/);
-  const apRow = page.locator('main table').last().locator('tbody tr').first();
+  const apRow = page.getByTestId('ap-open-items-table').locator('tbody tr').first();
   await expect(apRow).toContainText('مسدد بالكامل');
   await expect(apRow).toContainText(/300\.00[\s\S]*0\.00[\s\S]*300\.00[\s\S]*0\.00/);
   await page.locator('aside').getByRole('button', { name: 'الخزينة والعهد', exact: true }).click();

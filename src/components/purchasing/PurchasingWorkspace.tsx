@@ -2033,7 +2033,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       {activeTab === 'ap' && (
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
           <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
+            <table data-testid="ap-open-items-table" className="w-full text-right text-xs">
               <thead>
                 <tr className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-semibold">
                   <th className="py-3.5 px-4">المورد</th>
@@ -2175,7 +2175,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <div>
               <h4 className="text-xs font-bold text-white mb-2">سندات استرداد رصيد المورد (نقداً من المورد إلى الصندوق)</h4>
               <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table data-testid="credit-refunds-table" className="w-full text-right text-xs">
                   <thead>
                     <tr className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-semibold">
                       <th className="py-2.5 px-4">رقم السند</th>
@@ -2211,7 +2211,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             <div>
               <h4 className="text-xs font-bold text-white mb-2">إشعارات دائن من المورد (تخفيض قيمة بدون مرتجع)</h4>
               <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table data-testid="credit-notes-table" className="w-full text-right text-xs">
                   <thead>
                     <tr className="bg-slate-950/60 border-b border-slate-800 text-slate-400 font-semibold">
                       <th className="py-2.5 px-4">رقم الإشعار</th>
