@@ -254,6 +254,7 @@ const scripts = [
   'scripts/verifyCogsMapping.ts',
   'scripts/verifyReservedRoleAccounts.ts',
   'scripts/verifyYearClose1.ts',
+  'scripts/verifyYearCloseLedger1.ts',
   'scripts/verifyReportsOps1.ts',
   'scripts/verifyDbModesScope1.ts',
   'scripts/verifyBackupRestore1.ts',

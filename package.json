@@ -215,6 +215,7 @@
     "test:bank-reconcile-1": "tsx scripts/verifyBankReconcile1.ts",
     "test:cogs-mapping": "tsx scripts/verifyCogsMapping.ts",
     "test:year-close-1": "tsx scripts/verifyYearClose1.ts",
+    "test:year-close-ledger-1": "tsx scripts/verifyYearCloseLedger1.ts",
     "test:reports-ops-1": "tsx scripts/verifyReportsOps1.ts",
     "test:db-modes-scope-1": "tsx scripts/verifyDbModesScope1.ts",
     "test:backup-restore-1": "tsx scripts/verifyBackupRestore1.ts",
