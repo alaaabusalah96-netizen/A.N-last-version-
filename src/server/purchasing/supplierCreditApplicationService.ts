@@ -4,7 +4,7 @@ import { NotFoundError, ValidationError } from '../http/errors.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { assertOptionalCalendarDate, resolveCompanyToday } from '../lib/calendarDate.js';
 import { toMinorUnits, fromMinorUnits, MONEY_SCALE } from '../lib/numeric.js';
-import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql } from './paymentAllocationSql.js';
+import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql, creditNotedSql } from './paymentAllocationSql.js';
 import { defaultCashRegisterRepository, CashRegisterRepository } from '../cash/cashRegisterRepository.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
 import { defaultJournalRepository, JournalRepository } from '../accounting/journalRepository.js';
@@ -27,6 +27,26 @@ export interface RefundSupplierCreditInput {
   amount: number;
   refundDate?: string;
   memo?: string;
+}
+
+export interface IssueSupplierCreditNoteInput {
+  invoiceId: string;
+  amount: number;
+  counterAccountId: string;
+  noteDate?: string;
+  reason?: string;
+}
+
+export interface SupplierCreditNote {
+  id: string;
+  supplierId: string;
+  invoiceId: string;
+  noteNo: string | null;
+  noteDate: string;
+  amount: number;
+  counterAccountId: string;
+  reason: string | null;
+  journalEntryId: string | null;
 }
 
 export interface SupplierCreditRefund {
@@ -100,17 +120,23 @@ export class SupplierCreditApplicationService {
          COALESCE((SELECT SUM(prl.qty * prl.unit_cost) FROM purch_return_lines prl INNER JOIN purch_returns pr ON pr.id = prl.return_id AND pr.company_id = prl.company_id WHERE pr.company_id = $1 AND pr.status = 'posted' AND pr.invoice_id = si.id), 0)::text AS credited,
          COALESCE((SELECT SUM(a.amount) FROM ${POSTED_PAYMENT_ALLOCATIONS_SQL} a WHERE a.invoice_id = si.id), 0)::text AS paid,
          ${creditAppliedNetSql('si.id')}::text AS applied,
-         ${creditRefundedSql('si.id')}::text AS refunded
+         ${creditRefundedSql('si.id')}::text AS refunded,
+         ${creditNotedSql('si.id')}::text AS noted
        FROM purch_supplier_invoices si
        WHERE si.company_id = $1 AND si.id = ANY($2::uuid[])
        ORDER BY si.id`,
       [companyId, [...ids].sort()]
     );
-    const m = new Map<string, { status: string; supplierId: string; signed: bigint }>();
+    const m = new Map<string, { status: string; supplierId: string; total: string; credited: string; noted: string; signed: bigint }>();
     for (const r of res.rows) {
       const signed =
-        toMinorUnits(r.total, MONEY_SCALE) - toMinorUnits(r.credited, MONEY_SCALE) - toMinorUnits(r.paid, MONEY_SCALE) - toMinorUnits(r.applied, MONEY_SCALE) + toMinorUnits(r.refunded, MONEY_SCALE);
-      m.set(r.id, { status: r.status, supplierId: r.supplierId, signed });
+        toMinorUnits(r.total, MONEY_SCALE) -
+        toMinorUnits(r.credited, MONEY_SCALE) -
+        toMinorUnits(r.noted, MONEY_SCALE) -
+        toMinorUnits(r.paid, MONEY_SCALE) -
+        toMinorUnits(r.applied, MONEY_SCALE) +
+        toMinorUnits(r.refunded, MONEY_SCALE);
+      m.set(r.id, { status: r.status, supplierId: r.supplierId, total: r.total, credited: r.credited, noted: r.noted, signed });
     }
     return m;
   }
@@ -248,6 +274,107 @@ export class SupplierCreditApplicationService {
                 refund_no AS "refundNo", journal_entry_id AS "journalEntryId",
                 amount::float8 AS amount, refund_date::text AS "refundDate", memo
            FROM purch_supplier_credit_refunds
+          WHERE company_id = $1 AND ($2::uuid IS NULL OR supplier_id = $2::uuid)
+          ORDER BY created_at DESC`,
+        [companyId, supplierId || null]
+      );
+      return res.rows;
+    });
+  }
+
+  /**
+   * Standalone supplier credit note (migration 112): reduces what is owed on an invoice without returning goods.
+   * Debits supplier control (AP) and credits a counter account chosen by the user.
+   * If the invoice was already paid, issuing the credit note creates supplier credit that can be applied to another
+   * invoice (migration 099) or refunded as cash (migration 111).
+   */
+  async issueCreditNote(companyId: string, input: IssueSupplierCreditNoteInput, actorId?: string): Promise<SupplierCreditNote> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    if (!input?.invoiceId) throw new ValidationError('فاتورة المورد مطلوبة');
+    if (!input?.counterAccountId) throw new ValidationError('الحساب المقابل مطلوب');
+    if (typeof input.amount !== 'number' || !Number.isFinite(input.amount) || input.amount <= 0) {
+      throw new ValidationError('مبلغ إشعار الدائن يجب أن يكون أكبر من الصفر');
+    }
+    const amountUnits = toMinorUnits(input.amount, MONEY_SCALE);
+    if (amountUnits <= BigInt(0)) throw new ValidationError('مبلغ إشعار الدائن يجب أن يكون أكبر من الصفر');
+    assertOptionalCalendarDate(input.noteDate, 'تاريخ الإشعار');
+
+    return await withTenantTransaction(companyId, async (tx) => {
+      const b = await this.balances(companyId, [input.invoiceId], tx);
+      const inv = b.get(input.invoiceId);
+      if (!inv) throw new NotFoundError('الفاتورة غير موجودة');
+      if (inv.status !== 'posted') throw new ValidationError('إصدار الإشعار يتم على فاتورة مرحّلة فقط');
+
+      const totalUnits = toMinorUnits(inv.total, MONEY_SCALE);
+      const creditedUnits = toMinorUnits(inv.credited, MONEY_SCALE);
+      const notedUnits = toMinorUnits(inv.noted, MONEY_SCALE);
+      const maxAvailable = totalUnits - creditedUnits - notedUnits;
+      if (maxAvailable <= BigInt(0)) {
+        throw new ValidationError('لا يمكن إصدار إشعار دائن؛ تم استنفاد كامل قيمة الفاتورة بالمرتجعات أو إشعارات سابقة');
+      }
+      if (amountUnits > maxAvailable) {
+        throw new ValidationError(`مبلغ الإشعار الدائن أكبر من القيمة المتاحة في الفاتورة (${fromMinorUnits(maxAvailable, MONEY_SCALE)})`);
+      }
+
+      const counterAcc = await this.accountRepo.findById(companyId, input.counterAccountId, tx);
+      if (!counterAcc || !counterAcc.isPostable) {
+        throw new ValidationError('الحساب المقابل غير موجود أو غير قابل للترحيل');
+      }
+
+      const apAccountId = await this.resolveApAccount(companyId);
+      const date = input.noteDate || (await resolveCompanyToday(companyId, tx));
+      const noteNo = await this.journalRepo.allocateSequenceNumber(companyId, 'supplier_credit_note', 'SCN', tx);
+      const amount = Number(fromMinorUnits(amountUnits, MONEY_SCALE));
+
+      const draftJe = await this.journalService.createDraftEntry(
+        companyId,
+        {
+          entryDate: date,
+          memo: `إشعار دائن مورد رقم ${noteNo}`,
+          lines: [
+            { accountId: apAccountId, debit: amount, credit: 0, lineMemo: `تسوية إشعار دائن مورد سند ${noteNo}` },
+            { accountId: input.counterAccountId, debit: 0, credit: amount, lineMemo: `إشعار دائن مورد سند ${noteNo}` },
+          ],
+        },
+        actorId || '',
+        false,
+        tx
+      );
+      const postedJe = await this.journalService.postEntry(companyId, draftJe.id, actorId || '', false, tx);
+
+      const ins = await tx.query<any>(
+        `INSERT INTO purch_supplier_credit_notes (company_id, supplier_id, invoice_id, note_no, note_date, amount, counter_account_id, reason, journal_entry_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id, supplier_id AS "supplierId", invoice_id AS "invoiceId",
+                   note_no AS "noteNo", note_date::text AS "noteDate",
+                   amount::float8 AS amount, counter_account_id AS "counterAccountId",
+                   reason, journal_entry_id AS "journalEntryId"`,
+        [companyId, inv.supplierId, input.invoiceId, noteNo, date, amount, input.counterAccountId, (input.reason || '').trim() || null, postedJe.id, actorId || null]
+      );
+      const row = ins.rows[0] as SupplierCreditNote;
+      await this.auditService.record(
+        {
+          actorUserId: actorId || null,
+          companyId,
+          action: 'SUPPLIER_CREDIT_NOTE',
+          entityType: 'purch_supplier_credit_notes',
+          entityId: row.id,
+          metadata: { amount: row.amount, invoiceId: row.invoiceId, counterAccountId: row.counterAccountId, journalEntryId: row.journalEntryId },
+        },
+        { executor: tx }
+      );
+      return row;
+    });
+  }
+
+  async listCreditNotes(companyId: string, supplierId?: string): Promise<SupplierCreditNote[]> {
+    return await withTenantTransaction(companyId, async (tx) => {
+      const res = await tx.query<any>(
+        `SELECT id, supplier_id AS "supplierId", invoice_id AS "invoiceId",
+                note_no AS "noteNo", note_date::text AS "noteDate",
+                amount::float8 AS amount, counter_account_id AS "counterAccountId",
+                reason, journal_entry_id AS "journalEntryId"
+           FROM purch_supplier_credit_notes
           WHERE company_id = $1 AND ($2::uuid IS NULL OR supplier_id = $2::uuid)
           ORDER BY created_at DESC`,
         [companyId, supplierId || null]

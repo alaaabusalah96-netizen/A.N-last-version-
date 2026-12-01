@@ -1,5 +1,5 @@
 import { DbExecutor } from '../db/types.js';
-import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql } from './paymentAllocationSql.js';
+import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql, creditNotedSql } from './paymentAllocationSql.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { MONEY_SCALE, fromMinorUnits, toMinorUnits } from '../lib/numeric.js';
 import {
@@ -110,13 +110,13 @@ export class ApOpenItemsService {
           si.invoice_date::text as "invoiceDate",
           si.due_date::text as "dueDate",
           COALESCE(inv_totals.invoice_total, 0)::text as "invoiceTotal",
-          COALESCE(ret_totals.credited_total, 0)::text as "creditedReturnTotal",
+          (COALESCE(ret_totals.credited_total, 0) + ${creditNotedSql('si.id')})::text as "creditedReturnTotal",
           COALESCE(pay_totals.paid_total, 0)::text as "paidPaymentTotal",
           ${creditAppliedNetSql('si.id')}::text as "creditAppliedNet",
           ${creditRefundedSql('si.id')}::text as "creditRefundedTotal",
           GREATEST(
             0,
-            COALESCE(inv_totals.invoice_total, 0) - COALESCE(ret_totals.credited_total, 0) - COALESCE(pay_totals.paid_total, 0) - ${creditAppliedNetSql('si.id')} + ${creditRefundedSql('si.id')}
+            COALESCE(inv_totals.invoice_total, 0) - COALESCE(ret_totals.credited_total, 0) - ${creditNotedSql('si.id')} - COALESCE(pay_totals.paid_total, 0) - ${creditAppliedNetSql('si.id')} + ${creditRefundedSql('si.id')}
           )::text as "remainingOpenAmount"
         FROM purch_supplier_invoices si
         INNER JOIN purch_suppliers s ON s.id = si.supplier_id AND s.company_id = si.company_id

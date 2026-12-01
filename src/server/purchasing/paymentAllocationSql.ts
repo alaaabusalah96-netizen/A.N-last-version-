@@ -35,3 +35,15 @@ export const creditRefundedSql = (invoiceIdExpr: string): string => `COALESCE((
   FROM purch_supplier_credit_refunds r
   WHERE r.company_id = $1 AND r.source_invoice_id = ${invoiceIdExpr}
 ), 0)`;
+
+/**
+ * Standalone supplier credit notes (migration 112): a posted note reduces what is owed on its invoice exactly like a
+ * posted return does (debit supplier control, credit the note's counter account), with no stock effect.
+ * Parameter $1 must be the company id.
+ */
+export const creditNotedSql = (invoiceIdExpr: string): string => `COALESCE((
+  SELECT SUM(n.amount)
+  FROM purch_supplier_credit_notes n
+  WHERE n.company_id = $1 AND n.invoice_id = ${invoiceIdExpr}
+), 0)`;
+

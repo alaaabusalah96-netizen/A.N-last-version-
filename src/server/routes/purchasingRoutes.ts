@@ -665,6 +665,37 @@ purchasingRoutes.post(
   })
 );
 
+// 7d. Standalone supplier credit notes (price reduction / rebate without returning goods; debit supplier control, credit chosen counter account)
+purchasingRoutes.get(
+  '/ap/credit-notes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    const supplierId = (req.query.supplierId as string) || undefined;
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_READ, companyId);
+    const creditNotes = await defaultSupplierCreditApplicationService.listCreditNotes(companyId, supplierId);
+    return res.status(200).json({ status: 'ok', creditNotes });
+  })
+);
+
+purchasingRoutes.post(
+  '/ap/credit-notes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
+    const { invoiceId, amount, counterAccountId, noteDate, reason, memo } = req.body || {};
+    const creditNote = await defaultSupplierCreditApplicationService.issueCreditNote(
+      companyId,
+      { invoiceId, amount, counterAccountId, noteDate, reason: reason ?? memo },
+      user.id
+    );
+    return res.status(201).json({ status: 'ok', creditNote });
+  })
+);
+
 // 8. Supplier Cash Payments API
 purchasingRoutes.get(
   '/supplier-payments',

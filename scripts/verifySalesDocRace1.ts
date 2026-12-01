@@ -36,8 +36,11 @@ async function main() {
   await svc.convertQuotationToOrder(cid, q0.id, actor);
   const blockedEdit = await svc.update(cid, 'quotation', q0.id, { ...input, expectedUpdatedAt: edited.updatedAt }, actor).then(() => false, () => true);
   await check('E2: a converted quotation cannot be edited', blockedEdit);
-  const badEdit = await svc.update(cid, 'quotation', (await svc.create(cid, 'quotation', input, actor)).id, { ...input, lines: [{ itemId: item.id, qty: 0, unitPrice: 10 }] }, actor).then(() => false, () => true);
-  await check('E3: an edit with invalid lines is refused', badEdit);
+  const badDoc = await svc.create(cid, 'quotation', input, actor);
+  const badEdit = await svc
+    .update(cid, 'quotation', badDoc.id, { ...input, lines: [{ itemId: item.id, qty: 0, unitPrice: 10 }], expectedUpdatedAt: badDoc.updatedAt }, actor)
+    .then(() => 'ok', (e: any) => String(e?.message || e));
+  await check('E3: an edit with qty 0 and a valid expectedUpdatedAt is refused for the quantity, not for a missing version', badEdit !== 'ok' && /الكمية/.test(badEdit) && !/expectedUpdatedAt/.test(badEdit), badEdit);
 
   // 0a2. optimistic locking is mandatory: an update without the loaded version is refused
   const noVersion = await svc.update(cid, 'quotation', (await svc.create(cid, 'quotation', input, actor)).id, { ...input, lines: [{ itemId: item.id, qty: 4, unitPrice: 10 }] }, actor).then(() => 'ok', (e: any) => String(e?.message || e));
