@@ -1204,6 +1204,8 @@ async function main() {
       pageErrors.push(err.message);
     });
 
+    // The screen no longer guesses a company: it restores the one the user confirmed. This run confirms the mocked company the way a user would have.
+    await page.addInitScript((id: string) => { try { for (const k of ['an.cash.selectedCompanyId', 'an.companies.selectedCompanyId', 'an.accounting.selectedCompanyId', 'an.org.selectedCompanyId']) window.localStorage.setItem(k, id); } catch { /* storage unavailable */ } }, 'comp-cash-ui-1');
     await installSessionShim(page, () => currentProfile);
     await page.goto(appUrl, { waitUntil: 'networkidle' });
     await page.locator('aside').waitFor({ state: 'attached', timeout: 15000 });
