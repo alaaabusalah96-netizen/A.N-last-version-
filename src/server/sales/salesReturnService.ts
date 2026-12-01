@@ -268,6 +268,14 @@ export class SalesReturnService {
         throw new ValidationError('العميل في المرتجع لا يطابق عميل فاتورة المبيعات');
       }
 
+      // The return belongs to the invoice's branch, never to whatever branch the page was on:
+      // a different explicit branch is refused, otherwise the invoice's unit is inherited.
+      const invoiceOrgUnit = await resolveDocOrgUnit(tx, companyId, 'sales_invoices', input.invoiceId);
+      const requestedOrgUnit = ((input as any).orgUnitId as string | undefined) || null;
+      if (requestedOrgUnit && invoiceOrgUnit && requestedOrgUnit !== invoiceOrgUnit) {
+        throw new ValidationError('فرع مرتجع المبيعات يجب أن يطابق فرع فاتورة المبيعات (الفاتورة مسجلة على فرع آخر)');
+      }
+
       const invLinesRes = await tx.query<any>(
         `SELECT id, item_id, delivery_line_id, qty::text, unit_price::text, tax_rate::text, tax_amount::text, line_total::text
          FROM sales_invoice_lines
@@ -386,7 +394,7 @@ export class SalesReturnService {
         actorUserId,
         tx
       );
-      await setDocOrgUnit(tx, companyId, 'sales_returns', created.id, (input as any).orgUnitId);
+      await setDocOrgUnit(tx, companyId, 'sales_returns', created.id, invoiceOrgUnit ?? requestedOrgUnit);
 
       await this.auditService.record(
         {

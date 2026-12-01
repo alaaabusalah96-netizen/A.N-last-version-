@@ -423,7 +423,9 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
     setSelectedReturnLines(
       lines.map((l: any) => ({
         grnLineId: l.grnLineId,
-        qty: l.returnableQty,
+        // Start at zero so saving without reviewing never drafts a return of the whole receipt;
+        // the user raises each line's quantity deliberately.
+        qty: 0,
         unitCost: l.unitCost,
         maxQty: l.returnableQty,
         itemId: l.itemId,

@@ -179,6 +179,7 @@
     "test:audit-logs-rls-1": "tsx scripts/verifyAuditLogsRls1.ts",
     "test:purch-invoice-race-1": "tsx scripts/verifyPurchInvoiceRace1.ts",
     "test:sales-doc-race-1": "tsx scripts/verifySalesDocRace1.ts",
+    "test:sales-return-branch-1": "tsx scripts/verifySalesReturnBranch1.ts",
     "test:customers-import-1": "tsx scripts/verifyCustomersImport1.ts",
     "test:items-import-1": "tsx scripts/verifyItemsImport1.ts",
     "test:double-posting-1": "tsx scripts/verifyDoublePosting1.ts",
