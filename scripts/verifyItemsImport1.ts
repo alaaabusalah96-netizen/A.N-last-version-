@@ -43,6 +43,14 @@ async function main() {
   const noName = await defaultItemService.importItems(cid, [{ code: 'NN-1', nameAr: '  ' }] as any, actor).then(() => false, () => true);
   await check('I9: a row with no name is refused', noName);
 
+  // I12-I14: non-text values are a ValidationError with an Arabic message, never "trim is not a function"
+  const beforeTypes = await count();
+  for (const [label, bad] of [['I12: nameEn as a number', { code: 'TY-1', nameAr: 'س', nameEn: 123 }], ['I13: uom as an array', { code: 'TY-2', nameAr: 'س', uom: ['قطعة'] }], ['I14: nameEn as an object', { code: 'TY-3', nameAr: 'س', nameEn: { a: 1 } }]] as const) {
+    const err: any = await defaultItemService.importItems(cid, [bad] as any, actor).then(() => null, (e) => e);
+    await check(`${label} is refused with a clear Arabic message`, err instanceof Error && /يجب أن يكون نصاً/.test(String(err.message)) && !/is not a function/.test(String(err.message)), String(err?.message ?? 'no error'));
+  }
+  await check('I15: the refused typed rows wrote nothing', (await count()) === beforeTypes, `total=${await count()}`);
+
   const raceRows = [{ code: 'RACE-1', nameAr: 'س' }, { code: 'RACE-2', nameAr: 'ص' }];
   const race = await Promise.allSettled([
     defaultItemService.importItems(cid, raceRows as any, actor),

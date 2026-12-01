@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Upload, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
-import { parseItemsCsv, ItemCsvResult } from '../../lib/itemsCsv.js';
+import { parseItemsCsv, ItemCsvResult, MAX_ITEM_CSV_BYTES } from '../../lib/itemsCsv.js';
 
 interface Props { companyId: string; onImported: (count: number) => void | Promise<void> }
 
@@ -17,6 +17,11 @@ export function ItemsCsvImport({ companyId, onImported }: Props) {
     setError(null);
     if (!f) return;
     setFileName(f.name);
+    if (f.size > MAX_ITEM_CSV_BYTES) {
+      setResult(null);
+      setError(`حجم الملف أكبر من الحد المسموح (${Math.round(MAX_ITEM_CSV_BYTES / 1024)} كيلوبايت). قسّم الملف`);
+      return;
+    }
     setResult(parseItemsCsv(await f.text()));
   };
 

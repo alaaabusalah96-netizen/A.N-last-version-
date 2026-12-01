@@ -112,6 +112,11 @@ export class ItemService {
       else if (seen.has(code)) errors.push(`الصف ${n}: الكود ${code} مكرر داخل الملف`);
       seen.add(code);
       if (!nameAr) errors.push(`الصف ${n}: الاسم مطلوب`);
+      // Optional text fields must be text: a number/array/object here used to surface as a raw "trim is not a function".
+      for (const [field, label] of [['code', 'الكود'], ['nameAr', 'الاسم'], ['nameEn', 'الاسم الإنجليزى'], ['uom', 'الوحدة']] as const) {
+        const v = (r as any)?.[field];
+        if (v !== undefined && v !== null && typeof v !== 'string') errors.push(`الصف ${n}: ${label} يجب أن يكون نصاً`);
+      }
       return { ...r, code, nameAr };
     });
     if (errors.length > 0) throw new ValidationError(errors.slice(0, 10).join('، '));

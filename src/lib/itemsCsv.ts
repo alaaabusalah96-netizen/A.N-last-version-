@@ -1,5 +1,5 @@
 // Parses an items master CSV for POST /api/inventory/items/import (all-or-nothing, up to 100 rows).
-import { splitCsvRows } from './bankCsv.js';
+import { splitCsvRowsDelimited } from './csvDelimiter.js';
 
 export interface ItemCsvRow {
   code: string;
@@ -9,6 +9,8 @@ export interface ItemCsvRow {
 }
 export interface ItemCsvResult { rows: ItemCsvRow[]; errors: string[] }
 export const MAX_ITEM_IMPORT_ROWS = 100;
+// A 100-row items file is a few KB; anything this large is not an items file, so it is refused before it is read.
+export const MAX_ITEM_CSV_BYTES = 256 * 1024;
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const normDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٫/g, '.').replace(/٬/g, ',');
@@ -22,7 +24,7 @@ const HEADERS: Record<keyof ItemCsvRow, string[]> = {
 };
 
 export function parseItemsCsv(text: string): ItemCsvResult {
-  const all = splitCsvRows(text);
+  const all = splitCsvRowsDelimited(text);
   const errors: string[] = [];
   if (all.length < 2) return { rows: [], errors: ['الملف فارغ أو لا يحتوى على صفوف بيانات'] };
   const header = all[0].map(key);
