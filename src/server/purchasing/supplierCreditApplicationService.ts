@@ -4,7 +4,14 @@ import { NotFoundError, ValidationError } from '../http/errors.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { assertOptionalCalendarDate, resolveCompanyToday } from '../lib/calendarDate.js';
 import { toMinorUnits, fromMinorUnits, MONEY_SCALE } from '../lib/numeric.js';
-import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql } from './paymentAllocationSql.js';
+import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql } from './paymentAllocationSql.js';
+import { defaultCashRegisterRepository, CashRegisterRepository } from '../cash/cashRegisterRepository.js';
+import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
+import { defaultJournalRepository, JournalRepository } from '../accounting/journalRepository.js';
+import { defaultJournalService, JournalService } from '../accounting/journalService.js';
+import { defaultConfigService, ConfigService } from '../config-platform/configService.js';
+import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
+import { GlMappingService } from '../accounting/glMappingService.js';
 
 export interface ApplySupplierCreditInput {
   sourceInvoiceId: string;
@@ -12,6 +19,26 @@ export interface ApplySupplierCreditInput {
   amount: number;
   applicationDate?: string;
   memo?: string;
+}
+
+export interface RefundSupplierCreditInput {
+  sourceInvoiceId: string;
+  registerId: string;
+  amount: number;
+  refundDate?: string;
+  memo?: string;
+}
+
+export interface SupplierCreditRefund {
+  id: string;
+  supplierId: string;
+  sourceInvoiceId: string;
+  registerId: string;
+  amount: number;
+  refundDate: string;
+  refundNo: string | null;
+  journalEntryId: string | null;
+  memo: string | null;
 }
 
 export interface SupplierCreditApplication {
@@ -29,24 +56,60 @@ export interface SupplierCreditApplication {
  * Both invoices belong to the supplier control account, so the general ledger does not change and no journal entry is posted.
  */
 export class SupplierCreditApplicationService {
-  constructor(private auditService: AuditService = defaultAuditService) {}
+  private glMappingService: GlMappingService;
+
+  constructor(
+    private auditService: AuditService = defaultAuditService,
+    private registerRepo: CashRegisterRepository = defaultCashRegisterRepository,
+    private settingsRepo: CompanySettingsRepository = defaultCompanySettingsRepository,
+    private journalRepo: JournalRepository = defaultJournalRepository,
+    private journalService: Pick<JournalService, 'createDraftEntry' | 'postEntry'> = defaultJournalService,
+    private configService: ConfigService = defaultConfigService,
+    private accountRepo: AccountRepository = defaultAccountRepository
+  ) {
+    this.glMappingService = new GlMappingService(this.configService, this.accountRepo);
+  }
+
+  private async resolveApAccount(companyId: string): Promise<string> {
+    try {
+      const resolved = await this.glMappingService.resolve(companyId, 'accounting.purchase_invoice_mapping');
+      const ap = (resolved.accounts.accounts_payable_account_id || '').trim();
+      if (ap !== '') return ap;
+    } catch {
+      // ignore
+    }
+    const settings = await this.settingsRepo.getByCompanyId(companyId);
+    if (!settings || !settings.accountsPayableAccountId) {
+      throw new ValidationError('يرجى ضبط حساب الدائنين (الموردون) في إعدادات الشركة لترحيل الاسترداد.');
+    }
+    return settings.accountsPayableAccountId;
+  }
 
   private async balances(companyId: string, ids: string[], tx: DbExecutor) {
+    // Lock the invoice rows in their own statement first. The balance read must be a SECOND statement so it gets
+    // a fresh READ COMMITTED snapshot: credit consumption lives in other tables (applications/refunds), and a
+    // single locking SELECT evaluates its target-list subqueries on the pre-wait snapshot, which would let two
+    // concurrent applications/refunds both pass against the same credit.
+    await tx.query(
+      `SELECT id FROM purch_supplier_invoices WHERE company_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+      [companyId, [...ids].sort()]
+    );
     const res = await tx.query<any>(
       `SELECT si.id, si.status, si.supplier_id AS "supplierId",
          COALESCE((SELECT SUM(qty * unit_cost) FROM purch_supplier_invoice_lines WHERE company_id = $1 AND invoice_id = si.id), 0)::text AS total,
          COALESCE((SELECT SUM(prl.qty * prl.unit_cost) FROM purch_return_lines prl INNER JOIN purch_returns pr ON pr.id = prl.return_id AND pr.company_id = prl.company_id WHERE pr.company_id = $1 AND pr.status = 'posted' AND pr.invoice_id = si.id), 0)::text AS credited,
          COALESCE((SELECT SUM(a.amount) FROM ${POSTED_PAYMENT_ALLOCATIONS_SQL} a WHERE a.invoice_id = si.id), 0)::text AS paid,
-         ${creditAppliedNetSql('si.id')}::text AS applied
+         ${creditAppliedNetSql('si.id')}::text AS applied,
+         ${creditRefundedSql('si.id')}::text AS refunded
        FROM purch_supplier_invoices si
        WHERE si.company_id = $1 AND si.id = ANY($2::uuid[])
-       ORDER BY si.id FOR UPDATE OF si`,
+       ORDER BY si.id`,
       [companyId, [...ids].sort()]
     );
     const m = new Map<string, { status: string; supplierId: string; signed: bigint }>();
     for (const r of res.rows) {
       const signed =
-        toMinorUnits(r.total, MONEY_SCALE) - toMinorUnits(r.credited, MONEY_SCALE) - toMinorUnits(r.paid, MONEY_SCALE) - toMinorUnits(r.applied, MONEY_SCALE);
+        toMinorUnits(r.total, MONEY_SCALE) - toMinorUnits(r.credited, MONEY_SCALE) - toMinorUnits(r.paid, MONEY_SCALE) - toMinorUnits(r.applied, MONEY_SCALE) + toMinorUnits(r.refunded, MONEY_SCALE);
       m.set(r.id, { status: r.status, supplierId: r.supplierId, signed });
     }
     return m;
@@ -100,6 +163,96 @@ export class SupplierCreditApplicationService {
         { executor: tx }
       );
       return row;
+    });
+  }
+
+  /**
+   * Refund supplier credit held on an invoice back as cash into a register (migration 111):
+   * debit the register account, credit the supplier control account, and consume the credit so it can
+   * neither be refunded twice nor applied to another invoice. Invoices are locked FOR UPDATE inside balances(),
+   * so two concurrent refunds of one credit are serialized and the second is refused.
+   */
+  async refundCredit(companyId: string, input: RefundSupplierCreditInput, actorId?: string): Promise<SupplierCreditRefund> {
+    if (!companyId) throw new ValidationError('companyId is required');
+    if (!input?.sourceInvoiceId) throw new ValidationError('فاتورة الرصيد الدائن مطلوبة');
+    if (!input?.registerId) throw new ValidationError('صندوق النقدية المستلم مطلوب');
+    if (typeof input.amount !== 'number' || !Number.isFinite(input.amount) || input.amount <= 0) {
+      throw new ValidationError('مبلغ الاسترداد يجب أن يكون أكبر من الصفر');
+    }
+    const amountUnits = toMinorUnits(input.amount, MONEY_SCALE);
+    if (amountUnits <= BigInt(0)) throw new ValidationError('مبلغ الاسترداد يجب أن يكون أكبر من الصفر');
+    assertOptionalCalendarDate(input.refundDate, 'تاريخ الاسترداد');
+
+    return await withTenantTransaction(companyId, async (tx) => {
+      const b = await this.balances(companyId, [input.sourceInvoiceId], tx);
+      const src = b.get(input.sourceInvoiceId);
+      if (!src) throw new NotFoundError('الفاتورة غير موجودة');
+      if (src.status !== 'posted') throw new ValidationError('الاسترداد يتم من فاتورة مرحّلة فقط');
+      const credit = -src.signed;
+      if (credit <= BigInt(0)) throw new ValidationError('الفاتورة المختارة ليس عليها رصيد دائن للمورد');
+      if (amountUnits > credit) {
+        throw new ValidationError(`مبلغ الاسترداد أكبر من رصيد المورد المتاح على الفاتورة (${fromMinorUnits(credit, MONEY_SCALE)})`);
+      }
+      const register = await this.registerRepo.findById(companyId, input.registerId, tx);
+      if (!register || !register.isActive) throw new ValidationError('صندوق النقدية غير موجود أو غير نشط');
+      if (!register.glAccountId) throw new ValidationError('صندوق النقدية غير مرتبط بحساب محاسبي (glAccountId)');
+
+      const apAccountId = await this.resolveApAccount(companyId);
+      const date = input.refundDate || (await resolveCompanyToday(companyId, tx));
+      const refundNo = await this.journalRepo.allocateSequenceNumber(companyId, 'supplier_credit_refund', 'SCRF', tx);
+      const amount = Number(fromMinorUnits(amountUnits, MONEY_SCALE));
+      const draftJe = await this.journalService.createDraftEntry(
+        companyId,
+        {
+          entryDate: date,
+          memo: `سند استرداد رصيد مورد رقم ${refundNo} إلى صندوق ${register.nameAr}`,
+          lines: [
+            { accountId: register.glAccountId, debit: amount, credit: 0, lineMemo: `تحصيل استرداد رصيد مورد سند ${refundNo}` },
+            { accountId: apAccountId, debit: 0, credit: amount, lineMemo: `تسوية رصيد دائن للمورد سند ${refundNo}` },
+          ],
+        },
+        actorId || '',
+        false,
+        tx
+      );
+      const postedJe = await this.journalService.postEntry(companyId, draftJe.id, actorId || '', false, tx);
+
+      const ins = await tx.query<any>(
+        `INSERT INTO purch_supplier_credit_refunds (company_id, supplier_id, source_invoice_id, register_id, refund_no, refund_date, amount, memo, journal_entry_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id, supplier_id AS "supplierId", source_invoice_id AS "sourceInvoiceId", register_id AS "registerId",
+                   refund_no AS "refundNo", journal_entry_id AS "journalEntryId",
+                   amount::float8 AS amount, refund_date::text AS "refundDate", memo`,
+        [companyId, src.supplierId, input.sourceInvoiceId, input.registerId, refundNo, date, amount, (input.memo || '').trim() || null, postedJe.id, actorId || null]
+      );
+      const row = ins.rows[0] as SupplierCreditRefund;
+      await this.auditService.record(
+        {
+          actorUserId: actorId || null,
+          companyId,
+          action: 'SUPPLIER_CREDIT_REFUND',
+          entityType: 'purch_supplier_credit_refunds',
+          entityId: row.id,
+          metadata: { amount: row.amount, sourceInvoiceId: row.sourceInvoiceId, registerId: row.registerId, journalEntryId: row.journalEntryId },
+        },
+        { executor: tx }
+      );
+      return row;
+    });
+  }
+
+  async listRefunds(companyId: string, supplierId?: string): Promise<SupplierCreditRefund[]> {
+    return await withTenantTransaction(companyId, async (tx) => {
+      const res = await tx.query<any>(
+        `SELECT id, supplier_id AS "supplierId", source_invoice_id AS "sourceInvoiceId", register_id AS "registerId",
+                refund_no AS "refundNo", journal_entry_id AS "journalEntryId",
+                amount::float8 AS amount, refund_date::text AS "refundDate", memo
+           FROM purch_supplier_credit_refunds
+          WHERE company_id = $1 AND ($2::uuid IS NULL OR supplier_id = $2::uuid)
+          ORDER BY created_at DESC`,
+        [companyId, supplierId || null]
+      );
+      return res.rows;
     });
   }
 

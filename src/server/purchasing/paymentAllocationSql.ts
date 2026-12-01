@@ -24,3 +24,14 @@ export const creditAppliedNetSql = (invoiceIdExpr: string): string => `COALESCE(
   FROM purch_supplier_credit_applications ca
   WHERE ca.company_id = $1 AND (ca.target_invoice_id = ${invoiceIdExpr} OR ca.source_invoice_id = ${invoiceIdExpr})
 ), 0)`;
+
+/**
+ * Supplier credit refunded back as cash (migration 111): a refund voucher consumes the credit balance of its
+ * source invoice, so the invoice's signed balance moves back toward zero by the refunded total.
+ * Usage: replace INVOICE with the invoice id expression. Parameter $1 must be the company id.
+ */
+export const creditRefundedSql = (invoiceIdExpr: string): string => `COALESCE((
+  SELECT SUM(r.amount)
+  FROM purch_supplier_credit_refunds r
+  WHERE r.company_id = $1 AND r.source_invoice_id = ${invoiceIdExpr}
+), 0)`;

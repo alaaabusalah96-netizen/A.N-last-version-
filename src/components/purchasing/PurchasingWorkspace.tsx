@@ -1980,7 +1980,14 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       <td className="py-3.5 px-4 text-center font-mono text-slate-400">{item.dueDate || <span className="text-slate-500" title="لم يُدخل تاريخ استحقاق للفاتورة. العمر محسوب من تاريخ الفاتورة.">لم يُحدد (العمر من تاريخ الفاتورة)</span>}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums">{item.invoiceTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-rose-400">{item.creditedReturnTotal.toFixed(2)}</td>
-                      <td className="py-3.5 px-4 text-center font-mono tabular-nums text-emerald-400">{item.paidPaymentTotal.toFixed(2)}</td>
+                      <td className="py-3.5 px-4 text-center font-mono tabular-nums text-emerald-400">
+                        {item.paidPaymentTotal.toFixed(2)}
+                        {Number(item.creditAppliedNet || 0) > 0 && (
+                          <div className="text-[10px] font-normal text-sky-300" data-testid="ap-paid-includes-credit">
+                            منها ائتمان مطبق: {Number(item.creditAppliedNet).toFixed(2)}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-sky-300" data-testid="ap-applied-credit">
                         {Number(item.creditAppliedNet || 0) === 0 ? '—' : `${item.creditAppliedNet > 0 ? '+' : ''}${Number(item.creditAppliedNet).toFixed(2)}`}
                       </td>

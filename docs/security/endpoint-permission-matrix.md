@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 369
+- **Total Mounted Endpoints**: 371
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 348
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 350
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -289,6 +289,8 @@
 | `/api/inventory` | `PUT` | `/api/inventory/warehouses/:id` | `true` | `PERMISSIONS.INVENTORY_WRITE` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/purchasing` | `GET` | `/api/purchasing/ap/credit-applications` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `POST` | `/api/purchasing/ap/credit-applications` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |
+| `/api/purchasing` | `GET` | `/api/purchasing/ap/credit-refunds` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
+| `/api/purchasing` | `POST` | `/api/purchasing/ap/credit-refunds` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `GET` | `/api/purchasing/ap/open-items` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `GET` | `/api/purchasing/grn` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `POST` | `/api/purchasing/grn` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |

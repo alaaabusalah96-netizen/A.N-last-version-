@@ -590,6 +590,11 @@
     "reason": "Append-only record of a supplier credit (return after full payment) applied to another open invoice of the same supplier"
   },
   {
+    "table": "purch_supplier_credit_refunds",
+    "scope": "tenant",
+    "reason": "Append-only refund voucher when a supplier pays back invoice credit as cash (debit cash register, credit supplier control); consumes the credit balance"
+  },
+  {
     "table": "purch_grn_po_backfill_log",
     "scope": "tenant",
     "reason": "Log of goods receipts whose purchase order link was restored by migration 100, so the data fix can be undone exactly"

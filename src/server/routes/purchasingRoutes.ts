@@ -634,6 +634,37 @@ purchasingRoutes.post(
   })
 );
 
+// 7c. Supplier credit refunds: the supplier pays invoice credit back as cash into a register (debit cash, credit supplier control)
+purchasingRoutes.get(
+  '/ap/credit-refunds',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    const supplierId = (req.query.supplierId as string) || undefined;
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_READ, companyId);
+    const refunds = await defaultSupplierCreditApplicationService.listRefunds(companyId, supplierId);
+    return res.status(200).json({ status: 'ok', refunds });
+  })
+);
+
+purchasingRoutes.post(
+  '/ap/credit-refunds',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || '';
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
+    const { sourceInvoiceId, registerId, amount, refundDate, memo } = req.body || {};
+    const refund = await defaultSupplierCreditApplicationService.refundCredit(
+      companyId,
+      { sourceInvoiceId, registerId, amount, refundDate, memo },
+      user.id
+    );
+    return res.status(201).json({ status: 'ok', refund });
+  })
+);
+
 // 8. Supplier Cash Payments API
 purchasingRoutes.get(
   '/supplier-payments',

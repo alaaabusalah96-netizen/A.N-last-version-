@@ -1,5 +1,5 @@
 import { DbExecutor } from '../db/types.js';
-import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql } from './paymentAllocationSql.js';
+import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql } from './paymentAllocationSql.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { MONEY_SCALE, fromMinorUnits, toMinorUnits } from '../lib/numeric.js';
 import {
@@ -27,6 +27,8 @@ export interface ApOpenItemRow {
   signedBalance: number;
   /** Supplier credit received from other invoices minus credit given to them (migration 099). */
   creditAppliedNet: number;
+  /** Supplier credit the supplier refunded back as cash (migration 111); consumes the credit balance. */
+  creditRefundedTotal: number;
   paymentStatus: 'open' | 'partial' | 'paid';
   agingDays: number;
 }
@@ -35,7 +37,8 @@ export function computeApOpenAmounts(
   invoiceTotalRaw: unknown,
   creditedReturnTotalRaw: unknown,
   paidPaymentTotalRaw: unknown,
-  creditAppliedNetRaw: unknown = 0
+  creditAppliedNetRaw: unknown = 0,
+  creditRefundedRaw: unknown = 0
 ): {
   invoiceTotal: number;
   creditedReturnTotal: number;
@@ -44,13 +47,15 @@ export function computeApOpenAmounts(
   supplierCreditAmount: number;
   signedBalance: number;
   creditAppliedNet: number;
+  creditRefundedTotal: number;
   paymentStatus: 'open' | 'partial' | 'paid';
 } {
   const invUnits = toMinorUnits(invoiceTotalRaw, MONEY_SCALE);
   const retUnits = toMinorUnits(creditedReturnTotalRaw, MONEY_SCALE);
   const payUnits = toMinorUnits(paidPaymentTotalRaw, MONEY_SCALE);
   const appliedUnits = toMinorUnits(creditAppliedNetRaw, MONEY_SCALE);
-  const openUnits = invUnits - retUnits - payUnits - appliedUnits;
+  const refundedUnits = toMinorUnits(creditRefundedRaw, MONEY_SCALE);
+  const openUnits = invUnits - retUnits - payUnits - appliedUnits + refundedUnits;
 
   const invoiceTotal = Number(fromMinorUnits(invUnits, MONEY_SCALE));
   const creditedReturnTotal = Number(fromMinorUnits(retUnits, MONEY_SCALE));
@@ -78,6 +83,7 @@ export function computeApOpenAmounts(
     supplierCreditAmount,
     signedBalance,
     creditAppliedNet: Number(fromMinorUnits(appliedUnits, MONEY_SCALE)),
+    creditRefundedTotal: Number(fromMinorUnits(refundedUnits, MONEY_SCALE)),
     paymentStatus,
   };
 }
@@ -107,9 +113,10 @@ export class ApOpenItemsService {
           COALESCE(ret_totals.credited_total, 0)::text as "creditedReturnTotal",
           COALESCE(pay_totals.paid_total, 0)::text as "paidPaymentTotal",
           ${creditAppliedNetSql('si.id')}::text as "creditAppliedNet",
+          ${creditRefundedSql('si.id')}::text as "creditRefundedTotal",
           GREATEST(
             0,
-            COALESCE(inv_totals.invoice_total, 0) - COALESCE(ret_totals.credited_total, 0) - COALESCE(pay_totals.paid_total, 0) - ${creditAppliedNetSql('si.id')}
+            COALESCE(inv_totals.invoice_total, 0) - COALESCE(ret_totals.credited_total, 0) - COALESCE(pay_totals.paid_total, 0) - ${creditAppliedNetSql('si.id')} + ${creditRefundedSql('si.id')}
           )::text as "remainingOpenAmount"
         FROM purch_supplier_invoices si
         INNER JOIN purch_suppliers s ON s.id = si.supplier_id AND s.company_id = si.company_id
@@ -143,7 +150,8 @@ export class ApOpenItemsService {
           r.invoiceTotal,
           r.creditedReturnTotal,
           r.paidPaymentTotal,
-          r.creditAppliedNet
+          r.creditAppliedNet,
+          r.creditRefundedTotal
         );
 
         const invDateStr = toCalendarDate(r.invoiceDate);
@@ -169,6 +177,7 @@ export class ApOpenItemsService {
           supplierCreditAmount: amounts.supplierCreditAmount,
           signedBalance: amounts.signedBalance,
           creditAppliedNet: amounts.creditAppliedNet,
+          creditRefundedTotal: amounts.creditRefundedTotal,
           paymentStatus: amounts.paymentStatus,
           agingDays,
         });
