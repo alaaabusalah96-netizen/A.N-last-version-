@@ -350,6 +350,11 @@ export class SalesReturnService {
         if (!invLine) {
           throw new ValidationError('أحد بنود المرتجع لا ينتمي إلى فاتورة المبيعات المحددة');
         }
+        if (invLine.item_id && !invLine.delivery_line_id) {
+          throw new ValidationError(
+            'لا يمكن إنشاء مرتجع لصنف مخزني على فاتورة بدون إذن تسليم أو مستودع: المخزون لم يُصرف أصلاً من هذه الفاتورة فلن يعود للمخزون. سجّل تسوية مخزون يدوية للكمية المرتجعة بدلاً من المرتجع.'
+          );
+        }
 
         const origQtyU = parseExactUnits(invLine.qty, QTY_SCALE, 'origQty');
         const origTaxU = parseExactUnits(invLine.tax_amount, MONEY_SCALE, 'origTax');

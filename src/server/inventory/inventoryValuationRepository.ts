@@ -1103,7 +1103,13 @@ export class InventoryValuationRepository {
                 vm.item_id as "itemId", i.code as "itemCode", i.name_ar as "itemNameAr",
                 vm.movement_type as "movementType", vm.qty::text as "qty", vm.unit_cost::text as "unitCost",
                 vm.total_cost::text as "totalCost", vm.source_type as "sourceType", vm.source_id as "sourceId",
-                vm.source_line_id as "sourceLineId", vm.journal_entry_id as "journalEntryId",
+                vm.source_line_id as "sourceLineId",
+                COALESCE(vm.journal_entry_id, (
+                  SELECT scl.journal_entry_id FROM inv_sales_cogs_links scl
+                  WHERE scl.company_id = vm.company_id AND scl.valuation_movement_id = vm.id
+                    AND scl.journal_entry_id IS NOT NULL
+                  ORDER BY scl.created_at DESC LIMIT 1
+                )) as "journalEntryId",
                 vm.reason, vm.cost_source as "costSource", vm.costing_method as "costingMethod",
                 vm.reference_movement_id as "referenceMovementId", vm.notes,
                 vm.created_by as "createdBy", vm.created_at as "createdAt"

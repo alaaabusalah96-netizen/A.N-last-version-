@@ -28,6 +28,7 @@ import { defaultGrnService } from '../src/server/purchasing/grnService.js';
 import { defaultCustomerService } from '../src/server/sales/customerService.js';
 import { defaultSalesDeliveryService } from '../src/server/sales/salesDeliveryService.js';
 import { defaultSalesInvoiceService } from '../src/server/sales/salesInvoiceService.js';
+import { defaultInventoryValuationRepository } from '../src/server/inventory/inventoryValuationRepository.js';
 import { ensureTestCostingProfile } from './helpers/ensureTestCostingProfile.js';
 
 console.log('============================================================================');
@@ -659,6 +660,24 @@ async function run() {
           glMap.get('1130') === 240 &&
           stockQty === 4 &&
           deliveryMovLinked
+      );
+
+      // L5 (QA-M6-02): the movement list shown in the UI must show the COGS journal that was posted at invoice time
+      // (via inv_sales_cogs_links) instead of "not linked", consistent with the reconciliation definition.
+      const linkedRes = await checkClient.query<{ vm_id: string }>(
+        `SELECT DISTINCT scl.valuation_movement_id as vm_id FROM inv_sales_cogs_links scl
+         WHERE scl.company_id = $1 AND scl.journal_entry_id IS NOT NULL AND scl.valuation_movement_id IS NOT NULL`,
+        [companyId]
+      );
+      const listed = await defaultInventoryValuationRepository.listValuationMovements(companyId, { limit: 500 });
+      const listedById = new Map(listed.map((m: any) => [m.id, m]));
+      await check(
+        'L5 (QA-M6-02): every delivery movement with a posted COGS link is listed with its journalEntryId and journalEntryNo',
+        linkedRes.rows.length > 0 &&
+          linkedRes.rows.every((r) => {
+            const m: any = listedById.get(r.vm_id);
+            return Boolean(m?.journalEntryId) && Boolean(m?.journalEntryNo);
+          })
       );
     } finally {
       await checkClient.end();
