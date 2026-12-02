@@ -270,6 +270,7 @@ const scripts = [
 
   'scripts/verifyCspHeaders1.ts',
   'scripts/verifyContrast1.ts',
+  'scripts/verifyManifest1.ts',
   'scripts/verifyReportsOps1.ts',
   'scripts/verifyDbModesScope1.ts',
   'scripts/verifyBackupRestore1.ts',

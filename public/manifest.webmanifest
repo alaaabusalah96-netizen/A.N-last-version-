@@ -1,0 +1,21 @@
+{
+  "name": "A.N ERP Platform",
+  "short_name": "A.N ERP",
+  "description": "منصة تخطيط موارد المؤسسات: محاسبة، مخزون، مشتريات، مبيعات، خزينة وعهد.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020617",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
