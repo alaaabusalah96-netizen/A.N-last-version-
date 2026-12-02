@@ -49,7 +49,9 @@ test('sales cycle through the screens', async ({ page }) => {
   await tab(page, /فواتير المبيعات/);
   await page.getByRole('button', { name: 'فاتورة مبيعات جديدة' }).click();
   await modal(page).locator('select:not([data-testid=doc-branch-field])').nth(0).selectOption({ index: 1 });
-  await modal(page).locator('select:not([data-testid=doc-branch-field])').nth(2).selectOption({ index: 1 });
+  // QA-M3-02: a direct invoice (no delivery note) names the warehouse it ships from
+  await modal(page).getByTestId('inv-warehouse').selectOption({ index: 1 });
+  await modal(page).locator('select:not([data-testid=doc-branch-field]):not([data-testid=inv-warehouse])').nth(2).selectOption({ index: 1 });
   await modal(page).getByPlaceholder('الكمية').fill('4');
   await modal(page).getByPlaceholder('السعر').fill('150');
   await modal(page).locator('button[type=submit]').click();
