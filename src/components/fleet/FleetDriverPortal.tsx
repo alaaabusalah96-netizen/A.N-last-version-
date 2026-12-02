@@ -107,7 +107,7 @@ export function FleetDriverPortal({ companyId }: { companyId: string }) {
       {driverName && <p className="text-xs text-slate-400">السائق: <span className="text-white font-bold">{driverName}</span></p>}
       {error && <div role="alert" className="p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-300">{error}</div>}
       {success && <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-300">{success}</div>}
-      {loading && <p className="text-xs text-slate-500">جار التحميل...</p>}
+      {loading && <p className="text-xs text-slate-400">جار التحميل...</p>}
 
       {trips.some((t) => t.status === 'in_progress') && (
         <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer" data-testid="my-auto-share">
@@ -116,7 +116,7 @@ export function FleetDriverPortal({ companyId }: { companyId: string }) {
         </label>
       )}
       <div className="space-y-3" data-testid="my-trips">
-        {trips.length === 0 && !loading && !error && <p className="text-xs text-slate-500">لا توجد رحلات مسندة إليك حاليا</p>}
+        {trips.length === 0 && !loading && !error && <p className="text-xs text-slate-400">لا توجد رحلات مسندة إليك حاليا</p>}
         {trips.map((t) => (
           <div key={t.id} data-testid="my-trip" className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
             <div className="flex items-center justify-between">
@@ -140,7 +140,7 @@ export function FleetDriverPortal({ companyId }: { companyId: string }) {
       <div>
         <h4 className="text-xs font-bold text-slate-300 mb-2">مصروفاتي</h4>
         <ul className="text-xs text-slate-300 space-y-1" data-testid="my-expenses">
-          {expenses.length === 0 ? <li className="text-slate-500">لا توجد مصروفات مسجلة</li> : expenses.map((x) => (
+          {expenses.length === 0 ? <li className="text-slate-400">لا توجد مصروفات مسجلة</li> : expenses.map((x) => (
             <li key={x.id} className="flex flex-wrap gap-x-3">
               <span className="font-mono text-emerald-400">{x.expenseNo}</span><span>{tripNo(x.tripId)}</span><span>{catName(x.categoryId)}</span>
               <span className="font-mono tabular-nums">{money(x.amount)}</span><span>{EXP_AR[x.status] || x.status}</span>
@@ -170,7 +170,7 @@ export function FleetDriverPortal({ companyId }: { companyId: string }) {
                 </div>
                 <label className="block text-xs text-slate-300">الوصف *<input maxLength={300} className={inp} value={f.description || ''} onChange={(e) => setF((p) => ({ ...p, description: e.target.value }))} data-testid="my-expense-desc" /></label>
                 <label className="block text-xs text-slate-300">رقم الإيصال<input maxLength={60} className={inp} value={f.referenceNo || ''} onChange={(e) => setF((p) => ({ ...p, referenceNo: e.target.value }))} /></label>
-                <p className="text-[11px] text-slate-500">يُسجَّل كمسودة ويعتمده المكتب. لا يمكنك اعتماده أو ترحيله.</p>
+                <p className="text-[11px] text-slate-400">يُسجَّل كمسودة ويعتمده المكتب. لا يمكنك اعتماده أو ترحيله.</p>
               </>
             )}
             <div className="flex gap-2">

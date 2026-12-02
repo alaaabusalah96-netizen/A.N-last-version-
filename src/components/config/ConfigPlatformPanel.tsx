@@ -852,7 +852,7 @@ export function ConfigPlatformPanel({ userRole }: ConfigPlatformPanelProps) {
           <details className="group border border-slate-800 rounded-xl bg-slate-950 p-3" open={selectedKey !== 'accounting.grn_mapping' && selectedKey !== 'accounting.custody_mapping'}>
             <summary className="text-xs font-bold text-slate-300 cursor-pointer flex items-center justify-between select-none">
               <span>تحرير JSON متقدم (Advanced JSON)</span>
-              <span className="text-[10px] text-slate-500 group-open:rotate-180 transition-transform">▼</span>
+              <span className="text-[10px] text-slate-400 group-open:rotate-180 transition-transform">▼</span>
             </summary>
 
             <div className="mt-3 flex flex-col gap-2">
@@ -908,7 +908,7 @@ export function ConfigPlatformPanel({ userRole }: ConfigPlatformPanelProps) {
           {/* Versions Table */}
           <div className="overflow-x-auto flex-1 max-h-[300px]">
             {versions.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-500">لا توجد إصدارات منشورة لهذا الإعداد حتى الآن</div>
+              <div className="py-8 text-center text-xs text-slate-400">لا توجد إصدارات منشورة لهذا الإعداد حتى الآن</div>
             ) : (
               <table className="w-full text-right text-xs">
                 <thead>
@@ -929,7 +929,7 @@ export function ConfigPlatformPanel({ userRole }: ConfigPlatformPanelProps) {
                             نشط (Active)
                           </span>
                         ) : (
-                          <span className="text-slate-500 text-[10px]">سابق</span>
+                          <span className="text-slate-400 text-[10px]">سابق</span>
                         )}
                       </td>
                       <td className="py-2.5 px-2 text-slate-200">{ver.changeSummary}</td>

@@ -13,7 +13,7 @@ function Section({ title, sec }: { title: string; sec: any }) {
       <div className="font-bold text-slate-200">{title}</div>
       <table className="w-full text-right text-sm"><thead><tr className="text-slate-400"><th>الحساب</th><th>الحالي</th><th>السابق</th><th>الفرق</th></tr></thead>
         <tbody>
-          {sec.rows.length === 0 && <tr><td colSpan={4} className="py-2 text-center text-slate-500">لا توجد أرصدة</td></tr>}
+          {sec.rows.length === 0 && <tr><td colSpan={4} className="py-2 text-center text-slate-400">لا توجد أرصدة</td></tr>}
           {sec.rows.map((r: any) => <tr key={r.accountId} className="border-t border-slate-800 text-slate-200"><td>{r.accountCode} {r.accountNameAr}</td><td className="font-mono">{r.current}</td><td className="font-mono">{r.prior}</td><td className="font-mono">{r.change}</td></tr>)}
           <tr className="border-t border-slate-700 font-bold text-white"><td>الإجمالي</td><td className="font-mono">{sec.totalCurrent}</td><td className="font-mono">{sec.totalPrior}</td><td className="font-mono">{sec.totalChange}</td></tr>
         </tbody></table>

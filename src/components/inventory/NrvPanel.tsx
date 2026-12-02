@@ -74,7 +74,7 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
         <table className="w-full text-xs text-right">
           <thead className="bg-slate-900 text-slate-400"><tr><th className="p-2">الصنف</th><th className="p-2">المخزن</th><th className="p-2">الكمية</th><th className="p-2">التكلفة</th><th className="p-2">المخصص القائم</th><th className="p-2">آخر سعر بيع</th><th className="p-2"></th></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-slate-500">لا توجد أصناف برصيد</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-slate-400">لا توجد أصناف برصيد</td></tr>}
             {rows.map((r) => (
               <tr key={r.warehouseId + r.itemId} className="border-t border-slate-800 text-slate-200">
                 <td className="p-2">{r.itemCode} - {r.itemNameAr}</td><td className="p-2">{r.warehouseNameAr}</td><td className="p-2">{fmt(r.quantity)}</td><td className="p-2">{fmt(r.totalCost)}</td><td className="p-2">{fmt(r.allowance)}</td>
@@ -134,7 +134,7 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
         <table className="w-full text-xs text-right">
           <thead className="bg-slate-900 text-slate-400"><tr><th className="p-2">التاريخ</th><th className="p-2">الصنف</th><th className="p-2">النوع</th><th className="p-2">التكلفة</th><th className="p-2">صافي القيمة البيعية</th><th className="p-2">المبلغ</th><th className="p-2">الأساس</th></tr></thead>
           <tbody>
-            {log.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-slate-500">لا توجد تقييمات بعد</td></tr>}
+            {log.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-slate-400">لا توجد تقييمات بعد</td></tr>}
             {log.map((l) => (<tr key={l.id} className="border-t border-slate-800 text-slate-200"><td className="p-2">{l.testDate}</td><td className="p-2">{l.itemCode} - {l.itemNameAr}</td><td className="p-2">{l.kind === 'writedown' ? 'تخفيض' : 'رد تخفيض'}</td><td className="p-2">{fmt(l.costBefore)}</td><td className="p-2">{fmt(l.nrvTotal)}</td><td className="p-2">{fmt(l.amount)}</td><td className="p-2">{l.basis}</td></tr>))}
           </tbody>
         </table>

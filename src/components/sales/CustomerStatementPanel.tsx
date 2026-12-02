@@ -103,7 +103,7 @@ export function CustomerStatementPanel({ companyId, customers }: Props) {
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {statement.lines.length === 0 ? (
-                  <tr><td colSpan={6} className="py-8 text-center text-slate-500">لا توجد حركات في الفترة المحددة</td></tr>
+                  <tr><td colSpan={6} className="py-8 text-center text-slate-400">لا توجد حركات في الفترة المحددة</td></tr>
                 ) : (
                   statement.lines.map((l: any, i: number) => (
                     <tr key={i} data-testid="stmt-row">

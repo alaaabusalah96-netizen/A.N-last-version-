@@ -30,7 +30,7 @@ export function PlCategoriesPanel({ companyId, canEdit, onChanged }: { companyId
       {err && <div className="text-rose-400 text-sm" data-testid="pl-err">{err}</div>}
       <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الحساب</th><th>النوع</th><th>التصنيف</th></tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={3} className="py-3 text-center text-slate-500">لا توجد حسابات إيرادات أو مصروفات</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={3} className="py-3 text-center text-slate-400">لا توجد حسابات إيرادات أو مصروفات</td></tr>}
           {rows.map((r) => (
             <tr key={r.accountId} className="border-t border-slate-800 text-slate-200">
               <td>{r.code} {r.nameAr}</td>

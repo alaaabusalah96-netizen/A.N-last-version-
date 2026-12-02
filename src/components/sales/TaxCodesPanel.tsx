@@ -67,7 +67,7 @@ export function TaxCodesPanel({ companyId, canWrite, onChanged }: { companyId: s
           <thead className="bg-slate-950/80 text-slate-400"><tr><th className="py-3 px-4">الرمز</th><th className="py-3 px-4">الاسم</th><th className="py-3 px-4">النسبة %</th><th className="py-3 px-4">الحالة</th><th className="py-3 px-4"></th></tr></thead>
           <tbody className="divide-y divide-slate-800/60">
             {rows.length === 0 ? (
-              <tr><td colSpan={5} className="py-8 text-center text-slate-500">لا توجد رموز ضريبة بعد</td></tr>
+              <tr><td colSpan={5} className="py-8 text-center text-slate-400">لا توجد رموز ضريبة بعد</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} data-testid="tax-code-row">
                 <td className="py-3 px-4 font-mono">{r.code}</td>

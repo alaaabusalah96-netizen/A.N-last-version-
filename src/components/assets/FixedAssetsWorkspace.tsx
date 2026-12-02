@@ -176,7 +176,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         <div className="text-slate-200 font-bold">فئات الأصول (حسابات الأصل ومجمع الإهلاك ومصروف الإهلاك)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الكود</th><th>الاسم</th><th>الحالة</th></tr></thead>
           <tbody>
-            {classes.length === 0 && <tr><td colSpan={3} className="py-3 text-center text-slate-500">لا توجد فئات. أنشئ فئة أولاً</td></tr>}
+            {classes.length === 0 && <tr><td colSpan={3} className="py-3 text-center text-slate-400">لا توجد فئات. أنشئ فئة أولاً</td></tr>}
             {classes.map((c) => <tr key={c.id} className="border-t border-slate-800 text-slate-200"><td>{c.code}</td><td>{c.nameAr}</td><td>{c.isActive ? 'نشطة' : 'موقوفة'}</td></tr>)}
           </tbody></table>
         {canWrite && (
@@ -195,7 +195,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         <div className="text-slate-200 font-bold">سجل الأصول الثابتة</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الرقم</th><th>الاسم</th><th>الفئة</th><th>التكلفة</th><th>الخردة</th><th>العمر (شهر)</th><th>الطريقة</th><th>البداية</th><th>مجمع الإهلاك</th><th>القيمة الدفترية</th><th>الحالة</th></tr></thead>
           <tbody>
-            {assets.length === 0 && <tr><td colSpan={11} className="py-3 text-center text-slate-500">لا توجد أصول مسجلة</td></tr>}
+            {assets.length === 0 && <tr><td colSpan={11} className="py-3 text-center text-slate-400">لا توجد أصول مسجلة</td></tr>}
             {assets.map((a) => (
               <tr key={a.id} className="border-t border-slate-800 text-slate-200">
                 <td>{a.assetNo}</td><td>{a.nameAr}</td><td>{a.classCode}</td><td>{a.cost.toFixed(2)}</td><td>{a.salvageValue.toFixed(2)}</td><td>{a.usefulLifeMonths}</td>
@@ -220,7 +220,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
             <button type="button" disabled={busy} onClick={() => void saveAsset()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">تسجيل أصل</button>
           </div>
         )}
-        <div className="text-slate-500">بداية الإهلاك عندما يصبح الأصل جاهزاً للاستخدام. العمر والخردة والطريقة والاصطلاح تدخلها الشركة، ولا توجد قيم افتراضية.</div>
+        <div className="text-slate-400">بداية الإهلاك عندما يصبح الأصل جاهزاً للاستخدام. العمر والخردة والطريقة والاصطلاح تدخلها الشركة، ولا توجد قيم افتراضية.</div>
       </section>
 
       <section className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2" data-testid="fa-review">
@@ -229,7 +229,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         {rf.assetId && (
           <table className="w-full text-right"><thead><tr className="text-slate-400"><th>تسري من</th><th>السبب</th><th>العمر المتبقي</th><th>الخردة</th><th>الطريقة</th><th>القيمة السابقة</th></tr></thead>
             <tbody>
-              {reviews.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد مراجعات لهذا الأصل</td></tr>}
+              {reviews.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-400">لا توجد مراجعات لهذا الأصل</td></tr>}
               {reviews.map((v) => <tr key={v.id} className="border-t border-slate-800 text-slate-200"><td>{v.effectiveMonth.slice(0, 7)}</td><td>{v.reason}</td><td>{v.remainingLifeMonths}</td><td>{v.salvageValue.toFixed(2)}</td><td>{METHOD_AR[v.method] || 'غير محددة'}</td><td>{v.prevRemainingLifeMonths ?? '-'} شهر / {v.prevSalvageValue != null ? v.prevSalvageValue.toFixed(2) : '-'} / {v.prevMethod ? METHOD_AR[v.prevMethod] : '-'}</td></tr>)}
             </tbody></table>)}
         {rf.assetId && history && (
@@ -259,7 +259,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         <div className="text-slate-200 font-bold">استبعاد أو بيع أصل (يُحتسب الإهلاك حتى نهاية شهر الاستبعاد، والربح أو الخسارة في قائمة الدخل)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>التاريخ</th><th>النوع</th><th>قيمة البيع</th><th>القيمة الدفترية</th><th>الربح أو الخسارة</th></tr></thead>
           <tbody>
-            {disposals.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد استبعادات</td></tr>}
+            {disposals.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-400">لا توجد استبعادات</td></tr>}
             {disposals.map((d) => <tr key={d.id} className="border-t border-slate-800 text-slate-200"><td>{d.assetNo} {d.assetNameAr}</td><td>{d.disposalDate}</td><td>{DISP_AR[d.disposalType] || 'غير محدد'}</td><td>{d.proceeds.toFixed(2)}</td><td>{d.carryingAmount.toFixed(2)}</td><td>{d.gainLoss > 0 ? `ربح ${d.gainLoss.toFixed(2)}` : d.gainLoss < 0 ? `خسارة ${(-d.gainLoss).toFixed(2)}` : 'لا شيء'}</td></tr>)}
           </tbody></table>
         {canWrite && (
@@ -280,7 +280,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         <div className="text-slate-200 font-bold">استبدال جزء من أصل بدأ إهلاكه (يُستبعد الجزء القديم ويُسجل ربحه أو خسارته، ويُضاف الجزء الجديد كأصل مستقل)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>التاريخ</th><th>تكلفة الجزء القديم</th><th>حصته من مجمع الإهلاك</th><th>الربح أو الخسارة</th><th>الجزء الجديد</th></tr></thead>
           <tbody>
-            {partReps.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد عمليات استبدال</td></tr>}
+            {partReps.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-400">لا توجد عمليات استبدال</td></tr>}
             {partReps.map((x) => <tr key={x.id} className="border-t border-slate-800 text-slate-200"><td>{x.assetNo} {x.assetNameAr}</td><td>{x.replacementDate}</td><td>{x.costRemoved.toFixed(2)}</td><td>{x.accumulatedRemoved.toFixed(2)}{x.allocation === 'manual' ? ' (مدخلة يدوياً)' : ' (بالتناسب)'}</td><td>{x.gainLoss > 0 ? `ربح ${x.gainLoss.toFixed(2)}` : x.gainLoss < 0 ? `خسارة ${(-x.gainLoss).toFixed(2)}` : '0.00'}</td><td>{x.newPartAssetNo} ({x.replacementCost.toFixed(2)})</td></tr>)}
           </tbody></table>
         {canWrite && (
@@ -312,7 +312,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         <div className="text-slate-200 font-bold">مكونات الأصل (جزء مهم بعمر مختلف يُهلك منفصلاً: يُفصل قبل أول ترحيل إهلاك للأصل)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل الرئيسي</th><th>المكوّن</th><th>التكلفة المفصولة</th><th>تكلفة الأصل الرئيسي قبل الفصل</th><th>نقل بين حسابات</th></tr></thead>
           <tbody>
-            {components.length === 0 && <tr><td colSpan={5} className="py-3 text-center text-slate-500">لا توجد مكونات</td></tr>}
+            {components.length === 0 && <tr><td colSpan={5} className="py-3 text-center text-slate-400">لا توجد مكونات</td></tr>}
             {components.map((k) => <tr key={k.id} className="border-t border-slate-800 text-slate-200"><td>{k.parentAssetNo}</td><td>{k.componentAssetNo} {k.componentNameAr}</td><td>{k.carvedCost.toFixed(2)}</td><td>{k.parentCostBefore.toFixed(2)}</td><td>{k.reclassJournalId ? 'تم بقيد' : 'لا حاجة'}</td></tr>)}
           </tbody></table>
         {canWrite && (
@@ -338,13 +338,13 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         <div className="text-slate-200 font-bold">اضمحلال قيمة أصل (تُدخل المبلغ القابل للاسترداد من تقييمك. لرد خسارة سابقة اكتب في أساس التقدير التقدير الذي تغيّر، واختر حساب إيراد الرد، ثم اضغط رد خسارة اضمحلال. الرد يتوقف تلقائياً عند القيمة التي كانت ستكون بلا اضمحلال، ولا يُرد اضمحلال الشهرة)</div>
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>الأصل</th><th>تاريخ الاختبار</th><th>القيمة الدفترية قبل</th><th>المبلغ القابل للاسترداد</th><th>الخسارة</th><th>الأساس</th></tr></thead>
           <tbody>
-            {impairments.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد خسائر اضمحلال</td></tr>}
+            {impairments.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-400">لا توجد خسائر اضمحلال</td></tr>}
             {impairments.map((i) => <tr key={i.id} className="border-t border-slate-800 text-slate-200"><td>{i.assetNo} {i.assetNameAr}</td><td>{i.testDate}</td><td>{i.carryingBefore.toFixed(2)}</td><td>{i.recoverableAmount.toFixed(2)}</td><td>{i.loss.toFixed(2)}</td><td>{i.basis}</td></tr>)}
           </tbody></table>
         <div className="text-slate-300 font-bold pt-2">ردود خسائر الاضمحلال</div>
         <table className="w-full text-right" data-testid="fa-reversals"><thead><tr className="text-slate-400"><th>الأصل</th><th>التاريخ</th><th>القيمة الدفترية قبل</th><th>الحد الأقصى للرد</th><th>المردود</th><th>الأساس</th></tr></thead>
           <tbody>
-            {reversals.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-500">لا توجد ردود اضمحلال</td></tr>}
+            {reversals.length === 0 && <tr><td colSpan={6} className="py-3 text-center text-slate-400">لا توجد ردود اضمحلال</td></tr>}
             {reversals.map((v) => <tr key={v.id} className="border-t border-slate-800 text-slate-200"><td>{v.assetNo} {v.assetNameAr}</td><td>{v.testDate}</td><td>{v.carryingBefore.toFixed(2)}</td><td>{v.capCarrying.toFixed(2)}</td><td>{v.amount.toFixed(2)}</td><td>{v.basis}</td></tr>)}
           </tbody></table>
         {canWrite && (
@@ -383,7 +383,7 @@ export function FixedAssetsWorkspace({ permissions }: { userRole?: string; permi
         )}
         <table className="w-full text-right"><thead><tr className="text-slate-400"><th>نهاية الشهر</th><th>الإجمالي</th></tr></thead>
           <tbody>
-            {runs.length === 0 && <tr><td colSpan={2} className="py-3 text-center text-slate-500">لم يُرحَّل أي إهلاك بعد</td></tr>}
+            {runs.length === 0 && <tr><td colSpan={2} className="py-3 text-center text-slate-400">لم يُرحَّل أي إهلاك بعد</td></tr>}
             {runs.map((r) => <tr key={r.id} className="border-t border-slate-800 text-slate-200"><td>{r.periodEnd}</td><td>{r.totalAmount.toFixed(2)}</td></tr>)}
           </tbody></table>
       </section>

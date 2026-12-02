@@ -144,7 +144,7 @@ export function DynamicFieldGroup({
             )}
 
             {field.helpText && (
-              <span className="text-[11px] text-slate-500">{field.helpText}</span>
+              <span className="text-[11px] text-slate-400">{field.helpText}</span>
             )}
 
             {fieldError && (

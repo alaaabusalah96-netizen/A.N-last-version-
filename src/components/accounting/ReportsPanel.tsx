@@ -292,7 +292,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-slate-300">من تاريخ:</label>
                 <div className="relative">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="date"
                     value={fromDate}
@@ -304,7 +304,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-slate-300">إلى تاريخ:</label>
                 <div className="relative">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="date"
                     value={toDate}
@@ -318,7 +318,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-slate-300">حتى تاريخ (As of Date):</label>
               <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+                <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="date"
                   value={asOfDate}
@@ -406,7 +406,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
               </div>
 
               {glData.rows.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">لا توجد حركات مرحّلة في هذه الفترة</div>
+                <div className="p-8 text-center text-xs text-slate-400">لا توجد حركات مرحّلة في هذه الفترة</div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-right text-xs">
@@ -445,7 +445,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <span className="font-mono font-bold text-emerald-400 text-sm">{incomeData.totalRevenue}</span>
                 </div>
                 {incomeData.revenue.length === 0 ? (
-                  <div className="py-3 text-xs text-slate-500">لا توجد إيرادات مرحّلة في الفترة</div>
+                  <div className="py-3 text-xs text-slate-400">لا توجد إيرادات مرحّلة في الفترة</div>
                 ) : (
                   <div className="divide-y divide-slate-800/50">
                     {incomeData.revenue.map((r: any) => (
@@ -465,7 +465,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <span className="font-mono font-bold text-amber-400 text-sm">{incomeData.totalExpenses}</span>
                 </div>
                 {incomeData.expenses.length === 0 ? (
-                  <div className="py-3 text-xs text-slate-500">لا توجد مصروفات مرحّلة في الفترة</div>
+                  <div className="py-3 text-xs text-slate-400">لا توجد مصروفات مرحّلة في الفترة</div>
                 ) : (
                   <div className="divide-y divide-slate-800/50">
                     {incomeData.expenses.map((r: any) => (
@@ -510,7 +510,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <span className="font-mono font-bold text-blue-400 text-sm">{balanceData.totalAssets}</span>
                 </div>
                 {balanceData.assets.length === 0 ? (
-                  <div className="py-3 text-xs text-slate-500">لا توجد أصول مرحّلة</div>
+                  <div className="py-3 text-xs text-slate-400">لا توجد أصول مرحّلة</div>
                 ) : (
                   <div className="divide-y divide-slate-800/50">
                     {balanceData.assets.map((r: any) => (
@@ -530,7 +530,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <span className="font-mono font-bold text-rose-400 text-sm">{balanceData.totalLiabilities}</span>
                 </div>
                 {balanceData.liabilities.length === 0 ? (
-                  <div className="py-3 text-xs text-slate-500">لا توجد التزامات مرحّلة</div>
+                  <div className="py-3 text-xs text-slate-400">لا توجد التزامات مرحّلة</div>
                 ) : (
                   <div className="divide-y divide-slate-800/50">
                     {balanceData.liabilities.map((r: any) => (
@@ -550,7 +550,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <span className="font-mono font-bold text-purple-400 text-sm">{balanceData.totalEquity}</span>
                 </div>
                 {balanceData.equity.length === 0 ? (
-                  <div className="py-3 text-xs text-slate-500">لا توجد حسابات حقوق ملكية مرحّلة</div>
+                  <div className="py-3 text-xs text-slate-400">لا توجد حسابات حقوق ملكية مرحّلة</div>
                 ) : (
                   <div className="divide-y divide-slate-800/50">
                     {balanceData.equity.map((r: any) => (
@@ -625,7 +625,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-200">
                       {(opsCashData.registers || []).length === 0 ? (
-                        <tr><td colSpan={6} className="py-4 text-center text-slate-500">لا توجد صناديق نقدية</td></tr>
+                        <tr><td colSpan={6} className="py-4 text-center text-slate-400">لا توجد صناديق نقدية</td></tr>
                       ) : opsCashData.registers.map((r: any) => (
                         <tr key={r.id}>
                           <td className="py-2 px-3 font-mono text-indigo-300">{r.code}</td>
@@ -656,7 +656,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-200">
                       {(opsCashData.banks || []).length === 0 ? (
-                        <tr><td colSpan={5} className="py-4 text-center text-slate-500">لا توجد حسابات بنكية</td></tr>
+                        <tr><td colSpan={5} className="py-4 text-center text-slate-400">لا توجد حسابات بنكية</td></tr>
                       ) : opsCashData.banks.map((b: any) => (
                         <tr key={b.id}>
                           <td className="py-2 px-3 font-mono text-indigo-300">{b.code}</td>
@@ -706,7 +706,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-200">
                       {(opsAgingData.ar.customers || []).length === 0 ? (
-                        <tr><td colSpan={6} className="py-4 text-center text-slate-500">لا توجد مستحقات عملاء مفتوحة</td></tr>
+                        <tr><td colSpan={6} className="py-4 text-center text-slate-400">لا توجد مستحقات عملاء مفتوحة</td></tr>
                       ) : opsAgingData.ar.customers.map((c: any) => (
                         <tr key={c.customerId}>
                           <td className="py-2 px-3">{c.customerCode} - {c.customerNameAr}</td>
@@ -738,7 +738,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-200">
                       {(opsAgingData.ap.suppliers || []).length === 0 ? (
-                        <tr><td colSpan={6} className="py-4 text-center text-slate-500">لا توجد مستحقات موردين مفتوحة</td></tr>
+                        <tr><td colSpan={6} className="py-4 text-center text-slate-400">لا توجد مستحقات موردين مفتوحة</td></tr>
                       ) : opsAgingData.ap.suppliers.map((s: any) => (
                         <tr key={s.supplierId}>
                           <td className="py-2 px-3">{s.supplierCode} - {s.supplierNameAr}</td>
@@ -754,7 +754,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <div className="mt-3 text-xs bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between gap-3" data-testid="ap-grni-line">
                     <div>
                       <div className="text-slate-200 font-semibold">بضاعة مستلمة ولم تُفوتر بعد</div>
-                      <div className="text-slate-500 text-[11px]">التزام على استلام بضاعة قبل وصول فاتورة المورد{opsAgingData.ap.receivedNotInvoicedAccountCode ? ` (حساب ${opsAgingData.ap.receivedNotInvoicedAccountCode})` : ''}. ليس ضمن إجمالي المستحق المفوتر أعلاه، ويظهر منفصلاً في الميزانية.</div>
+                      <div className="text-slate-400 text-[11px]">التزام على استلام بضاعة قبل وصول فاتورة المورد{opsAgingData.ap.receivedNotInvoicedAccountCode ? ` (حساب ${opsAgingData.ap.receivedNotInvoicedAccountCode})` : ''}. ليس ضمن إجمالي المستحق المفوتر أعلاه، ويظهر منفصلاً في الميزانية.</div>
                     </div>
                     <div className="font-mono tabular-nums font-bold text-amber-400 text-sm">{opsAgingData.ap.receivedNotInvoiced ?? '0.00'}</div>
                   </div>

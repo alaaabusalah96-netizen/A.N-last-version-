@@ -412,7 +412,7 @@ export function ItemCardPanel({
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {balances.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center text-slate-500">
+                  <td colSpan={4} className="py-12 text-center text-slate-400">
                     لا توجد أرصدة لهذا الصنف في المستودعات حتى الآن.
                   </td>
                 </tr>
@@ -484,7 +484,7 @@ export function ItemCardPanel({
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {movements.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-500">
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
                       لا توجد حركات مخزنية مسجلة لهذا الصنف بالمعايير المحددة.
                     </td>
                   </tr>

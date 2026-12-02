@@ -230,7 +230,7 @@ export function FleetWorkspace({ userRole, permissions = [] }: FleetWorkspacePro
               </tr></thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {vehicles.length === 0 ? (
-                  <tr><td colSpan={10} className="py-12 text-center text-slate-500">{loading ? 'جاري التحميل...' : vehicles.length === 0 ? 'لا توجد مركبات بعد' : 'لا نتائج مطابقة للبحث'}</td></tr>
+                  <tr><td colSpan={10} className="py-12 text-center text-slate-400">{loading ? 'جاري التحميل...' : vehicles.length === 0 ? 'لا توجد مركبات بعد' : 'لا نتائج مطابقة للبحث'}</td></tr>
                 ) : shownVehicles.map((v) => (
                   <tr key={v.id} data-testid="fleet-vehicle-row">
                     <td className="py-3.5 px-4 font-mono text-indigo-300">{v.code}</td>
@@ -266,7 +266,7 @@ export function FleetWorkspace({ userRole, permissions = [] }: FleetWorkspacePro
               </tr></thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {drivers.length === 0 ? (
-                  <tr><td colSpan={7} className="py-12 text-center text-slate-500">{loading ? 'جاري التحميل...' : drivers.length === 0 ? 'لا يوجد سائقون بعد' : 'لا نتائج مطابقة للبحث'}</td></tr>
+                  <tr><td colSpan={7} className="py-12 text-center text-slate-400">{loading ? 'جاري التحميل...' : drivers.length === 0 ? 'لا يوجد سائقون بعد' : 'لا نتائج مطابقة للبحث'}</td></tr>
                 ) : shownDrivers.map((d) => {
                   const expired = !!d.licenseExpiry && d.licenseExpiry < today;
                   const left = d.licenseExpiry && !expired ? daysUntil(d.licenseExpiry, today) : null;

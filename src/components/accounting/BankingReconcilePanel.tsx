@@ -485,7 +485,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
       {/* Empty State */}
       {!loading && accounts.length === 0 ? (
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-12 text-center flex flex-col items-center gap-3">
-          <Landmark className="w-10 h-10 text-slate-600" />
+          <Landmark className="w-10 h-10 text-slate-400" />
           <h4 className="text-sm font-bold text-white">لا توجد حسابات بنكية مسجلة بعد</h4>
           <p className="text-xs text-slate-400 max-w-md">
             أنشئ حساباً بنكياً واربطه بحساب أصول في الدليل المحاسبي لبدء إدخال كشوف البنك وتنفيذ التسوية.
@@ -650,7 +650,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                     <tbody className="divide-y divide-slate-800/50">
                       {workspace.statementLines.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-10 text-center text-slate-500">
+                          <td colSpan={5} className="py-10 text-center text-slate-400">
                             لا توجد حركات كشف حتى تاريخ {asOfDate}
                           </td>
                         </tr>
@@ -673,7 +673,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                               <td className="py-2.5 px-3 text-slate-200">
                                 <div>{sl.description}</div>
                                 {sl.reference && (
-                                  <div className="text-[10px] text-slate-500 font-mono">{sl.reference}</div>
+                                  <div className="text-[10px] text-slate-400 font-mono">{sl.reference}</div>
                                 )}
                               </td>
                               <td className="py-2.5 px-3 font-mono tabular-nums text-emerald-400">
@@ -737,7 +737,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                     <tbody className="divide-y divide-slate-800/50">
                       {workspace.bookMovements.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-10 text-center text-slate-500">
+                          <td colSpan={5} className="py-10 text-center text-slate-400">
                             لا توجد قيود مرحلة على حساب البنك حتى تاريخ {asOfDate}
                           </td>
                         </tr>

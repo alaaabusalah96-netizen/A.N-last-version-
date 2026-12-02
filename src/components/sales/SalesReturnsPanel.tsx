@@ -25,7 +25,7 @@ interface RetLineRowProps {
 const ReturnLineRow = React.memo(function ReturnLineRow({ idx, line, qty, onQty }: RetLineRowProps) {
   return (
     <div className="flex items-center gap-2" data-testid="return-line-row">
-      <span className="w-8 text-[10px] text-slate-500 font-mono">{idx + 1}</span>
+      <span className="w-8 text-[10px] text-slate-400 font-mono">{idx + 1}</span>
       <span className="flex-1 text-xs text-slate-200 truncate">
         {line.itemNameAr || line.itemCode || line.itemId}
       </span>
@@ -222,7 +222,7 @@ export function SalesReturnsPanel({ companyId, orgUnitId, canWrite, canPost, inv
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {returns.length === 0 ? (
-                <tr><td colSpan={8} className="py-12 text-center text-slate-500">لا توجد مرتجعات مبيعات حتى الآن.</td></tr>
+                <tr><td colSpan={8} className="py-12 text-center text-slate-400">لا توجد مرتجعات مبيعات حتى الآن.</td></tr>
               ) : (
                 returns.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-800/30">

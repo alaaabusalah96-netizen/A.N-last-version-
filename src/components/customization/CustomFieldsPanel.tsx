@@ -361,13 +361,13 @@ export function CustomFieldsPanel() {
               <option value="item" className="bg-slate-900 text-white">
                 الأصناف (item)
               </option>
-              <option value="supplier" disabled className="bg-slate-900 text-slate-500">
+              <option value="supplier" disabled className="bg-slate-900 text-slate-400">
                 الموردون (supplier) — غير مدعوم بعد
               </option>
-              <option value="customer" disabled className="bg-slate-900 text-slate-500">
+              <option value="customer" disabled className="bg-slate-900 text-slate-400">
                 العملاء (customer) — غير مدعوم بعد
               </option>
-              <option value="document" disabled className="bg-slate-900 text-slate-500">
+              <option value="document" disabled className="bg-slate-900 text-slate-400">
                 المستندات (document) — غير مدعوم بعد
               </option>
             </select>
@@ -455,7 +455,7 @@ export function CustomFieldsPanel() {
                 }}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
               />
-              <span className="text-[11px] text-slate-500 mt-0.5 block">
+              <span className="text-[11px] text-slate-400 mt-0.5 block">
                 أحرف إنجليزية صغيرة وأرقام و _ فقط (يبدأ بحرف صغير)
               </span>
             </div>
@@ -576,7 +576,7 @@ export function CustomFieldsPanel() {
                   <tr key={f.id} className="hover:bg-slate-800/30 transition">
                     <td className="py-3.5 px-4">
                       <div className="font-semibold text-white">{f.labelAr}</div>
-                      {f.helpText && <div className="text-[11px] text-slate-500 mt-0.5">{f.helpText}</div>}
+                      {f.helpText && <div className="text-[11px] text-slate-400 mt-0.5">{f.helpText}</div>}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-indigo-300">{f.fieldKey}</td>
                     <td className="py-3.5 px-4">
@@ -593,7 +593,7 @@ export function CustomFieldsPanel() {
                           إلزامي *
                         </span>
                       ) : (
-                        <span className="text-slate-500">اختياري</span>
+                        <span className="text-slate-400">اختياري</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-center">

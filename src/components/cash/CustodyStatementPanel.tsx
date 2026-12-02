@@ -294,7 +294,7 @@ export function CustodyStatementPanel(props: CustodyStatementPanelProps) {
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {statement.vouchers.length === 0 && (
-                    <tr><td colSpan={5} className="py-4 text-center text-slate-500">لا توجد حوافظ</td></tr>
+                    <tr><td colSpan={5} className="py-4 text-center text-slate-400">لا توجد حوافظ</td></tr>
                   )}
                   {statement.vouchers.map((v) => (
                     <tr key={v.id}>
@@ -432,7 +432,7 @@ export function CustodyStatementPanel(props: CustodyStatementPanelProps) {
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {statement.cashCounts.length === 0 && (
-                    <tr><td colSpan={5} className="py-4 text-center text-slate-500">لا توجد عمليات جرد</td></tr>
+                    <tr><td colSpan={5} className="py-4 text-center text-slate-400">لا توجد عمليات جرد</td></tr>
                   )}
                   {statement.cashCounts.map((c) => (
                     <tr key={c.id}>

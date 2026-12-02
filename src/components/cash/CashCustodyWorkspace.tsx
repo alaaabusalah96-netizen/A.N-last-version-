@@ -1062,7 +1062,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                   </tr>
                 ) : registers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       لا توجد صناديق بعد
                     </td>
                   </tr>
@@ -1232,7 +1232,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                     </tr>
                   ) : custodies.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-500">
+                      <td colSpan={8} className="py-12 text-center text-slate-400">
                         لا توجد عهد مطابقة للبحث حالياً
                       </td>
                     </tr>
@@ -1364,7 +1364,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                   </tr>
                 ) : openSummary.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-12 text-center text-slate-500">
+                    <td colSpan={4} className="py-12 text-center text-slate-400">
                       لا توجد عهد مفتوحة على الموظفين حالياً
                     </td>
                   </tr>
@@ -1488,7 +1488,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                     </tr>
                   ) : displayedVouchers.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-500">
+                      <td colSpan={9} className="py-12 text-center text-slate-400">
                         لا توجد {voucherKindToggle === 'receipt' ? 'سندات قبض' : 'سندات صرف'} مسجلة بعد
                       </td>
                     </tr>
@@ -1534,7 +1534,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                                 {v.journalEntryNo}
                               </a>
                             ) : (
-                              <span className="text-slate-500">—</span>
+                              <span className="text-slate-400">—</span>
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-center">
@@ -1562,7 +1562,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                                 للتصحيح استخدم العكس المحاسبي
                               </span>
                             ) : (
-                              <span className="text-[11px] text-slate-500">—</span>
+                              <span className="text-[11px] text-slate-400">—</span>
                             )}
                           </td>
                         </tr>
@@ -1676,7 +1676,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                     </tr>
                   ) : !movReport || movReport.rows.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-500">
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
                         لا توجد حركات مسجلة في الصندوق خلال الفترة المحددة
                       </td>
                     </tr>
@@ -1930,7 +1930,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                       </option>
                     ))}
                   </select>
-                  <p className="text-[10px] text-slate-500 mt-1">
+                  <p className="text-[10px] text-slate-400 mt-1">
                     اختياري. تحدد الوحدة التي تُنسب إليها هذه العهدة في التقارير. اتركها "على مستوى الشركة" إذا لم تخص وحدة بعينها.
                   </p>
                 </div>
@@ -2287,7 +2287,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                       </tr>
                     ) : detailMovements.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-500">
+                        <td colSpan={6} className="py-6 text-center text-slate-400">
                           لا توجد حركات مسجلة لهذه العهدة بعد
                         </td>
                       </tr>
@@ -2576,7 +2576,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                     </tr>
                   ) : empDetailRows.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500">
+                      <td colSpan={5} className="py-8 text-center text-slate-400">
                         لا توجد حركات مسجلة لهذا الموظف حالياً
                       </td>
                     </tr>

@@ -222,7 +222,7 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
             </tr></thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {expenses.length === 0 ? (
-                <tr><td colSpan={8} className="py-12 text-center text-slate-500">{loading ? 'جاري التحميل...' : 'لا توجد مصروفات'}</td></tr>
+                <tr><td colSpan={8} className="py-12 text-center text-slate-400">{loading ? 'جاري التحميل...' : 'لا توجد مصروفات'}</td></tr>
               ) : expenses.map((x) => (
                 <tr key={x.id} data-testid="fleet-expense-row">
                   <td className="py-3.5 px-4 font-mono text-indigo-300">{x.expenseNo}</td>
@@ -279,7 +279,7 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
             </div>
             <label className="block text-xs text-slate-300">الوصف *<input required maxLength={300} className={inp} value={f.description || ''} onChange={set('description')} /></label>
             {activeCats.length === 0 && <p className="text-[11px] text-amber-300">لا توجد فئات. أنشئ فئة مصروف أولا من زر «فئات المصروف».</p>}
-            <p className="text-[11px] text-slate-500">يُحفظ المصروف كمسودة ولا يُرحَّل محاسبيا قبل الاعتماد، ولا يعتمده نفس منشئه.</p>
+            <p className="text-[11px] text-slate-400">يُحفظ المصروف كمسودة ولا يُرحَّل محاسبيا قبل الاعتماد، ولا يعتمده نفس منشئه.</p>
             <div className="flex gap-2 pt-1">
               <button type="submit" disabled={busy} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl cursor-pointer">{busy ? 'جاري الحفظ...' : 'حفظ كمسودة'}</button>
               <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 bg-slate-800 text-slate-200 text-xs rounded-xl cursor-pointer">إلغاء</button>
@@ -334,7 +334,7 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
               <button type="button" aria-label="إغلاق" onClick={() => setShowCat(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
             <ul className="text-xs text-slate-300 space-y-1" data-testid="fleet-expense-categories">
-              {cats.length === 0 ? <li className="text-slate-500">لا توجد فئات بعد</li> : cats.map((c) => {
+              {cats.length === 0 ? <li className="text-slate-400">لا توجد فئات بعد</li> : cats.map((c) => {
                 const a = accounts.find((x) => x.id === c.expenseAccountId);
                 return (
                   <li key={c.id} className="flex items-center justify-between gap-2">
@@ -380,9 +380,9 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
                 </select></label>
             )}
             {act.action === 'custody' && custodyNote && <p className="text-[11px] text-amber-300" role="alert">{custodyNote}</p>}
-            {act.action === 'custody' && <p className="text-[11px] text-slate-500">تُقدَّم حافظة عهدة بنفس المبلغ ولا يُرحَّل شيء قبل أن يعتمدها شخص آخر. تصرف من عهدتك الشخصية فقط.</p>}
-            {act.action === 'post' && <p className="text-[11px] text-slate-500">القيد: مدين حساب مصروف الفئة، دائن الحساب الذي تختاره. لو فشل القيد لا يُرحَّل شيء.</p>}
-            {act.action === 'reverse' && <p className="text-[11px] text-slate-500">يُنشأ قيد عكسي ولا يُحذف القيد الأصلي.</p>}
+            {act.action === 'custody' && <p className="text-[11px] text-slate-400">تُقدَّم حافظة عهدة بنفس المبلغ ولا يُرحَّل شيء قبل أن يعتمدها شخص آخر. تصرف من عهدتك الشخصية فقط.</p>}
+            {act.action === 'post' && <p className="text-[11px] text-slate-400">القيد: مدين حساب مصروف الفئة، دائن الحساب الذي تختاره. لو فشل القيد لا يُرحَّل شيء.</p>}
+            {act.action === 'reverse' && <p className="text-[11px] text-slate-400">يُنشأ قيد عكسي ولا يُحذف القيد الأصلي.</p>}
             {act.action === 'approve' && <p className="text-xs text-slate-300">هل تريد اعتماد هذا المصروف؟ لا يُرحَّل قبل خطوة الترحيل.</p>}
             <div className="flex gap-2">
               <button type="button" disabled={busy} onClick={() => void runAction()} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl cursor-pointer">تأكيد</button>

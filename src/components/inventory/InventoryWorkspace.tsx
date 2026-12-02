@@ -938,7 +938,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {filteredBalances.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-500">
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
                       لا توجد أرصدة مخزنية مسجلة حتى الآن. يمكنك استلام أصناف لإظهار الأرصدة.
                     </td>
                   </tr>
@@ -991,7 +991,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {warehouses.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-500">
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
                       لا توجد مستودعات مسجلة لهذه الشركة.
                     </td>
                   </tr>
@@ -1132,7 +1132,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-12 text-center text-slate-500">
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
                       لا توجد أصناف مسجلة في دليل المنتجات حتى الآن.
                     </td>
                   </tr>
@@ -1203,7 +1203,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {filteredMovements.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
                     لا توجد حركات مخزنية مسجلة.
                   </td>
                 </tr>
@@ -1260,7 +1260,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                           {m.docReversed ? (
                             <span className="text-[11px] text-amber-400">معكوس</span>
                           ) : m.docIsReversal ? (
-                            <span className="text-[11px] text-slate-500">مستند عكس</span>
+                            <span className="text-[11px] text-slate-400">مستند عكس</span>
                           ) : canMove ? (
                             <button
                               data-testid={`reverse-doc-${m.docNo}`}
@@ -1313,7 +1313,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {movements.filter((m) => m.transferId || m.movementType === 'transfer_out' || m.movementType === 'transfer_in').length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
                       لا توجد عمليات تحويل مخزني مسجلة حتى الآن.
                     </td>
                   </tr>

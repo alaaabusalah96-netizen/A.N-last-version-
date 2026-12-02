@@ -217,7 +217,7 @@ export function ConfigDefinitionsPanel({ userRole }: ConfigDefinitionsPanelProps
           </div>
         ) : definitions.length === 0 ? (
           <div className="p-12 text-center flex flex-col items-center gap-3 text-slate-400 text-xs">
-            <FileCode className="w-8 h-8 text-slate-600" />
+            <FileCode className="w-8 h-8 text-slate-400" />
             <span>لا توجد تعريفات إعدادات مسجلة — ابدأ بإضافة تعريف جديد</span>
           </div>
         ) : (
@@ -251,7 +251,7 @@ export function ConfigDefinitionsPanel({ userRole }: ConfigDefinitionsPanelProps
                           نظام
                         </span>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">مخصص</span>
+                        <span className="text-slate-400 text-[11px]">مخصص</span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-left">
@@ -293,7 +293,7 @@ export function ConfigDefinitionsPanel({ userRole }: ConfigDefinitionsPanelProps
                     required
                     className="bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 font-mono"
                   />
-                  <span className="text-[10px] text-slate-500">صيغة إجبارية: domain.setting_name</span>
+                  <span className="text-[10px] text-slate-400">صيغة إجبارية: domain.setting_name</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="font-semibold text-slate-300">المجال (Domain):</label>
@@ -391,7 +391,7 @@ export function ConfigDefinitionsPanel({ userRole }: ConfigDefinitionsPanelProps
                   type="text"
                   value={editingDef.key}
                   disabled
-                  className="bg-slate-950/50 border border-slate-800/50 text-slate-500 rounded-xl px-3 py-2 font-mono cursor-not-allowed"
+                  className="bg-slate-950/50 border border-slate-800/50 text-slate-400 rounded-xl px-3 py-2 font-mono cursor-not-allowed"
                 />
               </div>
 
@@ -436,7 +436,7 @@ export function ConfigDefinitionsPanel({ userRole }: ConfigDefinitionsPanelProps
                   value={JSON.stringify(editingDef.schema || {}, null, 2)}
                   disabled
                   rows={4}
-                  className="bg-slate-950/50 border border-slate-800/50 text-slate-500 font-mono rounded-xl p-3 resize-none cursor-not-allowed"
+                  className="bg-slate-950/50 border border-slate-800/50 text-slate-400 font-mono rounded-xl p-3 resize-none cursor-not-allowed"
                 />
               </div>
 

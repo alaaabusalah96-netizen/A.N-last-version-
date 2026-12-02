@@ -199,10 +199,10 @@ export const StocktakePanel: React.FC<Props> = ({ companyId, userRole, permissio
 
       <table className="w-full text-xs text-slate-300">
         <thead>
-          <tr className="text-slate-500"><th className="text-right">رقم</th><th className="text-right">المستودع</th><th className="text-right">التاريخ</th><th className="text-right">الحالة</th><th className="text-right">المعدود</th><th /></tr>
+          <tr className="text-slate-400"><th className="text-right">رقم</th><th className="text-right">المستودع</th><th className="text-right">التاريخ</th><th className="text-right">الحالة</th><th className="text-right">المعدود</th><th /></tr>
         </thead>
         <tbody>
-          {heads.length === 0 && (<tr><td colSpan={6} className="py-3 text-slate-500">لا توجد كشوف جرد</td></tr>)}
+          {heads.length === 0 && (<tr><td colSpan={6} className="py-3 text-slate-400">لا توجد كشوف جرد</td></tr>)}
           {heads.map((h) => (
             <tr key={h.id} className="border-t border-slate-800">
               <td>{h.stocktakeNo}</td><td>{h.warehouseNameAr}</td><td>{h.countDate}</td><td>{STATUS_AR[h.status]}</td>
@@ -229,7 +229,7 @@ export const StocktakePanel: React.FC<Props> = ({ companyId, userRole, permissio
           </div>
           <table className="w-full text-xs text-slate-300">
             <thead>
-              <tr className="text-slate-500"><th className="text-right">الكود</th><th className="text-right">الصنف</th><th className="text-right">الوحدة</th><th className="text-right">كمية النظام</th><th className="text-right">المعدود</th><th className="text-right">الفرق</th></tr>
+              <tr className="text-slate-400"><th className="text-right">الكود</th><th className="text-right">الصنف</th><th className="text-right">الوحدة</th><th className="text-right">كمية النظام</th><th className="text-right">المعدود</th><th className="text-right">الفرق</th></tr>
             </thead>
             <tbody>
               {detail.lines.map((l) => {

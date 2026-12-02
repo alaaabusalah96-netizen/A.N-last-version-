@@ -400,7 +400,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
                       <span>جاري تحميل دفتر القيود...</span>
@@ -409,7 +409,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                 </tr>
               ) : entries.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     لا توجد قيود مسجلة بعد في دفتر اليومية
                   </td>
                 </tr>
@@ -426,7 +426,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                           {entry.orgUnitCode ? `${entry.orgUnitCode} - ` : ''}{entry.orgUnitNameAr}
                         </span>
                       ) : (
-                        <span className="text-slate-500 font-mono">—</span>
+                        <span className="text-slate-400 font-mono">—</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 max-w-xs truncate">
@@ -513,15 +513,15 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
             <div className="p-6 overflow-y-auto flex flex-col gap-5">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-slate-950 p-4 rounded-xl border border-slate-800 text-xs">
                 <div>
-                  <span className="text-slate-500 block">التاريخ:</span>
+                  <span className="text-slate-400 block">التاريخ:</span>
                   <span className="font-semibold text-slate-200">{selectedEntry.entryDate}</span>
                 </div>
                 <div data-testid="journal-framework">
-                  <span className="text-slate-500 block">الإطار المحاسبي وقت القيد:</span>
+                  <span className="text-slate-400 block">الإطار المحاسبي وقت القيد:</span>
                   <span className="font-semibold text-slate-200">{selectedEntry.frameworkCode ? `${selectedEntry.frameworkCode} (${selectedEntry.countryCode || ''})` : 'غير محدد'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">الحالة:</span>
+                  <span className="text-slate-400 block">الحالة:</span>
                   <span
                     className={`font-semibold ${
                       selectedEntry.status === 'posted' ? 'text-emerald-400' : 'text-amber-400'
@@ -531,13 +531,13 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">تاريخ الترحيل:</span>
+                  <span className="text-slate-400 block">تاريخ الترحيل:</span>
                   <span className="font-semibold text-slate-200">
                     {selectedEntry.postedAt ? new Date(selectedEntry.postedAt).toLocaleString('ar-EG') : '—'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">القيد العكسي:</span>
+                  <span className="text-slate-400 block">القيد العكسي:</span>
                   <span className="font-semibold text-slate-200">
                     {selectedEntry.reversedByEntryId
                       ? `تم العكس بالقيد ${entries.find((e) => e.id === selectedEntry.reversedByEntryId)?.entryNo || ''}`.trim()
@@ -553,7 +553,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
 
               {selectedEntry.memo && (
                 <div className="text-xs bg-slate-950/60 p-3 rounded-xl border border-slate-800 text-slate-300">
-                  <span className="text-slate-500 font-semibold block mb-1">البيان / الشرح:</span>
+                  <span className="text-slate-400 font-semibold block mb-1">البيان / الشرح:</span>
                   {selectedEntry.memo}
                 </div>
               )}
@@ -777,7 +777,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                               <button
                                 type="button"
                                 onClick={() => handleRemoveLine(idx)}
-                                className="text-slate-500 hover:text-red-400 p-1 transition cursor-pointer"
+                                className="text-slate-400 hover:text-red-400 p-1 transition cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>

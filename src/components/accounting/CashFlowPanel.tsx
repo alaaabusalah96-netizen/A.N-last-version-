@@ -75,7 +75,7 @@ export function CashFlowPanel({ companyId }: { companyId: string }) {
                       <td className="py-2 px-4 font-mono font-bold text-white" data-testid={`cf-total-${key}`}>{sec.total}</td>
                     </tr>
                     {sec.rows.length === 0 ? (
-                      <tr><td colSpan={3} className="py-2 px-4 text-slate-500">لا توجد حركات</td></tr>
+                      <tr><td colSpan={3} className="py-2 px-4 text-slate-400">لا توجد حركات</td></tr>
                     ) : (
                       sec.rows.map((r) => (
                         <tr key={r.accountId}>
@@ -90,7 +90,7 @@ export function CashFlowPanel({ companyId }: { companyId: string }) {
               })}
             </tbody>
           </table>
-          <p className="px-4 py-2 text-[11px] text-slate-500">
+          <p className="px-4 py-2 text-[11px] text-slate-400">
             الطريقة المباشرة. التصنيف حسب الحساب المقابل للنقدية: حقوق الملكية والقروض تمويلية، الأصول الثابتة استثمارية، والباقي تشغيلي.
           </p>
         </div>

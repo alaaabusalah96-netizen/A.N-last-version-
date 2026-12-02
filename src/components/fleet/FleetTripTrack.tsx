@@ -23,8 +23,8 @@ export function FleetTripTrack({ companyId, tripId }: { companyId: string; tripI
   }, [companyId, tripId]);
 
   if (error) return <div role="alert" className="text-red-300 text-xs">{error}</div>;
-  if (!pts) return <div className="text-slate-500 text-xs">جار تحميل المسار...</div>;
-  if (pts.length === 0) return <div data-testid="trip-track-empty" className="text-slate-500 text-xs">لا توجد مواقع مسجلة لهذه الرحلة</div>;
+  if (!pts) return <div className="text-slate-400 text-xs">جار تحميل المسار...</div>;
+  if (pts.length === 0) return <div data-testid="trip-track-empty" className="text-slate-400 text-xs">لا توجد مواقع مسجلة لهذه الرحلة</div>;
 
   const W = 360, H = 200, pad = 16;
   const lats = pts.map((p) => p.latitude), lngs = pts.map((p) => p.longitude);

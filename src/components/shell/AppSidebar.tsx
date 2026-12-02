@@ -100,7 +100,7 @@ export function AppSidebar({
 
       {/* Navigation Section */}
       <div className="flex-1 px-3 py-2 space-y-1">
-        <p className="px-3 pb-2 text-[11px] font-semibold text-slate-500 tracking-wider">القائمة الرئيسية</p>
+        <p className="px-3 pb-2 text-[11px] font-semibold text-slate-400 tracking-wider">القائمة الرئيسية</p>
 
         {canAccessNav('companies', userRole, permissions) && (
 <button

@@ -1510,7 +1510,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {suppliers.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="py-12 text-center text-slate-500">
+                    <td colSpan={3} className="py-12 text-center text-slate-400">
                       لا يوجد موردون مسجلون لشركة المشتريات حتى الآن.
                     </td>
                   </tr>
@@ -1552,7 +1552,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {purchaseOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
                       لا توجد أوامر شراء مسجلة لهذه الشركة حتى الآن.
                     </td>
                   </tr>
@@ -1649,7 +1649,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {grns.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       لا توجد سندات استلام بضائع مسجلة.
                     </td>
                   </tr>
@@ -1715,7 +1715,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {invoices.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <td colSpan={7} className="py-12 text-center text-slate-400">
                       لا توجد فواتير موردين مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -1867,7 +1867,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <tbody className="divide-y divide-slate-800/60 text-slate-200">
                     {matchReport.lines.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-slate-500">
+                        <td colSpan={7} className="py-8 text-center text-slate-400">
                           لا توجد بنود في هذه الفاتورة.
                         </td>
                       </tr>
@@ -1882,7 +1882,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                             {l.poLineId ? (
                               <span>كمية: {l.poQty ?? '—'} | سعر: {l.poUnitCost ?? '—'}</span>
                             ) : (
-                              <span className="text-slate-500">بلا أمر شراء</span>
+                              <span className="text-slate-400">بلا أمر شراء</span>
                             )}
                           </td>
                           <td className="py-3 px-4 text-center font-mono">
@@ -1975,7 +1975,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {returnsList.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <td colSpan={8} className="py-12 text-center text-slate-400">
                       لا توجد مردودات مشتريات مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -2054,7 +2054,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {apOpenItems.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="py-12 text-center text-slate-500">
+                    <td colSpan={13} className="py-12 text-center text-slate-400">
                       لا توجد مستحقات أو ذمم دائنة مفتوحة حالياً.
                     </td>
                   </tr>
@@ -2067,7 +2067,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       <td className="py-3.5 px-4 font-mono font-bold text-violet-400">{item.supplierInvoiceNo}</td>
                       <td className="py-3.5 px-4 font-mono text-slate-400">{docNo(item.invoiceNo)}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{item.invoiceDate}</td>
-                      <td className="py-3.5 px-4 text-center font-mono text-slate-400">{item.dueDate || <span className="text-slate-500" title="لم يُدخل تاريخ استحقاق للفاتورة. العمر محسوب من تاريخ الفاتورة.">لم يُحدد (العمر من تاريخ الفاتورة)</span>}</td>
+                      <td className="py-3.5 px-4 text-center font-mono text-slate-400">{item.dueDate || <span className="text-slate-400" title="لم يُدخل تاريخ استحقاق للفاتورة. العمر محسوب من تاريخ الفاتورة.">لم يُحدد (العمر من تاريخ الفاتورة)</span>}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums">{item.invoiceTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-rose-400">{item.creditedReturnTotal.toFixed(2)}</td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-emerald-400">
@@ -2189,7 +2189,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <tbody className="divide-y divide-slate-800/60 text-slate-200">
                     {creditRefunds.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-500">لا توجد سندات استرداد رصيد مسجلة حتى الآن.</td>
+                        <td colSpan={6} className="py-6 text-center text-slate-400">لا توجد سندات استرداد رصيد مسجلة حتى الآن.</td>
                       </tr>
                     ) : (
                       creditRefunds.map((rf) => (
@@ -2225,7 +2225,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <tbody className="divide-y divide-slate-800/60 text-slate-200">
                     {creditNotes.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-500">لا توجد إشعارات دائن مسجلة حتى الآن.</td>
+                        <td colSpan={6} className="py-6 text-center text-slate-400">لا توجد إشعارات دائن مسجلة حتى الآن.</td>
                       </tr>
                     ) : (
                       creditNotes.map((cn) => (
@@ -2268,7 +2268,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {supplierPayments.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                    <td colSpan={9} className="py-12 text-center text-slate-400">
                       لا توجد سندات سداد نقدية مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -2773,7 +2773,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <span className="text-[11px] text-slate-400">حدد الكميات المراد فوترتها</span>
                 </div>
                 {outstandingLines.length === 0 ? (
-                  <div className="py-6 text-center text-slate-500 text-xs">
+                  <div className="py-6 text-center text-slate-400 text-xs">
                     {invSupplierId ? 'لا توجد بنود استلام مرحّلة ومتبقية لهذا المورد' : 'يرجى اختيار المورد أولاً لعرض البنود المتبقية'}
                   </div>
                 ) : (
@@ -2947,7 +2947,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <span className="text-[11px] text-slate-400">حدد الكميات المراد إرجاعها إلى المورد</span>
                 </div>
                 {selectedReturnLines.length === 0 ? (
-                  <div className="py-6 text-center text-slate-500 text-xs">
+                  <div className="py-6 text-center text-slate-400 text-xs">
                     {!returnSupplierId
                       ? 'يرجى اختيار المورد أولاً لعرض البنود المتاحة للإرجاع'
                       : returnableLines.length === 0
@@ -3264,7 +3264,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   onChange={(e) => setCreditRefund({ ...creditRefund, refundDate: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
                 />
-                <p className="text-[10px] text-slate-500 mt-1">اتركه فارغاً لاستخدام تاريخ اليوم في إعدادات الشركة.</p>
+                <p className="text-[10px] text-slate-400 mt-1">اتركه فارغاً لاستخدام تاريخ اليوم في إعدادات الشركة.</p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">البيان</label>
@@ -3345,7 +3345,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   onChange={(e) => setCreditNote({ ...creditNote, noteDate: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
                 />
-                <p className="text-[10px] text-slate-500 mt-1">اتركه فارغاً لاستخدام تاريخ اليوم في إعدادات الشركة.</p>
+                <p className="text-[10px] text-slate-400 mt-1">اتركه فارغاً لاستخدام تاريخ اليوم في إعدادات الشركة.</p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">سبب الإشعار</label>

@@ -462,7 +462,7 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {loading ? (
                     <tr>
-                      <td colSpan={canWrite ? 6 : 5} className="py-12 text-center text-slate-500">
+                      <td colSpan={canWrite ? 6 : 5} className="py-12 text-center text-slate-400">
                         <div className="flex items-center justify-center gap-2">
                           <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
                           <span>جاري تحميل الهيكل التنظيمي...</span>
@@ -471,7 +471,7 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
                     </tr>
                   ) : units.length === 0 ? (
                     <tr>
-                      <td colSpan={canWrite ? 6 : 5} className="py-12 text-center text-slate-500">
+                      <td colSpan={canWrite ? 6 : 5} className="py-12 text-center text-slate-400">
                         لم يتم تعريف أي وحدات تنظيمية لهذه الشركة بعد
                       </td>
                     </tr>
@@ -482,13 +482,13 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
                         <tr key={unit.id} className="hover:bg-slate-800/30 transition">
                           <td className="py-3.5 px-4 font-mono font-bold text-indigo-300">
                             <div className="flex items-center gap-1.5" style={{ paddingRight: `${depth * 20}px` }}>
-                              {depth > 0 && <GitFork className="w-3.5 h-3.5 text-slate-600 rotate-180 shrink-0" />}
+                              {depth > 0 && <GitFork className="w-3.5 h-3.5 text-slate-400 rotate-180 shrink-0" />}
                               <span>{unit.code}</span>
                             </div>
                           </td>
                           <td className="py-3.5 px-4 font-semibold text-white">
                             {unit.nameAr}
-                            {unit.nameEn && <span className="text-slate-500 text-[11px] block">{unit.nameEn}</span>}
+                            {unit.nameEn && <span className="text-slate-400 text-[11px] block">{unit.nameEn}</span>}
                           </td>
                           <td className="py-3.5 px-4">
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-950 border border-slate-800 text-slate-300">
@@ -646,7 +646,7 @@ export function OrgUnitsPanel({ userRole }: OrgUnitsPanelProps) {
                       </option>
                     ))}
                 </select>
-                <span className="text-[11px] text-slate-500 block mt-1">
+                <span className="text-[11px] text-slate-400 block mt-1">
                   تحديد الأصل يبني المسار الهيكلي التراكمي تلقائياً
                 </span>
               </div>

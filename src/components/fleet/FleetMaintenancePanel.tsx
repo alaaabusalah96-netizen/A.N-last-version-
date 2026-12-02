@@ -129,7 +129,7 @@ export function FleetMaintenancePanel({ companyId, vehicles, can }: Props) {
         {vehicleId && (records.length === 0 ? <p className="text-xs text-slate-400">لا توجد سجلات لهذه المركبة.</p> : (
           <table className="w-full text-right text-xs" data-testid="maintenance-records"><thead><tr className="text-slate-400"><th className="py-2 px-2">التاريخ</th><th className="px-2">النوع</th><th className="px-2">العداد</th><th className="px-2">التكلفة</th><th className="px-2">الجهة</th><th className="px-2">الاستحقاق القادم</th><th className="px-2">الحالة</th><th /></tr></thead>
             <tbody>{records.map((r) => (
-              <tr key={r.id} data-testid="maintenance-record" className={`border-t border-slate-800 ${r.status === 'voided' ? 'text-slate-500 line-through' : 'text-slate-200'}`}>
+              <tr key={r.id} data-testid="maintenance-record" className={`border-t border-slate-800 ${r.status === 'voided' ? 'text-slate-400 line-through' : 'text-slate-200'}`}>
                 <td className="py-2 px-2 font-mono">{r.performedOn}</td><td className="px-2">{MAINTENANCE_KIND_AR[r.kind] || r.kind}</td><td className="px-2 font-mono">{r.odometerKm ?? '-'}</td>
                 <td className="px-2 font-mono">{money(r.cost)}</td><td className="px-2">{r.vendor || '-'}</td>
                 <td className="px-2 font-mono">{[r.nextDueDate, r.nextDueKm !== null ? `${r.nextDueKm} كم` : null].filter(Boolean).join(' / ') || '-'}</td>

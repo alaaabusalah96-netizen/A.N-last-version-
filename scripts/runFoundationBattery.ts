@@ -269,6 +269,7 @@ const scripts = [
   'scripts/verifyStaticCache1.ts',
 
   'scripts/verifyCspHeaders1.ts',
+  'scripts/verifyContrast1.ts',
   'scripts/verifyReportsOps1.ts',
   'scripts/verifyDbModesScope1.ts',
   'scripts/verifyBackupRestore1.ts',

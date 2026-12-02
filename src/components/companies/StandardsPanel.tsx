@@ -114,7 +114,7 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
         </div>
       )}
       <table className="w-full text-xs text-slate-300" data-testid="std-history">
-        <thead><tr className="text-slate-500"><th className="text-right">من تاريخ</th><th className="text-right">الإطار</th><th className="text-right">الدولة</th><th className="text-right">ملاحظة</th></tr></thead>
+        <thead><tr className="text-slate-400"><th className="text-right">من تاريخ</th><th className="text-right">الإطار</th><th className="text-right">الدولة</th><th className="text-right">ملاحظة</th></tr></thead>
         <tbody>{history.map((h) => <tr key={h.id} data-testid="std-history-row"><td>{h.validFrom}</td><td>{h.frameworkCode}</td><td>{h.countryCode}</td><td>{h.note || ''}</td></tr>)}</tbody>
       </table>
       <h4 className="text-sm font-bold text-white">اختيارات المعالجة المحاسبية (حيث يسمح المعيار بأكثر من معالجة)</h4>
@@ -135,17 +135,17 @@ export function StandardsPanel({ companyId, canWrite, isPlatformAdmin }: Props) 
         </div>
       )}
       <table className="w-full text-xs text-slate-300" data-testid="std-elections">
-        <thead><tr className="text-slate-500"><th className="text-right">من تاريخ</th><th className="text-right">الاختيار</th><th className="text-right">القيمة</th><th className="text-right">المعيار</th><th className="text-right">ملاحظة</th></tr></thead>
+        <thead><tr className="text-slate-400"><th className="text-right">من تاريخ</th><th className="text-right">الاختيار</th><th className="text-right">القيمة</th><th className="text-right">المعيار</th><th className="text-right">ملاحظة</th></tr></thead>
         <tbody>
-          {elections.length === 0 && <tr><td colSpan={5} className="text-slate-500">لم تُسجَّل اختيارات بعد</td></tr>}
+          {elections.length === 0 && <tr><td colSpan={5} className="text-slate-400">لم تُسجَّل اختيارات بعد</td></tr>}
           {elections.map((x) => <tr key={x.id} data-testid="std-election-row"><td>{x.validFrom}</td><td>{elKeys[x.electionKey]?.labelAr || x.electionKey}</td><td>{elKeys[x.electionKey]?.values[x.electionValue] || x.electionValue}</td><td>{x.standardRef}</td><td>{x.note || ''}</td></tr>)}
         </tbody>
       </table>
       <h4 className="text-sm font-bold text-white">كتالوج السياسات (إصدارات بتواريخ سريان)</h4>
       <table className="w-full text-xs text-slate-300" data-testid="std-policies">
-        <thead><tr className="text-slate-500"><th className="text-right">المفتاح</th><th className="text-right">المعيار</th><th className="text-right">الإطار</th><th className="text-right">إصدار</th><th className="text-right">من</th><th className="text-right">إلى</th><th className="text-right">الحالة</th><th className="text-right">حالة التوثيق</th><th className="text-right">المصدر</th></tr></thead>
+        <thead><tr className="text-slate-400"><th className="text-right">المفتاح</th><th className="text-right">المعيار</th><th className="text-right">الإطار</th><th className="text-right">إصدار</th><th className="text-right">من</th><th className="text-right">إلى</th><th className="text-right">الحالة</th><th className="text-right">حالة التوثيق</th><th className="text-right">المصدر</th></tr></thead>
         <tbody>
-          {policies.length === 0 && <tr><td colSpan={9} className="text-slate-500">لا توجد سياسات مسجلة بعد</td></tr>}
+          {policies.length === 0 && <tr><td colSpan={9} className="text-slate-400">لا توجد سياسات مسجلة بعد</td></tr>}
           {policies.map((p) => (
             <tr key={p.id} data-testid="std-policy-row"><td>{p.policyKey}</td><td>{p.value?.title || p.standardRef}</td><td>{p.frameworkCode}{p.countryCode ? ` / ${p.countryCode}` : ''}</td><td>{p.version}</td><td>{p.validFrom || 'غير محدد'}{p.value?.legalInForceDate && <div className="text-amber-300" data-testid="std-legal-date">تاريخ النفاذ القانوني (ليس تاريخ تطبيق المعيار): {p.value.legalInForceDate}{p.value.legalInForceSource ? ` — ${p.value.legalInForceSource}` : ''}</div>}</td><td>{p.validTo || '-'}</td><td data-testid="std-policy-status">{STATUS_AR[p.status] || p.status}</td><td data-testid="std-policy-verif">{VERIF_AR[p.value?.verificationStatus || ''] || (p.sourceVerified ? 'موثق' : 'غير موثق')}</td><td>{p.sourceReference ? <a href={p.sourceReference} target="_blank" rel="noreferrer" className="text-indigo-300 underline">رابط</a> : '-'}</td></tr>
           ))}

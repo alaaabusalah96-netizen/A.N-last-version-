@@ -342,7 +342,7 @@ export function RolesPanel({ userRole }: RolesPanelProps) {
             </div>
           ) : roles.length === 0 ? (
             <div className="p-12 text-center flex flex-col items-center gap-3 text-slate-400 text-xs">
-              <Shield className="w-8 h-8 text-slate-600" />
+              <Shield className="w-8 h-8 text-slate-400" />
               <span>لا توجد أدوار — أنشئ دورًا</span>
             </div>
           ) : (
@@ -494,7 +494,7 @@ export function RolesPanel({ userRole }: RolesPanelProps) {
                   placeholder="e.g. purchasing_accountant"
                   className="bg-slate-950 border border-slate-800 text-slate-200 rounded-xl px-3 py-2 font-mono"
                 />
-                <span className="text-[10px] text-slate-500">يبدأ بحرف صغير (أحرف صغيرة، أرقام، أو _ فقط)</span>
+                <span className="text-[10px] text-slate-400">يبدأ بحرف صغير (أحرف صغيرة، أرقام، أو _ فقط)</span>
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -576,7 +576,7 @@ export function RolesPanel({ userRole }: RolesPanelProps) {
                   type="text"
                   disabled
                   value={editingRole.code}
-                  className="bg-slate-950/50 border border-slate-800 text-slate-500 rounded-xl px-3 py-2 font-mono cursor-not-allowed"
+                  className="bg-slate-950/50 border border-slate-800 text-slate-400 rounded-xl px-3 py-2 font-mono cursor-not-allowed"
                 />
               </div>
 

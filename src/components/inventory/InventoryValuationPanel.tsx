@@ -696,7 +696,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                               </button>
                             </div>
                           ) : (
-                            <span className="text-slate-500">تحتاج صلاحية مسؤول</span>
+                            <span className="text-slate-400">تحتاج صلاحية مسؤول</span>
                           )}
                         </td>
                       </tr>
@@ -727,7 +727,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {!setupStatus || setupStatus.warehouseItemStatuses.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-slate-500">
+                      <td colSpan={7} className="py-10 text-center text-slate-400">
                         لا توجد أرصدة مستودعات/أصناف مسجلة حتى الآن.
                       </td>
                     </tr>
@@ -861,7 +861,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {assignments.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500">
+                      <td colSpan={5} className="py-8 text-center text-slate-400">
                         لم يتم ربط أي صنف بملف تكلفة حتى الآن.
                       </td>
                     </tr>
@@ -908,7 +908,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {balances.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-slate-500">
+                      <td colSpan={7} className="py-10 text-center text-slate-400">
                         لا توجد تقييمات مالية مسجلة للأصناف حتى الآن.
                       </td>
                     </tr>
@@ -991,7 +991,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {layers.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-10 text-center text-slate-500">
+                      <td colSpan={9} className="py-10 text-center text-slate-400">
                         لا توجد طبقات FIFO مطابقة لمعايير العرض الحالية.
                       </td>
                     </tr>
@@ -1012,7 +1012,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                         <td className="py-3 px-4 text-center font-mono font-bold text-white">{l.totalCost}</td>
                         <td className="py-3 px-4 text-center">
                           {l.isExhausted ? (
-                            <span className="text-slate-500">مستنفدة</span>
+                            <span className="text-slate-400">مستنفدة</span>
                           ) : (
                             <span className="text-emerald-400">نشطة</span>
                           )}
@@ -1054,7 +1054,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {movements.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-500">
+                    <td colSpan={9} className="py-10 text-center text-slate-400">
                       لا توجد حركات تقييم مسجلة بعد.
                     </td>
                   </tr>
@@ -1076,7 +1076,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                         {m.journalEntryId ? (
                           <span className="text-emerald-400">{docNo(m.journalEntryNo, '—')}</span>
                         ) : m.movementType === 'TRANSFER_IN' || m.movementType === 'TRANSFER_OUT' ? (
-                          <span className="text-slate-500">تحويل داخلي</span>
+                          <span className="text-slate-400">تحويل داخلي</span>
                         ) : (
                           <span className="text-rose-400">غير مربوط</span>
                         )}
@@ -1123,7 +1123,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {adjustments.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-500">
+                    <td colSpan={9} className="py-10 text-center text-slate-400">
                       لا توجد تسويات فروق أسعار مسجلة بعد.
                     </td>
                   </tr>
@@ -1186,7 +1186,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {openings.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-slate-500">
+                      <td colSpan={8} className="py-10 text-center text-slate-400">
                         لا توجد سجلات أرصدة افتتاحية مقيّمة.
                       </td>
                     </tr>
@@ -1351,7 +1351,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {reconciliations.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-slate-500">
+                      <td colSpan={8} className="py-10 text-center text-slate-400">
                         لم يتم تشغيل أي مطابقة بعد.
                       </td>
                     </tr>
@@ -1607,7 +1607,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 <tbody className="divide-y divide-slate-800 text-slate-200">
                   {movementAllocations.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-6 text-center text-slate-500">
+                      <td colSpan={4} className="py-6 text-center text-slate-400">
                         لا توجد تخصيصات صرف طبقات مرتبطة بهذه الحركة (حركة إضافة أو استلام).
                       </td>
                     </tr>

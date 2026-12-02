@@ -350,7 +350,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
                       <span>جاري تحميل الفترات المالية...</span>
@@ -359,7 +359,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
                 </tr>
               ) : periods.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                  <td colSpan={6} className="py-12 text-center text-slate-400">
                     لا توجد فترات مالية مسجلة لهذه الشركة بعد. يرجى إنشاء فترة مالية لتتمكن من ترحيل القيود.
                   </td>
                 </tr>
@@ -392,12 +392,12 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
                       {period.isClosed && period.closedAt ? (
                         <div className="flex flex-col gap-0.5">
                           <span className="flex items-center gap-1 text-slate-300">
-                            <Clock className="w-3 h-3 text-slate-500" />
+                            <Clock className="w-3 h-3 text-slate-400" />
                             {new Date(period.closedAt).toLocaleString('ar-EG')}
                           </span>
                         </div>
                       ) : (
-                        <span className="text-slate-600 font-mono">—</span>
+                        <span className="text-slate-400 font-mono">—</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-center">
@@ -422,7 +422,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
                           </button>
                         )
                       ) : (
-                        <span className="text-slate-600 text-xs">عرض فقط</span>
+                        <span className="text-slate-400 text-xs">عرض فقط</span>
                       )}
                     </td>
                   </tr>
@@ -460,7 +460,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {yearCloses.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     لم يتم تنفيذ أي إقفال سنة مالية لهذه الشركة بعد
                   </td>
                 </tr>

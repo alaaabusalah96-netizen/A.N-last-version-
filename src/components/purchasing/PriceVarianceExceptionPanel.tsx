@@ -375,7 +375,7 @@ export function PriceVarianceExceptionPanel({
         </div>
       );
     }
-    return <span className="text-slate-500">—</span>;
+    return <span className="text-slate-400">—</span>;
   };
 
   return (
@@ -631,7 +631,7 @@ export function PriceVarianceExceptionPanel({
               </tr>
             ) : exceptions.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-8 text-center text-slate-500">
+                <td colSpan={8} className="py-8 text-center text-slate-400">
                   لا توجد طلبات استثناء مسجلة لهذه الفاتورة حتى الآن.
                 </td>
               </tr>
@@ -654,7 +654,7 @@ export function PriceVarianceExceptionPanel({
                     <td className="py-3 px-4 text-center whitespace-nowrap">{statusBadge(exc)}</td>
                     <td className="py-3 px-4 whitespace-nowrap">{renderDeciderInfo(exc)}</td>
                     <td className="py-3 px-4 max-w-xs break-words text-slate-300">
-                      {exc.decisionReason || <span className="text-slate-500">—</span>}
+                      {exc.decisionReason || <span className="text-slate-400">—</span>}
                     </td>
                     <td className="py-3 px-4 text-left whitespace-nowrap">
                       {canDecideException(exc) ? (
@@ -687,7 +687,7 @@ export function PriceVarianceExceptionPanel({
                       ) : exc.status === 'pending' && !actionsBlockedBySync && isValidExceptionFingerprint(exc) && canApproveVariance && isRequesterSelf && isTrustedDraft && !hasQtyExceeded ? (
                         <span className="text-[10px] text-amber-400 font-semibold">فصل المهام (SoD)</span>
                       ) : (
-                        <span className="text-slate-500">—</span>
+                        <span className="text-slate-400">—</span>
                       )}
                     </td>
                   </tr>

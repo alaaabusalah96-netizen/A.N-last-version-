@@ -198,7 +198,7 @@ export function AccountsPanel({ companyId, canCreate = false, canSeed = false }:
         ) : accounts.length === 0 ? (
           <div className="p-12 text-center flex flex-col items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-slate-800/80 border border-slate-700/50 flex items-center justify-center text-slate-400">
-              <FolderTree className="w-6 h-6 text-slate-500" />
+              <FolderTree className="w-6 h-6 text-slate-400" />
             </div>
             <div>
               <h4 className="text-sm font-bold text-slate-200">دليل الحسابات فارغ حالياً</h4>

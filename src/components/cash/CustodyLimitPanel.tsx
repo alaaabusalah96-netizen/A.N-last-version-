@@ -48,7 +48,7 @@ export function CustodyLimitPanel({ companyId, employees, canEdit }: { companyId
       <table className="w-full text-right">
         <thead><tr className="text-slate-400"><th>النطاق</th><th>الحالة</th><th>السقف</th><th>إصدار</th><th>السبب</th></tr></thead>
         <tbody>
-          {policies.length === 0 && <tr><td colSpan={5} className="py-3 text-center text-slate-500">لا يوجد سقف منشور، لا قيد على العهد</td></tr>}
+          {policies.length === 0 && <tr><td colSpan={5} className="py-3 text-center text-slate-400">لا يوجد سقف منشور، لا قيد على العهد</td></tr>}
           {policies.map((p) => (
             <tr key={p.id} className="border-t border-slate-800 text-slate-200">
               <td>{nameOf(p.employeeUserId)}</td>
@@ -71,7 +71,7 @@ export function CustodyLimitPanel({ companyId, employees, canEdit }: { companyId
           <button type="button" disabled={busy} onClick={() => void save()} className="bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-1 font-bold disabled:opacity-50">نشر إصدار جديد</button>
         </div>
       ) : (
-        <div className="text-slate-500">تعديل السقف يحتاج صلاحية إعدادات الشركة</div>
+        <div className="text-slate-400">تعديل السقف يحتاج صلاحية إعدادات الشركة</div>
       )}
       {msg && <div className="text-emerald-300">{msg}</div>}
       {err && <div className="text-red-300">{err}</div>}

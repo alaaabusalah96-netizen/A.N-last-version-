@@ -120,7 +120,7 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
           <thead className="bg-slate-950/80 text-slate-400"><tr><th className="py-3 px-4">الرقم</th><th className="py-3 px-4">العميل</th><th className="py-3 px-4">التاريخ</th><th className="py-3 px-4">الإجمالى</th><th className="py-3 px-4">الحالة</th><th className="py-3 px-4">الإجراءات</th></tr></thead>
           <tbody className="divide-y divide-slate-800/60">
             {docs.length === 0 ? (
-              <tr><td colSpan={6} className="py-8 text-center text-slate-500">لا توجد مستندات بعد</td></tr>
+              <tr><td colSpan={6} className="py-8 text-center text-slate-400">لا توجد مستندات بعد</td></tr>
             ) : docs.map((d) => (
               <tr key={d.id} data-testid="doc-row">
                 <td className="py-3 px-4 font-mono">{d.docNo}</td>

@@ -99,7 +99,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         <div>
           <label className="block text-xs font-semibold text-slate-300 mb-1.5">اسم المستخدم</label>
           <div className="relative">
-            <span className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-500">
+            <span className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-400">
               <UserIcon className="w-4 h-4" />
             </span>
             <input
@@ -117,7 +117,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         <div>
           <label className="block text-xs font-semibold text-slate-300 mb-1.5">كلمة المرور</label>
           <div className="relative">
-            <span className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-500">
+            <span className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-400">
               <Lock className="w-4 h-4" />
             </span>
             <input

@@ -145,7 +145,7 @@ export function GroupTransfersPanel({ companyId }: Props) {
         ))}
         <div className="flex items-center gap-2">
           <button onClick={() => setDraft([...draft, { itemId: '', qty: '' }])} disabled={draft.length >= MAX_LINES} className="flex items-center gap-1 text-xs text-slate-300 cursor-pointer disabled:opacity-40" data-testid="gt-add-line"><Plus className="w-4 h-4" /> سطر</button>
-          <span className="text-[11px] text-slate-500">{draft.length} / {MAX_LINES}</span>
+          <span className="text-[11px] text-slate-400">{draft.length} / {MAX_LINES}</span>
           <button disabled={busy || !toCompany || !fromWh || !reference.trim() || validLines.length === 0 || tooMany} onClick={ship} className={btnCls} data-testid="gt-ship">شحن التحويل</button>
         </div>
       </div>

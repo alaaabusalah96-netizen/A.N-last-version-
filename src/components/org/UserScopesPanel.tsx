@@ -452,7 +452,7 @@ export function UserScopesPanel({
   if (!isUnitsLoading && units.length === 0) {
     return (
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-10 text-center flex flex-col items-center gap-3">
-        <Building2 className="w-10 h-10 text-slate-600" />
+        <Building2 className="w-10 h-10 text-slate-400" />
         <p className="text-sm font-semibold text-slate-200">
           لا توجد وحدات تنظيمية بعد — أنشئ وحدة أولًا
         </p>
@@ -707,7 +707,7 @@ export function UserScopesPanel({
 
                         <div>
                           <label className="block text-[10px] font-semibold text-slate-400 mb-1 flex items-center gap-1">
-                            <Calendar className="w-3 h-3 text-slate-500" />
+                            <Calendar className="w-3 h-3 text-slate-400" />
                             ساري من (validFrom)
                           </label>
                           <input
@@ -721,7 +721,7 @@ export function UserScopesPanel({
 
                         <div>
                           <label className="block text-[10px] font-semibold text-slate-400 mb-1 flex items-center gap-1">
-                            <Calendar className="w-3 h-3 text-slate-500" />
+                            <Calendar className="w-3 h-3 text-slate-400" />
                             ساري حتى (validUntil)
                           </label>
                           <input
@@ -795,7 +795,7 @@ export function UserScopesPanel({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       {depth > 0 && (
-                        <GitFork className="w-3.5 h-3.5 text-slate-500 rotate-180 shrink-0" />
+                        <GitFork className="w-3.5 h-3.5 text-slate-400 rotate-180 shrink-0" />
                       )}
                       <input
                         type="checkbox"

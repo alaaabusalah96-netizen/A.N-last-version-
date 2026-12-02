@@ -36,7 +36,7 @@ export function CustodyShortageAgeingPanel({ companyId }: { companyId: string })
       <table className="w-full text-right">
         <thead><tr className="text-slate-400"><th>الموظف</th><th>0-30</th><th>31-60</th><th>61-90</th><th>أكثر من 90</th><th>الإجمالي</th><th>أقدم (يوم)</th></tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={7} className="py-3 text-center text-slate-500">لا يوجد عجز مستحق</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={7} className="py-3 text-center text-slate-400">لا يوجد عجز مستحق</td></tr>}
           {rows.map((r) => (
             <tr key={r.employeeUserId} className="border-t border-slate-800 text-slate-200">
               <td>{r.employeeUsername || r.employeeUserId}</td><td>{fmt(r.b0_30)}</td><td>{fmt(r.b31_60)}</td><td>{fmt(r.b61_90)}</td>

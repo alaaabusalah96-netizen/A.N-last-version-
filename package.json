@@ -281,6 +281,7 @@
     "test:purch-credit-ui-1": "tsx scripts/verifyPurchCreditUi1.ts",
     "test:static-cache-1": "tsx scripts/verifyStaticCache1.ts",
     "test:csp-headers-1": "tsx scripts/verifyCspHeaders1.ts",
+    "test:contrast-1": "tsx scripts/verifyContrast1.ts",
     "test:purch-return-prefill-1": "tsx scripts/verifyPurchReturnPrefill1.ts"
   },
   "dependencies": {

@@ -170,7 +170,7 @@ export function FleetTripsPanel({ companyId, vehicles, drivers, units, can, onCh
             </tr></thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-200">
               {trips.length === 0 ? (
-                <tr><td colSpan={8} className="py-12 text-center text-slate-500">{loading ? 'جاري التحميل...' : 'لا توجد رحلات'}</td></tr>
+                <tr><td colSpan={8} className="py-12 text-center text-slate-400">{loading ? 'جاري التحميل...' : 'لا توجد رحلات'}</td></tr>
               ) : trips.map((t) => (
                 <React.Fragment key={t.id}>
                   <tr data-testid="fleet-trip-row">
@@ -259,7 +259,7 @@ export function FleetTripsPanel({ companyId, vehicles, drivers, units, can, onCh
                 </select></label>
             )}
             <label className="block text-xs text-slate-300">ملاحظات<textarea maxLength={500} rows={2} className={inp} value={f.notes || ''} onChange={set('notes')} /></label>
-            <p className="text-[11px] text-slate-500">تُحفظ الرحلة كمسودة، ولا يعتمدها نفس منشئها.</p>
+            <p className="text-[11px] text-slate-400">تُحفظ الرحلة كمسودة، ولا يعتمدها نفس منشئها.</p>
             <div className="flex gap-2 pt-1">
               <button type="submit" disabled={busy} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl cursor-pointer">{busy ? 'جاري الحفظ...' : 'حفظ كمسودة'}</button>
               <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 bg-slate-800 text-slate-200 text-xs rounded-xl cursor-pointer">إلغاء</button>

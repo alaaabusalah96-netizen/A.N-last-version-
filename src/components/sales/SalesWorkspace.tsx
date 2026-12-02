@@ -920,7 +920,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {customers.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <td colSpan={8} className="py-12 text-center text-slate-400">
                       لا يوجد عملاء مسجلون حالياً لهذه الشركة.
                     </td>
                   </tr>
@@ -983,7 +983,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {deliveries.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500">
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
                       لا توجد أذون تسليم مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -1051,7 +1051,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {invoices.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <td colSpan={8} className="py-12 text-center text-slate-400">
                       لا توجد فواتير مبيعات مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -1131,7 +1131,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
               <tbody className="divide-y divide-slate-800/60 text-slate-200">
                 {collections.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                    <td colSpan={9} className="py-12 text-center text-slate-400">
                       لا توجد سندات تحصيل نقدية مسجلة حتى الآن.
                     </td>
                   </tr>
@@ -1308,7 +1308,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {(!agingReport?.customerSummaries || agingReport.customerSummaries.length === 0) ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-500">
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
                         لا توجد مديونيات مفتوحة للعملاء حالياً.
                       </td>
                     </tr>
@@ -1517,7 +1517,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       <button
                         type="button"
                         onClick={() => setDelLines(delLines.filter((_, i) => i !== idx))}
-                        className="text-slate-500 hover:text-rose-400 p-1"
+                        className="text-slate-400 hover:text-rose-400 p-1"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -1726,7 +1726,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       <button
                         type="button"
                         onClick={() => setInvLines(invLines.filter((_, i) => i !== idx))}
-                        className="text-slate-500 hover:text-rose-400 p-1"
+                        className="text-slate-400 hover:text-rose-400 p-1"
                       >
                         <X className="w-4 h-4" />
                       </button>

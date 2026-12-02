@@ -575,7 +575,7 @@ export function GlMappingPanel({ companyId, userRole }: GlMappingPanelProps) {
           <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
             <Info className="w-4 h-4 text-slate-400" />
             <h4 className="text-sm font-bold text-slate-200">عمليات لسه غير مربوطة</h4>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-slate-400">
               ({unwiredEvents.length} عمليات معلنة في الكتالوج بانتظار تنفيذ دورة الترحيل الخاصة بها)
             </span>
           </div>
@@ -588,7 +588,7 @@ export function GlMappingPanel({ companyId, userRole }: GlMappingPanelProps) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-200">{ev.labelAr}</span>
-                  <span className="text-[10px] font-mono text-slate-500">{ev.eventCode}</span>
+                  <span className="text-[10px] font-mono text-slate-400">{ev.eventCode}</span>
                 </div>
                 <p className="text-[11px] text-amber-400/90 leading-relaxed">
                   غير متاح في هذه النسخة — يحتاج تنفيذ دورة الترحيل أولًا
