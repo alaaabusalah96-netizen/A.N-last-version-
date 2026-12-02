@@ -26,6 +26,18 @@ export async function refreshCsrfToken(): Promise<string | null> {
   return null;
 }
 
+/** Fired when a signed-in screen gets 401 from the API (session removed or ended). */
+export const SESSION_LOST_EVENT = 'an:session-lost';
+export const SESSION_LOST_MESSAGE =
+  'تم تسجيل الخروج من تبويب آخر لنفس المتصفح أو انتهت الجلسة. سجّل الدخول من جديد.';
+const AUTH_PATHS_WITHOUT_SESSION_SIGNAL = ['/api/auth/login', '/api/auth/me', '/api/auth/logout', '/api/auth/csrf'];
+
+/** True when a 401 on this path means the signed-in session is gone (not a failed login attempt). */
+export function isSessionLossResponse(path: string, status: number): boolean {
+  if (status !== 401 || !path.startsWith('/api/')) return false;
+  return !AUTH_PATHS_WITHOUT_SESSION_SIGNAL.some((p) => path === p || path.startsWith(p + '?'));
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const method = (init.method || 'GET').toUpperCase();
   const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
@@ -71,6 +83,10 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     } catch {
       // Ignore JSON parse error on non-JSON response
     }
+  }
+
+  if (isSessionLossResponse(path, res.status) && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(SESSION_LOST_EVENT));
   }
 
   return normalizeApiResponse(path, res);

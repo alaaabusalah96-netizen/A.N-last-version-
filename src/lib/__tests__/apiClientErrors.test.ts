@@ -40,3 +40,28 @@ describe('sidebar access', () => {
     expect(canAccessNav('config_platform', 'company_admin', [])).toBe(true);
   });
 });
+
+describe('session loss signal', () => {
+  it('treats 401 on a data call as a lost session, but not a failed login or the session probe', async () => {
+    const { isSessionLossResponse, SESSION_LOST_MESSAGE } = await import('../apiClient');
+    expect(isSessionLossResponse('/api/companies', 401)).toBe(true);
+    expect(isSessionLossResponse('/api/auth/login', 401)).toBe(false);
+    expect(isSessionLossResponse('/api/auth/me', 401)).toBe(false);
+    expect(isSessionLossResponse('/api/companies', 403)).toBe(false);
+    expect(isSessionLossResponse('/assets/x.js', 401)).toBe(false);
+    expect(SESSION_LOST_MESSAGE).toMatch(/تبويب آخر لنفس المتصفح/);
+  });
+  it('apiFetch fires the session-lost event on 401 from a data call', async () => {
+    const { apiFetch, SESSION_LOST_EVENT } = await import('../apiClient');
+    const seen: string[] = [];
+    const g: any = globalThis;
+    const prevWin = g.window, prevFetch = g.fetch;
+    g.window = { dispatchEvent: (e: Event) => { seen.push(e.type); return true; } };
+    g.fetch = async () => new Response('{"error":"x"}', { status: 401, headers: { 'Content-Type': 'application/json' } });
+    try {
+      await apiFetch('/api/companies');
+      await apiFetch('/api/auth/login', { method: 'GET' });
+    } finally { g.window = prevWin; g.fetch = prevFetch; }
+    expect(seen).toEqual([SESSION_LOST_EVENT]);
+  });
+});

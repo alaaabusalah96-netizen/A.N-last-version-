@@ -5,7 +5,7 @@ import { LoginForm } from './components/LoginForm.js';
 import { AppSidebar } from './components/shell/AppSidebar.js';
 import { LoadingState } from './components/ui/LoadingState.js';
 import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary.js';
-import { apiFetch } from './lib/apiClient.js';
+import { apiFetch, SESSION_LOST_EVENT, SESSION_LOST_MESSAGE } from './lib/apiClient.js';
 
 const CompaniesPanel = lazy(() =>
   import('./components/CompaniesPanel.js').then((m) => ({ default: m.CompaniesPanel }))
@@ -90,6 +90,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [activeNav, setActiveNav] = useState<'companies' | 'accounting' | 'inventory' | 'purchasing' | 'sales' | 'cash' | 'assets' | 'fleet' | 'users' | 'roles' | 'company_settings' | 'custom_fields' | 'org_units' | 'groups' | 'config_platform' | 'config_definitions'>('companies');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
@@ -134,6 +135,19 @@ export default function App() {
 
   useEffect(() => {
     checkCurrentSession();
+  }, []);
+
+  // The session cookie is shared by every tab of the same browser profile: a sign-out in another
+  // tab ends this one. Say so in Arabic instead of leaving a silent sign-in screen.
+  useEffect(() => {
+    const onSessionLost = () => {
+      setCurrentUser((prev) => {
+        if (prev) setSessionNotice(SESSION_LOST_MESSAGE);
+        return null;
+      });
+    };
+    window.addEventListener(SESSION_LOST_EVENT, onSessionLost);
+    return () => window.removeEventListener(SESSION_LOST_EVENT, onSessionLost);
   }, []);
 
   useEffect(() => {
@@ -196,8 +210,14 @@ export default function App() {
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-6 font-sans" dir="rtl">
+        {sessionNotice && (
+          <div role="alert" data-testid="session-lost-notice" className="mb-4 max-w-md w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            {sessionNotice}
+          </div>
+        )}
         <LoginForm
           onLoginSuccess={(user) => {
+            setSessionNotice(null);
             setCurrentUser(user);
             checkCurrentSession();
           }}
