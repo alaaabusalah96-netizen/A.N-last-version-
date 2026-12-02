@@ -254,6 +254,7 @@ async function runSmoke() {
           await client.query('DELETE FROM journal_entries WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);
           await client.query('DELETE FROM accounting_periods WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);
           await client.query('DELETE FROM accounting_sequences WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);
+          await client.query('DELETE FROM company_settings WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);
           await client.query('DELETE FROM accounts WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);
           await client.query('DELETE FROM company_memberships WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);
           await client.query('DELETE FROM audit_logs WHERE company_id = ANY($1::uuid[])', [createdCompanyIds]);

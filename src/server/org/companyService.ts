@@ -4,12 +4,14 @@ import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { getDefaultExecutor } from '../db/index.js';
 import { DbExecutor } from '../db/types.js';
 import { Company, CreateCompanyInput } from './companyTypes.js';
+import { seedCompanyAccountingDefaults } from './companyAccountingDefaults.js';
 
 export interface CreateCompanyDependencies {
   companyRepo?: CompanyRepository;
   membershipRepo?: MembershipRepository;
   auditService?: AuditService;
   getExecutor?: () => Promise<DbExecutor | null>;
+  seedAccountingDefaults?: typeof seedCompanyAccountingDefaults;
 }
 
 export class CompanyService {
@@ -38,7 +40,12 @@ export class CompanyService {
       // 2. Grant creator company_admin membership
       await membershipRepo.addMember(actorUserId, createdCompany.id, 'company_admin', true, tx);
 
-      // 3. Record audit log (Required mode inside transaction)
+      // 3. Default chart of accounts + accounting role mapping, so a new company can post
+      // receipts, invoices and cash movements immediately (same transaction: all or nothing).
+      await tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [createdCompany.id]);
+      await (deps.seedAccountingDefaults || seedCompanyAccountingDefaults)(tx, createdCompany.id, actorUserId);
+
+      // 4. Record audit log (Required mode inside transaction)
       await auditService.record(
         {
           actorUserId,

@@ -259,6 +259,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pageAlertRef = useRef<HTMLDivElement | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   // Modals
@@ -1230,6 +1231,14 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
     }
   };
 
+  // The result banner sits above the tabs; a failure after pressing a button far down the list
+  // must not stay off-screen, so bring the banner into view whenever a message appears.
+  useEffect(() => {
+    if ((error || success) && pageAlertRef.current && typeof pageAlertRef.current.scrollIntoView === 'function') {
+      pageAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error, success]);
+
   const handlePostGrn = async (grnId: string) => {
     if (!canWrite) return;
     setActionLoading(true);
@@ -1382,13 +1391,13 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
 
       {/* Alerts */}
       {error && (
-        <div role="alert" data-testid="purchasing-page-error" className="p-4 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs flex items-center gap-2">
+        <div ref={pageAlertRef} role="alert" data-testid="purchasing-page-error" className="p-4 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
           <span>{error}</span>
         </div>
       )}
       {success && (
-        <div className="p-4 bg-emerald-950/40 border border-emerald-800/60 rounded-xl text-emerald-300 text-xs flex items-center gap-2">
+        <div ref={pageAlertRef} className="p-4 bg-emerald-950/40 border border-emerald-800/60 rounded-xl text-emerald-300 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
           <span>{success}</span>
         </div>

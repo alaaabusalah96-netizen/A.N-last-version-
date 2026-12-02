@@ -15,15 +15,23 @@ export const DEFAULT_ARABIC_COA: Array<{
   { code: '1100', nameAr: 'النقدية وما في حكمها', nameEn: 'Cash & Cash Equivalents', accountType: 'asset', isPostable: true },
   { code: '1200', nameAr: 'العملاء / الذمم المدينة', nameEn: 'Accounts Receivable', accountType: 'asset', isPostable: true },
   { code: '1300', nameAr: 'عهد الموظفين', nameEn: 'Employee Custody Receivable', accountType: 'asset', isPostable: true },
+  { code: '1400', nameAr: 'المخزون', nameEn: 'Inventory', accountType: 'asset', isPostable: true },
+  { code: '1500', nameAr: 'ضريبة المدخلات', nameEn: 'Input VAT', accountType: 'asset', isPostable: true },
   { code: '2000', nameAr: 'الخصوم / الالتزامات', nameEn: 'Liabilities', accountType: 'liability', isPostable: false },
   { code: '2100', nameAr: 'الموردون / الذمم الدائنة', nameEn: 'Accounts Payable', accountType: 'liability', isPostable: true },
+  { code: '2150', nameAr: 'مشتريات معلّقة (بضاعة مستلمة لم تُفوتر)', nameEn: 'Goods Received Not Invoiced', accountType: 'liability', isPostable: true },
+  { code: '2200', nameAr: 'ضريبة القيمة المضافة المستحقة', nameEn: 'VAT Payable', accountType: 'liability', isPostable: true },
   { code: '3000', nameAr: 'حقوق الملكية', nameEn: 'Equity', accountType: 'equity', isPostable: false },
   { code: '3100', nameAr: 'رأس المال', nameEn: 'Capital', accountType: 'equity', isPostable: true },
   { code: '3200', nameAr: 'الأرباح المبقاة', nameEn: 'Retained Earnings', accountType: 'equity', isPostable: true },
+  { code: '3300', nameAr: 'رصيد أول المدة', nameEn: 'Opening Balance Equity', accountType: 'equity', isPostable: true },
   { code: '4000', nameAr: 'الإيرادات', nameEn: 'Revenue', accountType: 'revenue', isPostable: false },
   { code: '4100', nameAr: 'إيراد المبيعات والخدمات', nameEn: 'Sales & Services Revenue', accountType: 'revenue', isPostable: true },
+  { code: '4200', nameAr: 'مرتجعات المبيعات', nameEn: 'Sales Returns', accountType: 'revenue', isPostable: true },
   { code: '5000', nameAr: 'المصروفات', nameEn: 'Expenses', accountType: 'expense', isPostable: false },
   { code: '5100', nameAr: 'المصروفات العمومية والإدارية', nameEn: 'General & Administrative Expenses', accountType: 'expense', isPostable: true },
+  { code: '5200', nameAr: 'تكلفة البضاعة المباعة', nameEn: 'Cost of Goods Sold', accountType: 'expense', isPostable: true },
+  { code: '5300', nameAr: 'تسويات المخزون', nameEn: 'Inventory Adjustments', accountType: 'expense', isPostable: true },
 ];
 
 export class AccountService {
@@ -67,35 +75,14 @@ export class AccountService {
     });
   }
 
-  async seedDefaultCoa(companyId: string): Promise<{ createdCount: number; accounts: Account[] }> {
+  async seedDefaultCoa(companyId: string, actorUserId?: string): Promise<{ createdCount: number; accounts: Account[] }> {
     if (!companyId || typeof companyId !== 'string') {
       throw new ValidationError('Company ID is required');
     }
 
     return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
-      const count = await this.repo.countAccountsByCompany(companyId, tx);
-      if (count > 0) {
-        const existingList = await this.repo.listAccountsByCompany(companyId, tx);
-        return { createdCount: 0, accounts: existingList };
-      }
-
-      const createdAccounts: Account[] = [];
-      for (const item of DEFAULT_ARABIC_COA) {
-        const created = await this.repo.createAccount(
-          {
-            companyId,
-            code: item.code,
-            nameAr: item.nameAr,
-            nameEn: item.nameEn,
-            accountType: item.accountType,
-            isPostable: item.isPostable,
-          },
-          tx
-        );
-        createdAccounts.push(created);
-      }
-
-      return { createdCount: createdAccounts.length, accounts: createdAccounts };
+      const { seedCompanyAccountingDefaults } = await import('../org/companyAccountingDefaults.js');
+      return await seedCompanyAccountingDefaults(tx, companyId, actorUserId || null, { accountRepo: this.repo });
     });
   }
 }

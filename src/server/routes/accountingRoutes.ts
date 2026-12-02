@@ -117,7 +117,7 @@ accountingRoutes.post(
 
     await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_ACCOUNTS_SEED, companyId);
 
-    const result = await defaultAccountService.seedDefaultCoa(companyId);
+    const result = await defaultAccountService.seedDefaultCoa(companyId, user.id);
     return res.status(200).json({
       status: 'ok',
       createdCount: result.createdCount,
