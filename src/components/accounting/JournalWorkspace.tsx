@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect } from 'react';
 import {
   FileText,
@@ -546,7 +547,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                 <div>
                   <span className="text-slate-400 block">تاريخ الترحيل:</span>
                   <span className="font-semibold text-slate-200">
-                    {selectedEntry.postedAt ? new Date(selectedEntry.postedAt).toLocaleString('ar-EG') : '—'}
+                    {selectedEntry.postedAt ? formatDateTime(selectedEntry.postedAt) : '—'}
                   </span>
                 </div>
                 <div>

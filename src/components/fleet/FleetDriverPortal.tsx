@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
@@ -12,7 +13,7 @@ interface Cat { id: string; nameAr: string }
 const TRIP_AR: Record<string, string> = { dispatched: 'جاهزة للانطلاق', in_progress: 'جارية', completed: 'مكتملة' };
 const EXP_AR: Record<string, string> = { draft: 'بانتظار الاعتماد', approved: 'معتمد', rejected: 'مرفوض', posted: 'مرحّل', reversed: 'معكوس' };
 const money = (n: number) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmt = (iso: string) => new Date(iso).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' });
+const fmt = (iso: string) => formatDateTime(iso);
 const sharePos = (companyId: string, tripId: string): Promise<string> => new Promise((resolve) => {
   if (typeof navigator === 'undefined' || !navigator.geolocation) { resolve('المتصفح لا يدعم تحديد الموقع'); return; }
   navigator.geolocation.getCurrentPosition(async (pos) => {

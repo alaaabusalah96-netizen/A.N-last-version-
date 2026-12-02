@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/displayDate.js';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { BranchSelect } from '../ui/BranchSelect.js';
 import {
@@ -1683,7 +1684,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono tabular-nums text-[11px] text-slate-400">
-                        {new Date(g.createdAt).toLocaleDateString('ar-EG')}
+                        {formatDate(g.createdAt)}
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         {g.status === 'draft' && canWrite && (

@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect } from 'react';
 import {
   Package,
@@ -348,7 +349,7 @@ export function ItemCardPanel({
             <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
               <span className="text-xs text-slate-400 block mb-1">تاريخ الإنشاء</span>
               <span className="text-sm font-mono text-slate-300">
-                {new Date(item.createdAt).toLocaleDateString('ar-EG')}
+                {formatDate(item.createdAt)}
               </span>
             </div>
           </div>
@@ -425,7 +426,7 @@ export function ItemCardPanel({
                       {b.qty}
                     </td>
                     <td className="py-3.5 px-4 text-center text-slate-400 font-mono text-[11px]">
-                      {new Date(b.updatedAt).toLocaleString('ar-EG')}
+                      {formatDateTime(b.updatedAt)}
                     </td>
                   </tr>
                 ))
@@ -492,7 +493,7 @@ export function ItemCardPanel({
                   movements.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-800/30 transition">
                       <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px]">
-                        {new Date(m.createdAt).toLocaleString('ar-EG')}
+                        {formatDateTime(m.createdAt)}
                       </td>
                       <td className="py-3.5 px-4">
                         {m.movementType === 'receive' ? (

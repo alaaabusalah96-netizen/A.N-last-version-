@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { FleetTripTrack } from './FleetTripTrack.js';
 import { Plus, X, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
@@ -27,7 +28,7 @@ interface Props {
   can: (perm: string) => boolean; onChanged?: () => void;
 }
 
-const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short', hour12: false }); };
+const fmt = (iso: string) => { const d = new Date(iso); return formatDateTime(d); };
 
 export function FleetTripsPanel({ companyId, vehicles, drivers, units, can, onChanged }: Props) {
   const [trips, setTrips] = useState<Trip[]>([]);

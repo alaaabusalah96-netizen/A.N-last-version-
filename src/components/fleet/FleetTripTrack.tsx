@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -47,7 +48,7 @@ export function FleetTripTrack({ companyId, tripId }: { companyId: string; tripI
       </svg>
       <div className="text-[11px] text-slate-400 space-y-0.5">
         <div>عدد النقاط: <span className="font-mono tabular-nums">{pts.length}</span> | المسافة التقديرية من النقاط: <span className="font-mono tabular-nums">{km.toLocaleString('en-US')}</span> كم (تقدير فقط، الرسمي هو العداد)</div>
-        <div>آخر موقع: <span className="font-mono tabular-nums" dir="ltr">{last.latitude}, {last.longitude}</span> ({new Date(last.recordedAt).toLocaleString('en-GB', { hour12: false })})</div>
+        <div>آخر موقع: <span className="font-mono tabular-nums" dir="ltr">{last.latitude}, {last.longitude}</span> ({formatDateTime(last.recordedAt)})</div>
         <a href={osm} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline">فتح آخر موقع في OpenStreetMap</a>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect } from 'react';
 import {
   Boxes,
@@ -1211,7 +1212,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 filteredMovements.map((m) => (
                   <tr key={m.id} className="hover:bg-slate-800/30 transition">
                     <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px]">
-                      {new Date(m.createdAt).toLocaleString('ar-EG')}
+                      {formatDateTime(m.createdAt)}
                     </td>
                     <td className="py-3.5 px-4">
                       {m.movementType === 'receive' || m.movementType === 'opening' ? (
@@ -1323,7 +1324,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                     .map((m) => (
                       <tr key={m.id} className="hover:bg-slate-800/30 transition">
                         <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px]">
-                          {new Date(m.createdAt).toLocaleString('ar-EG')}
+                          {formatDateTime(m.createdAt)}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-indigo-300 text-[11px]">
                           {m.transferId ? 'تحويل مخزني' : '—'}

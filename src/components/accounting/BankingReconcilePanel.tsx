@@ -1,3 +1,4 @@
+import { formatDate } from '../../lib/displayDate.js';
 import React, { useState, useEffect } from 'react';
 import { BankCsvImport } from './BankCsvImport.js';
 import {
@@ -818,7 +819,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                           </td>
                           <td className="py-2.5 px-4">{rec.memo || '—'}</td>
                           <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400">
-                            {rec.completedAt ? new Date(rec.completedAt).toLocaleDateString('ar-EG') : '—'}
+                            {rec.completedAt ? formatDate(rec.completedAt) : '—'}
                           </td>
                           <td className="py-2.5 px-4">
                             {rec.status === 'superseded' ? (

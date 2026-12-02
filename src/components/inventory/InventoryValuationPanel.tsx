@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Layers,
@@ -873,7 +874,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                         <td className="py-3 px-4">{a.profileName}</td>
                         <td className="py-3 px-4 font-mono text-purple-300">{a.costingMethod}</td>
                         <td className="py-3 px-4 font-mono text-slate-400">
-                          {new Date(a.assignedAt).toLocaleString('ar-EG')}
+                          {formatDateTime(a.assignedAt)}
                         </td>
                       </tr>
                     ))
@@ -1062,7 +1063,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                   movements.map((m) => (
                     <tr key={m.id} className="hover:bg-slate-800/30">
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-400">
-                        {new Date(m.createdAt).toLocaleString('ar-EG')}
+                        {formatDateTime(m.createdAt)}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-indigo-300">{m.movementType}</td>
                       <td className="py-3 px-4">{m.warehouseNameAr}</td>
@@ -1359,7 +1360,7 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                     reconciliations.map((r) => (
                       <tr key={r.id} className="hover:bg-slate-800/30">
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-400">
-                          {new Date(r.reconciledAt).toLocaleString('ar-EG')}
+                          {formatDateTime(r.reconciledAt)}
                         </td>
                         <td className="py-3 px-4 text-center">
                           {r.status === 'reconciled' ? (

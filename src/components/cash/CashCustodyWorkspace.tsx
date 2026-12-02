@@ -1,3 +1,5 @@
+import { ModalError } from './ModalError.js';
+import { validateCustodyRequest } from './custodyRequestValidation.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Wallet,
@@ -621,6 +623,17 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
   const handleRequestCustody = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!can('custody:request')) return;
+    const requestProblem = validateCustodyRequest({
+      employeeUserId: reqEmployeeUserId,
+      registerId: reqRegisterId,
+      amount: reqAmount,
+      purpose: reqPurpose,
+    });
+    if (requestProblem) {
+      setSuccess(null);
+      setError(requestProblem);
+      return;
+    }
     setActionLoading(true);
     setError(null);
     setSuccess(null);
@@ -1715,6 +1728,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
               </button>
             </div>
             <form onSubmit={handleCreateRegister} className="flex flex-col gap-3">
+              <ModalError message={error} />
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">كود الصندوق *</label>
                 <input
@@ -1810,6 +1824,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
               </button>
             </div>
             <form onSubmit={handleUpdateRegister} className="flex flex-col gap-3">
+              <ModalError message={error} />
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">الاسم بالعربية *</label>
                 <input
@@ -1877,7 +1892,8 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleRequestCustody} className="flex flex-col gap-3">
+            <form onSubmit={handleRequestCustody} noValidate className="flex flex-col gap-3">
+              <ModalError message={error} />
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">الموظف المستلم *</label>
                 <select
@@ -2016,6 +2032,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
               </button>
             </div>
             <form onSubmit={handleRejectSubmit} className="flex flex-col gap-3">
+              <ModalError message={error} />
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">سبب الرفض (5 أحرف على الأقل) *</label>
                 <textarea
@@ -2070,6 +2087,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
             </div>
 
             <form onSubmit={handleSettleSubmit} className="flex flex-col gap-4">
+              <ModalError message={error} />
               <div className="border border-slate-800 rounded-xl p-3 bg-slate-950/60 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-300">بنود المصروفات</span>
@@ -2359,6 +2377,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
             )}
 
             <form onSubmit={handleCreateVoucher} className="flex flex-col gap-3">
+              <ModalError message={error} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">نوع السند *</label>

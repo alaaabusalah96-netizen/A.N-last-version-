@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../lib/displayDate.js';
 import React, { useState, useEffect } from 'react';
 import {
   Calendar,
@@ -393,7 +394,7 @@ export function PeriodsPanel({ companyId, canManage }: PeriodsPanelProps) {
                         <div className="flex flex-col gap-0.5">
                           <span className="flex items-center gap-1 text-slate-300">
                             <Clock className="w-3 h-3 text-slate-400" />
-                            {new Date(period.closedAt).toLocaleString('ar-EG')}
+                            {formatDateTime(period.closedAt)}
                           </span>
                         </div>
                       ) : (
