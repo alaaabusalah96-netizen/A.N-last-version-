@@ -1473,7 +1473,7 @@ async function main() {
     await page.locator('textarea[name="rejectReason"]').fill('قصير');
     await page.locator('button:has-text("تأكيد الرفض")').click();
     await page.waitForTimeout(250);
-    const alertText = (await page.locator('[role="alert"]').textContent()) || '';
+    const alertText = (await page.locator('[data-testid="modal-error"]').textContent()) || '';
     assert(alertText.includes('سبب الرفض مطلوب'), `M4 server error shown verbatim: "${alertText}"`);
     await page.locator('button:has-text("تراجع")').click();
     await page.waitForTimeout(150);
