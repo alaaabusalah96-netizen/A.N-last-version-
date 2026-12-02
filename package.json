@@ -91,6 +91,7 @@
     "test:foundation-gate-close-1": "tsx scripts/verifyFoundationGateClose1.ts",
     "test:accounting-periods-enforce-1": "tsx scripts/verifyAccountingPeriodsEnforce1.ts",
     "test:accounting-periods-harden-1": "tsx scripts/verifyAccountingPeriodsHarden1.ts",
+    "test:accounting-periods-no-overlap-1": "tsx scripts/verifyAccountingPeriodsNoOverlap1.ts",
     "test:c2-http-proof-1": "tsx scripts/verifyC2HttpProof1.ts",
     "test:audit-explicit-tx-1": "tsx scripts/verifyAuditExplicitTx1.ts",
     "test:fix-025-composite-fk-grn-settings-1": "tsx scripts/verifyFix025CompositeFkGrnSettings1.ts",
