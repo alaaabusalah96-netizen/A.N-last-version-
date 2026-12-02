@@ -1284,6 +1284,18 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 {(agingReport?.grandTotal61Plus || 0).toFixed(2)}
               </span>
             </div>
+            <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl" data-testid="ar-aging-credit-card">
+              <span className="text-xs text-cyan-400 font-semibold block mb-1">أرصدة دائنة للعملاء (دفعات مقدمة)</span>
+              <span className="text-xl font-bold font-mono text-cyan-300">
+                {(agingReport?.grandTotalCredit || 0).toFixed(2)}
+              </span>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl" data-testid="ar-aging-net-card">
+              <span className="text-xs text-white font-semibold block mb-1">صافي الذمم (يطابق حساب 1200)</span>
+              <span className="text-xl font-bold font-mono text-white">
+                {(agingReport?.grandTotalNet ?? agingReport?.grandTotalOpen ?? 0).toFixed(2)}
+              </span>
+            </div>
           </div>
 
           {/* Customer Aging Breakdown Table */}
@@ -1303,12 +1315,14 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                     <th className="py-3 px-4 text-center text-amber-400">31 - 60 يوم</th>
                     <th className="py-3 px-4 text-center text-rose-400">أكثر من 60 يوم</th>
                     <th className="py-3 px-4 text-center font-bold text-white">إجمالي الرصيد</th>
+                    <th className="py-3 px-4 text-center text-cyan-400">رصيد دائن</th>
+                    <th className="py-3 px-4 text-center font-bold text-white">الصافي</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 text-slate-200">
                   {(!agingReport?.customerSummaries || agingReport.customerSummaries.length === 0) ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                      <td colSpan={9} className="py-8 text-center text-slate-400">
                         لا توجد مديونيات مفتوحة للعملاء حالياً.
                       </td>
                     </tr>
@@ -1322,6 +1336,8 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                         <td className="py-3 px-4 text-center font-mono tabular-nums text-amber-300">{s.bucket31To60.toFixed(2)}</td>
                         <td className="py-3 px-4 text-center font-mono tabular-nums text-rose-300 font-bold">{s.bucket61Plus.toFixed(2)}</td>
                         <td className="py-3 px-4 text-center font-mono tabular-nums font-bold text-white text-sm">{s.totalOpenAmount.toFixed(2)}</td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums text-cyan-300">{(s.creditBalance || 0).toFixed(2)}</td>
+                        <td className="py-3 px-4 text-center font-mono tabular-nums font-bold text-white text-sm">{(s.netBalance ?? s.totalOpenAmount).toFixed(2)}</td>
                       </tr>
                     ))
                   )}

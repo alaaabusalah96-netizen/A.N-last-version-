@@ -48,6 +48,8 @@ export interface OpsApSupplierSummary {
   supplierNameAr: string;
   invoiceCount: number;
   totalOpenAmount: string;
+  creditBalance: string;
+  netBalance: string;
   bucket0To30: string;
   bucket31To60: string;
   bucket61Plus: string;
@@ -58,6 +60,10 @@ export interface OpsArApAgingSummary {
     openInvoiceCount: number;
     customerCount: number;
     totalOpen: string;
+    /** Customer credit balances (advance / over-collection), positive. */
+    totalCredit: string;
+    /** totalOpen minus totalCredit: reconciles with the AR control account. */
+    totalNet: string;
     bucket0To30: string;
     bucket31To60: string;
     bucket61Plus: string;
@@ -67,6 +73,8 @@ export interface OpsArApAgingSummary {
       customerNameAr: string;
       invoiceCount: number;
       totalOpenAmount: string;
+      creditBalance: string;
+      netBalance: string;
       bucket0To30: string;
       bucket31To60: string;
       bucket61Plus: string;
@@ -76,6 +84,10 @@ export interface OpsArApAgingSummary {
     openInvoiceCount: number;
     supplierCount: number;
     totalOpen: string;
+    /** Supplier credit balances we hold (paid/credited more than invoiced), positive. */
+    totalCredit: string;
+    /** totalOpen minus totalCredit: reconciles with the AP control account. */
+    totalNet: string;
     bucket0To30: string;
     bucket31To60: string;
     bucket61Plus: string;
@@ -226,9 +238,19 @@ export class OperationalReportsService {
       const ar030 = toMinorUnits(arReport.grandTotal0To30, 2);
       const ar3160 = toMinorUnits(arReport.grandTotal31To60, 2);
       const ar61Plus = toMinorUnits(arReport.grandTotal61Plus, 2);
+      const arCreditUnits = toMinorUnits(arReport.grandTotalCredit ?? 0, 2);
+      const arNetUnits = arTotalUnits - arCreditUnits;
 
-      const apOpenOnly = apItems.filter((item) => toMinorUnits(item.remainingOpenAmount, 2) > BigInt(0));
+      // Every open item with a non-zero signed balance: positive = we owe the supplier,
+      // negative = the supplier owes us (credit we hold). Credits are reported, not dropped.
+      const apRelevant = apItems.filter(
+        (item) => toMinorUnits(item.signedBalance ?? item.remainingOpenAmount, 2) !== BigInt(0)
+      );
+      const apOpenOnly = apRelevant.filter(
+        (item) => toMinorUnits(item.signedBalance ?? item.remainingOpenAmount, 2) > BigInt(0)
+      );
       let apTotalUnits = BigInt(0);
+      let apCreditUnits = BigInt(0);
       let ap030 = BigInt(0);
       let ap3160 = BigInt(0);
       let ap61Plus = BigInt(0);
@@ -241,14 +263,18 @@ export class OperationalReportsService {
           supplierNameAr: string;
           invoiceCount: number;
           total: bigint;
+          credit: bigint;
           b030: bigint;
           b3160: bigint;
           b61: bigint;
         }
       >();
 
-      for (const item of apOpenOnly) {
-        const remUnits = toMinorUnits(item.remainingOpenAmount, 2);
+      for (const item of apRelevant) {
+        const signedUnits = toMinorUnits(item.signedBalance ?? item.remainingOpenAmount, 2);
+        const isCredit = signedUnits < BigInt(0);
+        const remUnits = isCredit ? BigInt(0) : signedUnits;
+        if (isCredit) apCreditUnits += -signedUnits;
         apTotalUnits += remUnits;
 
         let entry = supplierAcc.get(item.supplierId);
@@ -259,6 +285,7 @@ export class OperationalReportsService {
             supplierNameAr: item.supplierNameAr,
             invoiceCount: 0,
             total: BigInt(0),
+            credit: BigInt(0),
             b030: BigInt(0),
             b3160: BigInt(0),
             b61: BigInt(0),
@@ -268,8 +295,11 @@ export class OperationalReportsService {
 
         entry.invoiceCount++;
         entry.total += remUnits;
+        if (isCredit) entry.credit += -signedUnits;
 
-        if (item.agingDays > 60) {
+        if (isCredit) {
+          // A credit has no aging bucket: it is not overdue debt.
+        } else if (item.agingDays > 60) {
           ap61Plus += remUnits;
           entry.b61 += remUnits;
         } else if (item.agingDays > 30) {
@@ -287,6 +317,8 @@ export class OperationalReportsService {
         supplierNameAr: s.supplierNameAr,
         invoiceCount: s.invoiceCount,
         totalOpenAmount: fromMinorUnits(s.total, 2),
+        creditBalance: fromMinorUnits(s.credit, 2),
+        netBalance: fromMinorUnits(s.total - s.credit, 2),
         bucket0To30: fromMinorUnits(s.b030, 2),
         bucket31To60: fromMinorUnits(s.b3160, 2),
         bucket61Plus: fromMinorUnits(s.b61, 2),
@@ -297,6 +329,8 @@ export class OperationalReportsService {
           openInvoiceCount: arReport.items.length,
           customerCount: arReport.customerSummaries.length,
           totalOpen: fromMinorUnits(arTotalUnits, 2),
+          totalCredit: fromMinorUnits(arCreditUnits, 2),
+          totalNet: fromMinorUnits(arNetUnits, 2),
           bucket0To30: fromMinorUnits(ar030, 2),
           bucket31To60: fromMinorUnits(ar3160, 2),
           bucket61Plus: fromMinorUnits(ar61Plus, 2),
@@ -306,6 +340,8 @@ export class OperationalReportsService {
             customerNameAr: c.customerNameAr,
             invoiceCount: c.invoiceCount,
             totalOpenAmount: fromMinorUnits(toMinorUnits(c.totalOpenAmount, 2), 2),
+            creditBalance: fromMinorUnits(toMinorUnits(c.creditBalance ?? 0, 2), 2),
+            netBalance: fromMinorUnits(toMinorUnits(c.netBalance ?? c.totalOpenAmount, 2), 2),
             bucket0To30: fromMinorUnits(toMinorUnits(c.bucket0To30, 2), 2),
             bucket31To60: fromMinorUnits(toMinorUnits(c.bucket31To60, 2), 2),
             bucket61Plus: fromMinorUnits(toMinorUnits(c.bucket61Plus, 2), 2),
@@ -315,6 +351,8 @@ export class OperationalReportsService {
           openInvoiceCount: apOpenOnly.length,
           supplierCount: suppliers.length,
           totalOpen: fromMinorUnits(apTotalUnits, 2),
+          totalCredit: fromMinorUnits(apCreditUnits, 2),
+          totalNet: fromMinorUnits(apTotalUnits - apCreditUnits, 2),
           bucket0To30: fromMinorUnits(ap030, 2),
           bucket31To60: fromMinorUnits(ap3160, 2),
           bucket61Plus: fromMinorUnits(ap61Plus, 2),
@@ -322,7 +360,7 @@ export class OperationalReportsService {
           receivedNotInvoiced: fromMinorUnits(grniUnits, 2),
           receivedNotInvoicedAccountCode: grniCode,
         },
-        netReceivablesMinusPayables: fromMinorUnits(arTotalUnits - apTotalUnits, 2),
+        netReceivablesMinusPayables: fromMinorUnits(arNetUnits - (apTotalUnits - apCreditUnits), 2),
       };
     };
 

@@ -1,0 +1,120 @@
+import { describe, it, expect, vi } from 'vitest';
+import { ArAgingService } from '../arAgingService.js';
+
+const COMP_ID = '11111111-1111-4111-8111-111111111111';
+const CUST_DEBIT = '22222222-2222-4222-8222-222222222222';
+const CUST_CREDIT = '33333333-3333-4333-8333-333333333333';
+
+/**
+ * QA-M3-01: the AR aging report must reconcile with the AR control account, so a customer
+ * whose posted balance is a credit (fully collected invoice later fully returned) has to appear
+ * with a negative balance instead of being dropped by a `remaining > 0` filter.
+ */
+describe('ArAgingService — credit balances reconcile with the AR control account', () => {
+  it('shows credit-only customers as negative and nets them into the grand total', async () => {
+    const executor = {
+      query: vi.fn().mockResolvedValue({
+        rows: [
+          {
+            invoiceId: 'inv-1',
+            invoiceNo: 'SINV-00001',
+            invoiceDate: '2026-11-10',
+            dueDate: '2026-11-10',
+            customerId: CUST_DEBIT,
+            customerCode: 'CUST-01',
+            customerNameAr: 'عميل النور',
+            invoiceTotal: '500',
+            collectedAmount: '200',
+            remainingOpenAmount: '300',
+            agingDays: 6,
+          },
+          {
+            invoiceId: 'inv-2',
+            invoiceNo: 'SINV-00002',
+            invoiceDate: '2026-10-01',
+            dueDate: '2026-10-01',
+            customerId: CUST_CREDIT,
+            customerCode: 'CUST-02',
+            customerNameAr: 'عميل الشرق',
+            invoiceTotal: '777.77',
+            collectedAmount: '777.77',
+            remainingOpenAmount: '-777.77',
+            agingDays: 20,
+          },
+        ],
+      }),
+    } as any;
+
+    const report = await new ArAgingService().getAgingReport(COMP_ID, executor);
+
+    expect(report.grandTotalOpen).toBe(300);
+    expect(report.grandTotalCredit).toBe(777.77);
+    expect(report.grandTotalNet).toBe(-477.77);
+
+    const creditRow = report.items.find((i) => i.customerId === CUST_CREDIT);
+    expect(creditRow).toBeDefined();
+    expect(creditRow!.bucket).toBe('credit');
+    expect(creditRow!.remainingOpenAmount).toBe(0);
+    expect(creditRow!.creditAmount).toBe(777.77);
+    expect(creditRow!.signedOpenAmount).toBe(-777.77);
+
+    const creditCustomer = report.customerSummaries.find((c) => c.customerId === CUST_CREDIT);
+    expect(creditCustomer).toBeDefined();
+    expect(creditCustomer!.totalOpenAmount).toBe(0);
+    expect(creditCustomer!.creditBalance).toBe(777.77);
+    expect(creditCustomer!.netBalance).toBe(-777.77);
+    expect(creditCustomer!.bucket0To30).toBe(0);
+
+    const debitCustomer = report.customerSummaries.find((c) => c.customerId === CUST_DEBIT);
+    expect(debitCustomer!.netBalance).toBe(300);
+    expect(debitCustomer!.creditBalance).toBe(0);
+  });
+
+  it('keeps the customer credit inside the aging buckets when the invoice still has an open part', async () => {
+    const executor = {
+      query: vi.fn().mockResolvedValue({
+        rows: [
+          {
+            invoiceId: 'inv-3',
+            invoiceNo: 'SINV-00003',
+            invoiceDate: '2026-09-01',
+            dueDate: '2026-09-01',
+            customerId: CUST_DEBIT,
+            customerCode: 'CUST-01',
+            customerNameAr: 'عميل النور',
+            invoiceTotal: '1000',
+            collectedAmount: '100',
+            remainingOpenAmount: '900',
+            agingDays: 92,
+          },
+          {
+            invoiceId: 'inv-4',
+            invoiceNo: 'SINV-00004',
+            invoiceDate: '2026-11-01',
+            dueDate: '2026-11-01',
+            customerId: CUST_DEBIT,
+            customerCode: 'CUST-01',
+            customerNameAr: 'عميل النور',
+            invoiceTotal: '200',
+            collectedAmount: '200',
+            remainingOpenAmount: '-200',
+            agingDays: 31,
+          },
+        ],
+      }),
+    } as any;
+
+    const report = await new ArAgingService().getAgingReport(COMP_ID, executor);
+
+    expect(report.grandTotal61Plus).toBe(900);
+    expect(report.grandTotal31To60).toBe(0);
+    expect(report.grandTotalCredit).toBe(200);
+    expect(report.grandTotalNet).toBe(700);
+
+    const summary = report.customerSummaries.find((c) => c.customerId === CUST_DEBIT)!;
+    expect(summary.totalOpenAmount).toBe(900);
+    expect(summary.creditBalance).toBe(200);
+    expect(summary.netBalance).toBe(700);
+    expect(summary.bucket61Plus).toBe(900);
+  });
+});

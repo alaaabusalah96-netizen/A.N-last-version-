@@ -139,6 +139,18 @@ async function runSmoke() {
       throw new Error(`Company creation failed with status ${compRes.status}: ${JSON.stringify(compData)}`);
     }
 
+    const seededPeriodsRes = await jar.fetch(
+      `${baseUrl}/api/accounting/periods?companyId=${encodeURIComponent(companyId)}`,
+      { method: 'GET' }
+    );
+    const seededPeriodsData = await seededPeriodsRes.json();
+    const seededPeriods: any[] = seededPeriodsData.periods || [];
+    await check(
+      'T2b: company creation seeds the fiscal year periods in the same transaction',
+      seededPeriodsRes.status === 200 && seededPeriods.length >= 12 && seededPeriods.every((p: any) => p.isClosed === false),
+      `${seededPeriods.length} period(s)`
+    );
+
     // Step 3: Create open accounting period covering current UTC month
     const now = new Date();
     const year = now.getUTCFullYear();
@@ -159,9 +171,25 @@ async function runSmoke() {
       }),
     });
     const periodData = await periodRes.json();
+    // Company creation now seeds the fiscal year's periods in the same transaction, so the
+    // smoke month may already exist and be open. Either way the entry date needs an open period.
+    let periodReady = periodRes.status === 201 && periodData.period?.isClosed === false;
+    let periodDetail = `POST ${periodRes.status}`;
+    if (!periodReady) {
+      const listRes = await jar.fetch(
+        `${baseUrl}/api/accounting/periods?companyId=${encodeURIComponent(companyId)}`,
+        { method: 'GET' }
+      );
+      const listData = await listRes.json();
+      const periods: any[] = listData.periods || [];
+      const existing = periods.find((p: any) => p.code === `${year}-${month}`);
+      periodReady = listRes.status === 200 && Boolean(existing) && existing.isClosed === false;
+      periodDetail = `POST ${periodRes.status} (${periodData?.code ?? 'no code'}), existing period ${existing ? `open=${existing.isClosed === false}` : 'missing'}`;
+    }
     await check(
-      'T3: POST /api/accounting/periods opens accounting period for smoke entry date',
-      periodRes.status === 201 && periodData.period?.isClosed === false
+      'T3: an open accounting period covers the smoke entry date',
+      periodReady,
+      periodDetail
     );
 
     // Step 4: Seed default COA via POST /api/accounting/accounts/seed-default

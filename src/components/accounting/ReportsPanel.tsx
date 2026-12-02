@@ -679,10 +679,18 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">إجمالي الذمم المدينة (العملاء - AR)</div>
                   <div className="font-mono tabular-nums font-bold text-emerald-400 text-sm">{opsAgingData.ar.totalOpen}</div>
+                  <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-credit-net-line">
+                    أرصدة دائنة للعملاء: <span className="font-mono tabular-nums text-cyan-300">{opsAgingData.ar.totalCredit ?? '0.00'}</span>
+                    {' · '}الصافي المطابق لحساب 1200: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.totalNet ?? opsAgingData.ar.totalOpen}</span>
+                  </div>
                 </div>
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">إجمالي الذمم الدائنة (الموردون - AP)</div>
                   <div className="font-mono tabular-nums font-bold text-rose-400 text-sm">{opsAgingData.ap.totalOpen}</div>
+                  <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-credit-net-line">
+                    أرصدة دائنة لنا عند الموردين: <span className="font-mono tabular-nums text-cyan-300">{opsAgingData.ap.totalCredit ?? '0.00'}</span>
+                    {' · '}الصافي المطابق لحساب 2100: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.totalNet ?? opsAgingData.ap.totalOpen}</span>
+                  </div>
                 </div>
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">صافي الذمم (AR - AP)</div>
@@ -702,11 +710,13 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                         <th className="py-2 px-3">31 - 60 يوم</th>
                         <th className="py-2 px-3">61+ يوم</th>
                         <th className="py-2 px-3">الإجمالي</th>
+                        <th className="py-2 px-3">رصيد دائن</th>
+                        <th className="py-2 px-3">الصافي</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-200">
                       {(opsAgingData.ar.customers || []).length === 0 ? (
-                        <tr><td colSpan={6} className="py-4 text-center text-slate-400">لا توجد مستحقات عملاء مفتوحة</td></tr>
+                        <tr><td colSpan={8} className="py-4 text-center text-slate-400">لا توجد مستحقات عملاء مفتوحة</td></tr>
                       ) : opsAgingData.ar.customers.map((c: any) => (
                         <tr key={c.customerId}>
                           <td className="py-2 px-3">{c.customerCode} - {c.customerNameAr}</td>
@@ -715,6 +725,8 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                           <td className="py-2 px-3 font-mono tabular-nums text-amber-400">{c.bucket31To60}</td>
                           <td className="py-2 px-3 font-mono tabular-nums text-rose-400">{c.bucket61Plus}</td>
                           <td className="py-2 px-3 font-mono tabular-nums font-bold text-white">{c.totalOpenAmount}</td>
+                          <td className="py-2 px-3 font-mono tabular-nums text-cyan-300">{c.creditBalance ?? '0.00'}</td>
+                          <td className="py-2 px-3 font-mono tabular-nums font-bold text-white">{c.netBalance ?? c.totalOpenAmount}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -734,11 +746,13 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                         <th className="py-2 px-3">31 - 60 يوم</th>
                         <th className="py-2 px-3">61+ يوم</th>
                         <th className="py-2 px-3">الإجمالي</th>
+                        <th className="py-2 px-3">رصيد دائن لنا</th>
+                        <th className="py-2 px-3">الصافي</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-200">
                       {(opsAgingData.ap.suppliers || []).length === 0 ? (
-                        <tr><td colSpan={6} className="py-4 text-center text-slate-400">لا توجد مستحقات موردين مفتوحة</td></tr>
+                        <tr><td colSpan={8} className="py-4 text-center text-slate-400">لا توجد مستحقات موردين مفتوحة</td></tr>
                       ) : opsAgingData.ap.suppliers.map((s: any) => (
                         <tr key={s.supplierId}>
                           <td className="py-2 px-3">{s.supplierCode} - {s.supplierNameAr}</td>
@@ -747,6 +761,8 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                           <td className="py-2 px-3 font-mono tabular-nums text-amber-400">{s.bucket31To60}</td>
                           <td className="py-2 px-3 font-mono tabular-nums text-rose-400">{s.bucket61Plus}</td>
                           <td className="py-2 px-3 font-mono tabular-nums font-bold text-white">{s.totalOpenAmount}</td>
+                          <td className="py-2 px-3 font-mono tabular-nums text-cyan-300">{s.creditBalance ?? '0.00'}</td>
+                          <td className="py-2 px-3 font-mono tabular-nums font-bold text-white">{s.netBalance ?? s.totalOpenAmount}</td>
                         </tr>
                       ))}
                     </tbody>

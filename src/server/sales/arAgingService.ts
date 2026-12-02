@@ -23,7 +23,7 @@ export class ArAgingService {
           i.total_amount as "invoiceTotal",
           COALESCE(col.total, 0) as "collectedAmount",
           COALESCE(ret.total, 0) as "returnedAmount",
-          GREATEST(0, ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2)) as "remainingOpenAmount",
+          ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
           GREATEST(0, ($2::date - COALESCE(i.due_date, i.invoice_date)))::int as "agingDays"
         FROM sales_invoices i
         INNER JOIN sales_customers c ON c.id = i.customer_id AND c.company_id = i.company_id
@@ -39,7 +39,7 @@ export class ArAgingService {
           GROUP BY invoice_id
         ) ret ON ret.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted'
-          AND ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) > 0
+          AND ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
         ORDER BY "agingDays" DESC, i.invoice_date ASC
       `;
 
@@ -52,13 +52,19 @@ export class ArAgingService {
       let grandTotal0To30 = 0;
       let grandTotal31To60 = 0;
       let grandTotal61Plus = 0;
+      let grandTotalCredit = 0;
 
       for (const row of res.rows) {
-        const remainingOpen = parseFloat(row.remainingOpenAmount || '0');
+        const signedOpen = Math.round(parseFloat(row.remainingOpenAmount || '0') * 100) / 100;
+        const remainingOpen = signedOpen > 0 ? signedOpen : 0;
+        const creditAmount = signedOpen < 0 ? Math.abs(signedOpen) : 0;
         const agingDays = parseInt(row.agingDays, 10) || 0;
 
-        let bucket: '0-30' | '31-60' | '61+' = '0-30';
-        if (agingDays > 60) {
+        let bucket: '0-30' | '31-60' | '61+' | 'credit' = '0-30';
+        if (creditAmount > 0) {
+          bucket = 'credit';
+          grandTotalCredit += creditAmount;
+        } else if (agingDays > 60) {
           bucket = '61+';
           grandTotal61Plus += remainingOpen;
         } else if (agingDays > 30) {
@@ -82,6 +88,8 @@ export class ArAgingService {
           invoiceTotal: parseFloat(row.invoiceTotal || '0'),
           collectedAmount: parseFloat(row.collectedAmount || '0'),
           remainingOpenAmount: remainingOpen,
+          signedOpenAmount: signedOpen,
+          creditAmount,
           agingDays,
           bucket,
         };
@@ -94,6 +102,8 @@ export class ArAgingService {
             customerCode: row.customerCode,
             customerNameAr: row.customerNameAr,
             totalOpenAmount: 0,
+            creditBalance: 0,
+            netBalance: 0,
             bucket0To30: 0,
             bucket31To60: 0,
             bucket61Plus: 0,
@@ -103,19 +113,33 @@ export class ArAgingService {
         }
 
         summary.totalOpenAmount += remainingOpen;
+        summary.creditBalance += creditAmount;
         summary.invoiceCount += 1;
         if (bucket === '0-30') summary.bucket0To30 += remainingOpen;
         else if (bucket === '31-60') summary.bucket31To60 += remainingOpen;
-        else summary.bucket61Plus += remainingOpen;
+        else if (bucket === '61+') summary.bucket61Plus += remainingOpen;
       }
+
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+      const customerSummaries = Array.from(customerMap.values()).map((c) => ({
+        ...c,
+        totalOpenAmount: round2(c.totalOpenAmount),
+        creditBalance: round2(c.creditBalance),
+        netBalance: round2(c.totalOpenAmount - c.creditBalance),
+        bucket0To30: round2(c.bucket0To30),
+        bucket31To60: round2(c.bucket31To60),
+        bucket61Plus: round2(c.bucket61Plus),
+      }));
 
       return {
         items,
-        customerSummaries: Array.from(customerMap.values()),
-        grandTotalOpen: Math.round(grandTotalOpen * 100) / 100,
-        grandTotal0To30: Math.round(grandTotal0To30 * 100) / 100,
-        grandTotal31To60: Math.round(grandTotal31To60 * 100) / 100,
-        grandTotal61Plus: Math.round(grandTotal61Plus * 100) / 100,
+        customerSummaries,
+        grandTotalOpen: round2(grandTotalOpen),
+        grandTotal0To30: round2(grandTotal0To30),
+        grandTotal31To60: round2(grandTotal31To60),
+        grandTotal61Plus: round2(grandTotal61Plus),
+        grandTotalCredit: round2(grandTotalCredit),
+        grandTotalNet: round2(grandTotalOpen - grandTotalCredit),
       };
     };
 

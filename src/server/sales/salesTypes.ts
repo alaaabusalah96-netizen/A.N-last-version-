@@ -304,9 +304,14 @@ export interface ArAgingItem {
   customerNameAr: string;
   invoiceTotal: number;
   collectedAmount: number;
+  /** Positive open amount of the invoice; 0 when the invoice carries a credit balance. */
   remainingOpenAmount: number;
+  /** Signed balance: negative when the customer is owed money (over-collected or fully returned). */
+  signedOpenAmount: number;
+  /** Absolute value of a credit balance, 0 for open invoices. */
+  creditAmount: number;
   agingDays: number;
-  bucket: '0-30' | '31-60' | '61+';
+  bucket: '0-30' | '31-60' | '61+' | 'credit';
 }
 
 export interface ArCustomerAgingSummary {
@@ -314,6 +319,10 @@ export interface ArCustomerAgingSummary {
   customerCode: string;
   customerNameAr: string;
   totalOpenAmount: number;
+  /** Customer credit (advance / over-collection) shown as a positive number. */
+  creditBalance: number;
+  /** totalOpenAmount minus creditBalance: the balance the AR control account must show. */
+  netBalance: number;
   bucket0To30: number;
   bucket31To60: number;
   bucket61Plus: number;
@@ -327,4 +336,8 @@ export interface ArAgingReport {
   grandTotal0To30: number;
   grandTotal31To60: number;
   grandTotal61Plus: number;
+  /** Sum of customer credit balances, positive. */
+  grandTotalCredit: number;
+  /** grandTotalOpen minus grandTotalCredit: reconciles with the AR control account balance. */
+  grandTotalNet: number;
 }
