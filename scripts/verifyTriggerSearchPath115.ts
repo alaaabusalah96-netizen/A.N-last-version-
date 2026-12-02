@@ -41,7 +41,7 @@ async function updateLineRejected(client: pg.Client, sp: string): Promise<boolea
 async function main() {
   const url = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
   if (!url) {
-    blocked('115 search_path shadowing proof', 'no MIGRATION_DATABASE_URL / DATABASE_URL');
+    blocked('115 search_path shadowing proof: no MIGRATION_DATABASE_URL / DATABASE_URL');
     summary();
     return;
   }
