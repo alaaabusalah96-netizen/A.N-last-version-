@@ -7,6 +7,7 @@ import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
+import { SalesDeliveryService, defaultSalesDeliveryService } from './salesDeliveryService.js';
 import { computeSalesInvoiceTotals } from './salesInvoiceRepository.js';
 import { JournalRepository, defaultJournalRepository } from '../accounting/journalRepository.js';
 import { JournalService, defaultJournalService } from '../accounting/journalService.js';
@@ -49,7 +50,8 @@ export class SalesInvoiceService {
     private customerRepo: CustomerRepository = defaultCustomerRepository,
     private journalRepo: JournalRepository = defaultJournalRepository,
     private journalService: JournalService = defaultJournalService,
-    private auditService: AuditService = defaultAuditService
+    private auditService: AuditService = defaultAuditService,
+    private deliveryService: SalesDeliveryService = defaultSalesDeliveryService
   ) {}
 
   async listInvoices(companyId: string): Promise<SalesInvoice[]> {
@@ -84,6 +86,16 @@ export class SalesInvoiceService {
       const customer = await this.customerRepo.findById(companyId, input.customerId, tx);
       if (!customer || !customer.isActive) {
         throw new ValidationError('العميل غير موجود أو غير نشط');
+      }
+
+      if (input.warehouseId) {
+        const whRes = await tx.query<any>(
+          `SELECT id, is_active FROM inv_warehouses WHERE company_id = $1 AND id = $2`,
+          [companyId, input.warehouseId]
+        );
+        if (whRes.rows.length === 0 || whRes.rows[0].is_active === false) {
+          throw new ValidationError('المستودع غير موجود أو غير نشط');
+        }
       }
 
       if (input.deliveryId) {
@@ -464,6 +476,55 @@ export class SalesInvoiceService {
           throw new ValidationError(
             `تجاوز حد الائتمان للعميل: الحد المسموح ${creditLimit.toFixed(2)}، الرصيد المفتوح ${openTotal.toFixed(2)}، قيمة الفاتورة ${Number(invoice.totalAmount).toFixed(2)}، الإجمالي ${exposure.toFixed(2)}. لا يمكن ترحيل الفاتورة قبل تحصيل مبلغ أو رفع حد الائتمان من بيانات العميل.`
           );
+        }
+      }
+
+      // QA-M3-02: an invoice line with no delivery line used to post revenue with no stock movement and
+      // no COGS. Every item in this schema is a stock item, so a direct invoice must leave through a
+      // delivery note: create and post it inside this transaction, then link the invoice lines to it.
+      // The COGS block below then runs unchanged.
+      const directLines = invoice.lines.filter((l: any) => !l.deliveryLineId);
+      if (directLines.length > 0) {
+        let warehouseId = (invoice as any).warehouseId || '';
+        if (!warehouseId) {
+          const whRes = await tx.query<any>(
+            `SELECT id FROM inv_warehouses WHERE company_id = $1 AND is_active = true ORDER BY created_at ASC LIMIT 2`,
+            [companyId]
+          );
+          if (whRes.rows.length === 1) warehouseId = whRes.rows[0].id;
+        }
+        if (!warehouseId) {
+          throw new ValidationError(
+            'الفاتورة تحتوي بنودًا مخزنية بدون إذن تسليم. اختر المستودع الذي تخرج منه البضاعة ثم أعد الترحيل، أو أنشئ إذن تسليم واربط الفاتورة به. لا يمكن ترحيل إيراد بدون خصم مخزون وتكلفة.'
+          );
+        }
+        const note = await this.deliveryService.createDelivery(
+          companyId,
+          {
+            orgUnitId: (invoice as any).orgUnitId ?? null,
+            customerId: invoice.customerId,
+            warehouseId,
+            deliveryDate: invoice.invoiceDate,
+            memo: 'إذن تسليم تلقائي لفاتورة مبيعات مباشرة',
+            lines: directLines.map((l: any) => ({
+              itemId: l.itemId,
+              qty: Number(l.qty),
+              unitPrice: Number(l.unitPrice),
+            })),
+          },
+          actorUserId,
+          tx
+        );
+        const postedNote = await this.deliveryService.postDelivery(companyId, note.id, actorUserId, tx);
+        const noteLines: any[] = (postedNote as any)?.lines || (note as any)?.lines || [];
+        for (let i = 0; i < directLines.length; i++) {
+          const invoiceLine = directLines[i];
+          const deliveryLine = noteLines[i];
+          if (!deliveryLine?.id) {
+            throw new ValidationError('تعذر ربط بنود الفاتورة بإذن التسليم التلقائي. لم يتم ترحيل الفاتورة.');
+          }
+          await this.invoiceRepo.linkLineToDelivery(companyId, invoiceLine.id, deliveryLine.id, tx);
+          invoiceLine.deliveryLineId = deliveryLine.id;
         }
       }
 

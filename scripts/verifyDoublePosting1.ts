@@ -7,6 +7,11 @@ import { defaultPeriodService } from '../src/server/accounting/periodService.js'
 import { defaultCustomerService } from '../src/server/sales/customerService.js';
 import { defaultItemService } from '../src/server/inventory/itemService.js';
 import { defaultSalesInvoiceService as inv } from '../src/server/sales/salesInvoiceService.js';
+import { defaultSupplierService } from '../src/server/purchasing/supplierService.js';
+import { defaultWarehouseService } from '../src/server/inventory/warehouseService.js';
+import { defaultGrnService } from '../src/server/purchasing/grnService.js';
+import { defaultCompanySettingsRepository } from '../src/server/org/companySettingsRepository.js';
+import { ensureTestCostingProfile } from './helpers/ensureTestCostingProfile.js';
 import { closeAllExecutors } from '../src/server/db/index.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 
@@ -30,19 +35,28 @@ async function main() {
   const cust = await defaultCustomerService.createCustomer(cid, { code: 'C-DPG', nameAr: 'عميل' } as any, actor);
   const item = await defaultItemService.createItem(cid, { code: 'I-DPG', nameAr: 'صنف', uom: 'قطعة' }, actor);
   const today = `${y}-${m}-${String(now.getUTCDate()).padStart(2, '0')}`;
-  const draft = await inv.createInvoice(cid, { customerId: cust.id, invoiceDate: today, lines: [{ itemId: item.id, qty: 2, unitPrice: 100, taxRate: 0 }] }, actor);
+  // QA-M3-02: a direct invoice ships from a chosen warehouse, so the item needs stock there
+  const clr = await defaultAccountService.createAccount(cid, { code: '2120', nameAr: 'مشتريات معلقة', accountType: 'liability', isPostable: true }, actor);
+  const invAcc = (await defaultAccountService.listAccounts(cid) as any[]).find((a: any) => a.code === '1300');
+  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: invAcc.id, purchasesClearingAccountId: clr.id, cogsAccountId: ((await defaultAccountService.listAccounts(cid)) as any[]).find((a: any) => a.code === '5000').id } as any, actor);
+  const sup = await defaultSupplierService.createSupplier(cid, { code: 'S-DPG', nameAr: 'مورد' }, actor);
+  const wh = await defaultWarehouseService.createWarehouse(cid, { code: 'W-DPG', nameAr: 'مستودع' }, actor);
+  await ensureTestCostingProfile(cid, [item.id], actor);
+  const grn = await defaultGrnService.createGrn(cid, { supplierId: sup.id, warehouseId: wh.id, lines: [{ itemId: item.id, qty: 10, unitCost: 60 }] }, actor);
+  await defaultGrnService.postGrn(cid, grn.id, actor);
+  const draft = await inv.createInvoice(cid, { customerId: cust.id, warehouseId: wh.id, invoiceDate: today, lines: [{ itemId: item.id, qty: 2, unitPrice: 100, taxRate: 0 }] }, actor);
 
   const posts = await Promise.allSettled([inv.postInvoice(cid, draft.id, actor), inv.postInvoice(cid, draft.id, actor), inv.postInvoice(cid, draft.id, actor)]);
-  await check('P1: 3 concurrent posts of one invoice -> exactly 1 succeeds', posts.filter((p) => p.status === 'fulfilled').length === 1, posts.map((p) => p.status).join(','));
+  await check('P1: 3 concurrent posts of one invoice -> exactly 1 succeeds', posts.filter((p) => p.status === 'fulfilled').length === 1, posts.map((p) => p.status === 'rejected' ? 'rejected:' + String((p as any).reason?.message).slice(0, 120) : p.status).join(','));
 
   const after = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT status, total_amount::text AS total FROM sales_invoices WHERE company_id = $1 AND id = $2', [cid, draft.id])).rows[0]);
   await check('P2: the invoice ends up posted once', after.status === 'posted', `status=${after.status}`);
 
-  const ledger = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT COALESCE(SUM(l.debit),0)::text AS debit, count(*)::int AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE l.company_id = $1', [cid])).rows[0]);
-  await check('P3: the ledger holds exactly one set of entries (debits equal the invoice total)', Number(ledger.debit) === Number(after.total), `debit=${ledger.debit} total=${after.total} lines=${ledger.n}`);
+  const ledger = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT COALESCE(SUM(l.debit),0)::text AS debit, count(*)::int AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE l.company_id = $1 AND l.entry_id = (SELECT journal_entry_id FROM sales_invoices WHERE company_id = $1 AND id = $2)', [cid, draft.id])).rows[0]);
+  await check('P3: the ledger holds exactly one set of invoice-entry lines (AR=total + COGS 2x60, 4 lines)', Number(ledger.debit) === Number(after.total) + 120 && ledger.n === 4, `debit=${ledger.debit} total=${after.total} lines=${ledger.n}`);
 
   const entries = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT count(*)::int AS n FROM journal_entries WHERE company_id = $1', [cid])).rows[0].n);
-  await check('P4: only one journal entry document exists for the posting', Number(entries) === 1, `entries=${entries}`);
+  await check('P4: only one journal entry document exists for the posting', Number(entries) === 2, `(1 GRN + 1 invoice posting) entries=${entries}`);
 
   console.log('[verify:double-posting] done');
   await closeAllExecutors();

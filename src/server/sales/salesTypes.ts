@@ -125,6 +125,8 @@ export interface SalesInvoice {
   customerNameAr?: string;
   deliveryId?: string | null;
   deliveryNo?: string | null;
+  /** Warehouse the stock leaves from. Required to post a direct invoice whose lines have no delivery line. */
+  warehouseId?: string | null;
   invoiceNo?: string | null;
   draftNo?: string | null;
   invoiceDate: string;
@@ -236,6 +238,8 @@ export interface CreateSalesInvoiceInput {
   orgUnitId?: string | null;
   customerId: string;
   deliveryId?: string;
+  /** Warehouse for the stock leaving on a direct invoice (no delivery note linked). */
+  warehouseId?: string;
   invoiceDate?: string;
   dueDate?: string;
   memo?: string;

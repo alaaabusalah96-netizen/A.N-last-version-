@@ -254,15 +254,15 @@ salesRoutes.post(
     const user = req.user!;
     const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
-    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'deliveryId', 'invoiceDate', 'dueDate', 'memo', 'lines', 'orgUnitId'], 'الفاتورة');
+    assertOnlyKnownFields(req.body || {}, ['companyId', 'customerId', 'deliveryId', 'warehouseId', 'invoiceDate', 'dueDate', 'memo', 'lines', 'orgUnitId'], 'الفاتورة');
     for (const l of Array.isArray(req.body?.lines) ? req.body.lines : []) {
       assertOnlyKnownFields(l || {}, ['itemId', 'deliveryLineId', 'qty', 'unitPrice', 'taxRate', 'discountRate'], 'بند الفاتورة');
     }
-    const { customerId, deliveryId, invoiceDate, dueDate, memo, lines } = req.body || {};
+    const { customerId, deliveryId, warehouseId, invoiceDate, dueDate, memo, lines } = req.body || {};
     const invoice = await defaultSalesInvoiceService.createInvoice(
       companyId,
       {
-        orgUnitId: (req.body && req.body.orgUnitId) || null, customerId, deliveryId, invoiceDate, dueDate, memo, lines },
+        orgUnitId: (req.body && req.body.orgUnitId) || null, customerId, deliveryId, warehouseId, invoiceDate, dueDate, memo, lines },
       user.id
     );
     return res.status(201).json({ status: 'ok', invoice });

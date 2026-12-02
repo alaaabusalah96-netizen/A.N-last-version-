@@ -38,7 +38,12 @@ export class SalesDeliveryService {
     return note;
   }
 
-  async createDelivery(companyId: string, input: CreateDeliveryInput, actorUserId?: string): Promise<SalesDeliveryNote> {
+  async createDelivery(
+    companyId: string,
+    input: CreateDeliveryInput,
+    actorUserId?: string,
+    customExecutor?: DbExecutor
+  ): Promise<SalesDeliveryNote> {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!input.customerId) throw new ValidationError('العميل مطلوب');
     if (!input.warehouseId) throw new ValidationError('المستودع مطلوب');
@@ -48,7 +53,7 @@ export class SalesDeliveryService {
     }
     const validatedDeliveryDate = assertOptionalCalendarDate(input.deliveryDate, 'تاريخ التسليم');
 
-    return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
+    const runCreate = async (tx: DbExecutor) => {
       const customer = await this.customerRepo.findById(companyId, input.customerId, tx);
       if (!customer || !customer.isActive) {
         throw new ValidationError('العميل غير موجود أو غير نشط');
@@ -94,14 +99,22 @@ export class SalesDeliveryService {
       );
 
       return created;
-    });
+    };
+
+    if (customExecutor) return await runCreate(customExecutor);
+    return await withTenantTransaction(companyId, runCreate);
   }
 
-  async postDelivery(companyId: string, id: string, actorUserId?: string): Promise<SalesDeliveryNote> {
+  async postDelivery(
+    companyId: string,
+    id: string,
+    actorUserId?: string,
+    customExecutor?: DbExecutor
+  ): Promise<SalesDeliveryNote> {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!id) throw new ValidationError('id is required');
 
-    return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
+    const runPost = async (tx: DbExecutor) => {
       const locked = await this.deliveryRepo.findByIdForUpdate(companyId, id, tx);
       if (!locked) {
         throw new NotFoundError('إذن التسليم غير موجود');
@@ -214,7 +227,10 @@ export class SalesDeliveryService {
 
       const posted = await this.deliveryRepo.findById(companyId, id, tx);
       return posted!;
-    });
+    };
+
+    if (customExecutor) return await runPost(customExecutor);
+    return await withTenantTransaction(companyId, runPost);
   }
 
   async deleteDelivery(companyId: string, id: string, actorUserId?: string): Promise<boolean> {

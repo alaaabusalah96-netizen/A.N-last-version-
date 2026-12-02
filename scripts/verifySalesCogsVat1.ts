@@ -258,7 +258,7 @@ async function run() {
       taxAmount: 0,
       totalAmount: 1000,
       status: 'draft',
-      lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: null, qty: 10, unitPrice: 100, taxRate: 0, taxAmount: 0, lineTotal: 1000 }],
+      lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: DEL_LINE_ID, qty: 10, unitPrice: 100, taxRate: 0, taxAmount: 0, lineTotal: 1000 }],
     },
   });
   await check(
@@ -282,7 +282,7 @@ async function run() {
       taxAmount: 150,
       totalAmount: 1150,
       status: 'draft',
-      lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: null, qty: 10, unitPrice: 100, taxRate: 15, taxAmount: 150, lineTotal: 1150 }],
+      lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: DEL_LINE_ID, qty: 10, unitPrice: 100, taxRate: 15, taxAmount: 150, lineTotal: 1150 }],
     },
   });
   await check(
@@ -309,7 +309,7 @@ async function run() {
         taxAmount: 150,
         totalAmount: 1150,
         status: 'draft',
-        lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: null, qty: 10, unitPrice: 100, taxRate: 15, taxAmount: 150, lineTotal: 1150 }],
+        lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: DEL_LINE_ID, qty: 10, unitPrice: 100, taxRate: 15, taxAmount: 150, lineTotal: 1150 }],
       },
       settings: { vatAccountId: null },
     });
@@ -651,13 +651,13 @@ async function run() {
         delMovRes.rows.every((r) => Boolean(r.valuation_movement_id) && Boolean(r.linked_mov_id));
 
       await check(
-        'L4: GL balances (AR=+890, REV=-800, VAT=-90, COGS=+240, INV=+360), Stock (qty=6), and non-null sales_delivery_lines.valuation_movement_id match exactly',
+        'L4: GL balances (AR=+890, REV=-800, VAT=-90, COGS=+360, INV=+240), Stock (qty=4: 4 via delivery + 2 via the auto-delivery of the direct L2 invoice), and non-null sales_delivery_lines.valuation_movement_id match exactly',
         glMap.get('1200') === 890 &&
           glMap.get('4100') === -800 &&
           glMap.get('2150') === -90 &&
-          glMap.get('5110') === 240 &&
-          glMap.get('1130') === 360 &&
-          stockQty === 6 &&
+          glMap.get('5110') === 360 &&
+          glMap.get('1130') === 240 &&
+          stockQty === 4 &&
           deliveryMovLinked
       );
     } finally {

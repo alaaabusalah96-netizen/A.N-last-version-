@@ -1,0 +1,119 @@
+import { describe, it, expect, vi } from 'vitest';
+
+// The service opens its own tenant transaction; in a unit test the callback just receives the
+// mocked executor so the transaction boundary itself is not what is under test here.
+const hoisted = vi.hoisted(() => ({ tx: { query: vi.fn() } as any }));
+vi.mock('../../db/transactionManager.js', () => ({
+  withTenantTransaction: async (_companyId: string, fn: any) => fn(hoisted.tx),
+}));
+
+import { SalesInvoiceService } from '../salesInvoiceService.js';
+
+const COMP_ID = '11111111-1111-4111-8111-111111111111';
+const CUST_ID = '22222222-2222-4222-8222-222222222222';
+const INV_ID = '33333333-3333-4333-8333-333333333333';
+const WH_ID = '44444444-4444-4444-8444-444444444444';
+
+/**
+ * QA-M3-02: posting an invoice whose lines carry stock items but no delivery line used to post
+ * revenue with no stock deduction and no COGS (SINV-000024 / JE-000070). Posting must now either
+ * find a warehouse and create+post the delivery note inside the same transaction, or refuse with an
+ * Arabic message — never post revenue without cost.
+ */
+describe('SalesInvoiceService — a direct invoice with stock lines must produce cost and stock movement', () => {
+  const invoiceWithStockLine = (warehouseId: string | null) => ({
+    id: INV_ID,
+    companyId: COMP_ID,
+    customerId: CUST_ID,
+    status: 'draft',
+    invoiceDate: '2026-12-02',
+    deliveryId: null,
+    warehouseId,
+    subtotal: 100,
+    taxAmount: 14,
+    totalAmount: 114,
+    cogsPostedAt: null,
+    lines: [
+      {
+        id: 'line-1',
+        itemId: 'item-1',
+        qty: 2,
+        unitPrice: 50,
+        deliveryLineId: null,
+      },
+    ],
+  });
+
+  function build(warehouseId: string | null) {
+    const invoiceRepo = {
+      findByIdForUpdate: vi.fn().mockResolvedValue(invoiceWithStockLine(warehouseId)),
+      findById: vi.fn().mockResolvedValue(invoiceWithStockLine(warehouseId)),
+      linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
+      updateDraftTotals: vi.fn().mockResolvedValue(undefined),
+      markPosted: vi.fn().mockResolvedValue(undefined),
+    } as any;
+    const customerRepo = {
+      findById: vi.fn().mockResolvedValue({ id: CUST_ID, isActive: true, creditLimit: 0 }),
+    } as any;
+    const journalRepo = {} as any;
+    const journalService = {
+      createDraftEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+      postEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+    } as any;
+    const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
+    const deliveryService = {
+      createDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', lines: [{ id: 'dl-1', itemId: 'item-1' }] }),
+      postDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', status: 'posted' }),
+    } as any;
+    const tx = hoisted.tx;
+    tx.query.mockReset();
+    tx.query.mockImplementation(async (sql: string) => {
+        if (/FROM inv_items/.test(sql)) return { rows: [{ id: 'item-1', code: 'IT-1', is_active: true }] };
+        if (/FROM sales_delivery_lines dl/.test(sql)) {
+          return {
+            rows: [
+              {
+                id: 'dl-1',
+                qty: '2',
+                unit_cost: '30',
+                frozen_total_cost: '60',
+                valuation_movement_id: 'vm-1',
+                dl_item_id: 'item-1',
+                dn_customer_id: CUST_ID,
+                dn_status: 'posted',
+              },
+            ],
+          };
+        }
+      return { rows: [] };
+    });
+    const service = new SalesInvoiceService(
+      invoiceRepo,
+      customerRepo,
+      journalRepo,
+      journalService,
+      auditService,
+      deliveryService
+    );
+    return { service, deliveryService, invoiceRepo, tx };
+  }
+
+  it('refuses to post a stock line with no warehouse instead of posting revenue without cost', async () => {
+    const { service, deliveryService } = build(null);
+    await expect(service.postInvoice(COMP_ID, INV_ID, 'actor-1')).rejects.toThrow(/المستودع/);
+    expect(deliveryService.createDelivery).not.toHaveBeenCalled();
+  });
+
+  it('creates and posts the delivery note inside the invoice transaction and links the line', async () => {
+    const { service, deliveryService, invoiceRepo } = build(WH_ID);
+    await service.postInvoice(COMP_ID, INV_ID, 'actor-1').catch(() => undefined);
+    expect(deliveryService.createDelivery).toHaveBeenCalledTimes(1);
+    expect(deliveryService.postDelivery).toHaveBeenCalledTimes(1);
+    expect(invoiceRepo.linkLineToDelivery).toHaveBeenCalledWith(
+      COMP_ID,
+      'line-1',
+      'dl-1',
+      expect.anything()
+    );
+  });
+});

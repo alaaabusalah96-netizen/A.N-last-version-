@@ -127,6 +127,7 @@ function mapHeaderRow(row: any): SalesInvoice {
     customerCode: row.customer_code,
     customerNameAr: row.customer_name_ar,
     deliveryId: row.delivery_id || null,
+    warehouseId: row.warehouse_id || null,
     deliveryNo: row.delivery_no || null,
     invoiceNo: row.invoice_no || null,
     draftNo: row.draft_no || null,
@@ -187,7 +188,7 @@ export class SalesInvoiceRepository {
     const run = async (executor: DbExecutor) => {
       const sql = `
         SELECT 
-          i.id, i.company_id, i.customer_id, i.delivery_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
+          i.id, i.company_id, i.customer_id, i.delivery_id, i.warehouse_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
           i.status, i.subtotal, i.tax_amount, i.total_amount, i.cogs_amount, i.cogs_posted_at, i.memo, i.journal_entry_id,
           i.reversal_journal_entry_id, i.cancelled_at, i.cancelled_by, i.cancellation_reason,
           i.posted_at, i.posted_by, i.created_by, i.created_at, i.updated_at,
@@ -213,7 +214,7 @@ export class SalesInvoiceRepository {
     const run = async (executor: DbExecutor) => {
       const headerSql = `
         SELECT 
-          i.id, i.company_id, i.customer_id, i.delivery_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
+          i.id, i.company_id, i.customer_id, i.delivery_id, i.warehouse_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
           i.status, i.subtotal, i.tax_amount, i.total_amount, i.cogs_amount, i.cogs_posted_at, i.memo, i.journal_entry_id,
           i.reversal_journal_entry_id, i.cancelled_at, i.cancelled_by, i.cancellation_reason,
           i.posted_at, i.posted_by, i.created_by, i.created_at, i.updated_at,
@@ -273,10 +274,10 @@ export class SalesInvoiceRepository {
       const draftNo = await allocateDraftNo(executor, companyId, 'sales_invoice_draft', 'DRF-SINV');
       const headerSql = `
         INSERT INTO sales_invoices (
-          company_id, customer_id, delivery_id, invoice_date, due_date, memo,
+          company_id, customer_id, delivery_id, warehouse_id, invoice_date, due_date, memo,
           subtotal, tax_amount, total_amount, status, created_by, draft_no
         )
-        VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE), $5, $6, $7, $8, $9, 'draft', $10, $11)
+        VALUES ($1, $2, $3, $12, COALESCE($4::date, CURRENT_DATE), $5, $6, $7, $8, $9, 'draft', $10, $11)
         RETURNING id
       `;
       const headerRes = await executor.query<any>(headerSql, [
@@ -291,6 +292,7 @@ export class SalesInvoiceRepository {
         computed.totalAmount,
         actorUserId || null,
         draftNo,
+        input.warehouseId || null,
       ]);
       const invoiceId = headerRes.rows[0].id;
 
@@ -330,6 +332,24 @@ export class SalesInvoiceRepository {
 
     if (customExecutor) return await run(customExecutor);
     return await withTenantTransaction(companyId, run);
+  }
+
+  /**
+   * QA-M3-02: point an invoice line at the delivery line that now carries its stock and cost.
+   * Used when posting a direct invoice creates the delivery note inside the same transaction.
+   */
+  async linkLineToDelivery(
+    companyId: string,
+    invoiceLineId: string,
+    deliveryLineId: string,
+    executor: DbExecutor
+  ): Promise<void> {
+    await executor.query(
+      `UPDATE sales_invoice_lines
+          SET delivery_line_id = $3
+        WHERE company_id = $1 AND id = $2 AND delivery_line_id IS NULL`,
+      [companyId, invoiceLineId, deliveryLineId]
+    );
   }
 
   async markPosted(

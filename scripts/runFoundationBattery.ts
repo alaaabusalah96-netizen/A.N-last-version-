@@ -300,6 +300,7 @@ const scripts = [
   'scripts/verifyUxFoundation1.ts',
   'scripts/verifyCompositeFkSetNull1.ts',
   'scripts/verifySalesCogsVat1.ts',
+  'scripts/verifySalesDirectInvoiceStock1.ts',
   'scripts/verifyStockMovementSign1.ts',
   'scripts/verifyPurch3WayPostGate1.ts',
   'scripts/verifyValuation7b1.ts',

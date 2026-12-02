@@ -191,6 +191,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
   // Form states - Invoice
   const [invCustomerId, setInvCustomerId] = useState('');
   const [invDeliveryId, setInvDeliveryId] = useState('');
+  const [invWarehouseId, setInvWarehouseId] = useState('');
   const [invDate, setInvDate] = useState(() => getLocalTodayDateString());
   const [invDueDate, setInvDueDate] = useState('');
   const [invMemo, setInvMemo] = useState('');
@@ -502,6 +503,10 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
     if (validLines.some((l) => (l.discountRate ?? 0) < 0 || (l.discountRate ?? 0) > 100)) { setModalError('نسبة الخصم يجب أن تكون بين 0 و100'); return; }
     if (validLines.some((l) => !(l.unitPrice >= 0))) { setModalError('سعر البند غير صالح'); return; }
     if (validLines.some((l) => l.unitPrice === 0) && !(await askConfirm('تنبيه: في بند سعره صفر. الفاتورة بدون قيمة لهذا البند. هل تريد المتابعة؟'))) return;
+    if (!invDeliveryId && !invWarehouseId && warehouses.length !== 1) {
+      setModalError('اختر المستودع الذي تخرج منه البضاعة. الفاتورة بدون إذن تسليم تحتاج مستودعًا لخصم المخزون وإثبات التكلفة.');
+      return;
+    }
     setActionLoading(true);
     setError(null);
     try {
@@ -513,6 +518,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           orgUnitId: invBranch || docBranch || undefined,
           customerId: invCustomerId,
           deliveryId: invDeliveryId || undefined,
+          warehouseId: invDeliveryId ? undefined : (invWarehouseId || undefined),
           invoiceDate: invDate,
           dueDate: invDueDate || undefined,
           memo: invMemo || undefined,
@@ -523,6 +529,7 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
       setSuccess('تم إنشاء مسودة فاتورة المبيعات بنجاح');
       setShowInvoiceModal(false); setInvBranch('');
       setInvDeliveryId('');
+      setInvWarehouseId('');
       setInvMemo('');
       setInvLines([{ itemId: '', qty: 1, unitPrice: 0, taxRate: 0 }]);
       await loadData();
@@ -1624,6 +1631,26 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                           إذن رقم: {docNo(d.deliveryNo)} ({d.deliveryDate})
                         </option>
                       ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    المستودع المصروف منه {invDeliveryId ? '(من إذن التسليم)' : '*'}
+                  </label>
+                  <select
+                    required={!invDeliveryId}
+                    disabled={Boolean(invDeliveryId)}
+                    value={invDeliveryId ? '' : invWarehouseId}
+                    onChange={(e) => setInvWarehouseId(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none cursor-pointer disabled:opacity-50"
+                    data-testid="inv-warehouse"
+                  >
+                    <option value="">{warehouses.length === 1 ? `-- ${warehouses[0]?.nameAr || ''} --` : '-- اختر المستودع --'}</option>
+                    {warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.nameAr} ({w.code})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

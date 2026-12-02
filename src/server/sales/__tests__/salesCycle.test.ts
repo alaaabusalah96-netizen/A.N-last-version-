@@ -30,6 +30,8 @@ const REG_ID = '77777777-7777-4777-8777-777777777777';
 const COL_ID = '88888888-8888-4888-8888-888888888888';
 const AR_ACC_ID = '99999999-9999-4999-8999-999999999991';
 const REV_ACC_ID = '99999999-9999-4999-8999-999999999992';
+const COGS_ACC_ID = '99999999-9999-4999-8999-999999999993';
+const INV_ACC_ID = '99999999-9999-4999-8999-999999999994';
 const CASH_GL_ID = '99999999-9999-4999-8999-999999999993';
 const JE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACTOR_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -243,6 +245,7 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
             invoiceDate: '2026-11-15',
             totalAmount: 1150,
             status: 'draft',
+            warehouseId: WH_ID,
             lines: [{ id: 'sil-1', itemId: ITEM_ID, deliveryLineId: null, qty: 10, unitPrice: 115 }],
           })
           .mockResolvedValueOnce({
@@ -253,6 +256,7 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
             journalEntryId: JE_ID,
           }),
         markPosted: vi.fn().mockResolvedValue(undefined),
+        linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
       } as any;
       const journalRepo = {
         allocateSequenceNumber: vi.fn().mockResolvedValue('SINV-00001'),
@@ -263,17 +267,64 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
       } as any;
       const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
 
-      mockTx.query
-        .mockResolvedValueOnce({ rows: [{ id: ITEM_ID, code: 'ITM', is_active: true }] })
-        .mockResolvedValueOnce({ rows: [{ arAccountId: AR_ACC_ID }] })
-        .mockResolvedValueOnce({ rows: [{ revAccountId: REV_ACC_ID }] });
+      // QA-M3-02: a line with no delivery line now leaves through a delivery note created inside the
+      // posting transaction, so the COGS block runs for it too.
+      mockTx.query.mockImplementation(async (sql: string) => {
+        if (/FROM inv_items/.test(sql)) return { rows: [{ id: ITEM_ID, code: 'ITM', is_active: true }] };
+        if (/FROM sales_delivery_lines dl/.test(sql)) {
+          return {
+            rows: [
+              {
+                id: 'dl-1',
+                qty: '10',
+                unit_cost: '80',
+                frozen_total_cost: '800',
+                valuation_movement_id: 'vm-1',
+                dl_item_id: ITEM_ID,
+                dn_customer_id: CUST_ID,
+                dn_status: 'posted',
+              },
+            ],
+          };
+        }
+        if (/FROM company_settings/.test(sql)) {
+          return {
+            rows: [
+              {
+                arAccountId: AR_ACC_ID,
+                revAccountId: REV_ACC_ID,
+                cogsAccountId: COGS_ACC_ID,
+                inventoryAccountId: INV_ACC_ID,
+              },
+            ],
+          };
+        }
+        if (/FROM accounts/.test(sql) && /ANY\(\$2::uuid\[\]\)/.test(sql)) {
+          return {
+            rows: [
+              { id: COGS_ACC_ID, code: '5200', nameAr: 'تكلفة البضاعة المباعة', accountType: 'expense', isActive: true, isPostable: true },
+              { id: INV_ACC_ID, code: '1300', nameAr: 'المخزون', accountType: 'asset', isActive: true, isPostable: true },
+            ],
+          };
+        }
+        if (/FROM accounts/.test(sql)) {
+          return { rows: [{ arAccountId: AR_ACC_ID, revAccountId: REV_ACC_ID }] };
+        }
+        return { rows: [] };
+      });
+
+      const deliveryService = {
+        createDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', lines: [{ id: 'dl-1', itemId: ITEM_ID }] }),
+        postDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', status: 'posted', lines: [{ id: 'dl-1', itemId: ITEM_ID }] }),
+      } as any;
 
       const service = new SalesInvoiceService(
         invoiceRepo,
         { findById: vi.fn().mockResolvedValue({ id: CUST_ID, isActive: true, creditLimit: 0 }) } as any,
         journalRepo,
         journalService,
-        auditService
+        auditService,
+        deliveryService
       );
 
       const posted = await service.postInvoice(COMP_ID, INV_ID, ACTOR_ID);
@@ -281,9 +332,12 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
       expect(posted.status).toBe('posted');
       expect(posted.invoiceNo).toBe('SINV-00001');
       const jeInput = journalService.createDraftEntry.mock.calls[0][1];
+      // QA-M3-02: the same invoice now carries its cost, so the entry has the COGS pair as well.
       expect(jeInput.lines).toEqual([
         expect.objectContaining({ accountId: AR_ACC_ID, debit: 1150, credit: 0 }),
         expect.objectContaining({ accountId: REV_ACC_ID, debit: 0, credit: 1150 }),
+        expect.objectContaining({ accountId: COGS_ACC_ID, debit: 800, credit: 0 }),
+        expect.objectContaining({ accountId: INV_ACC_ID, debit: 0, credit: 800 }),
       ]);
       expect(journalService.postEntry).toHaveBeenCalledWith(COMP_ID, JE_ID, ACTOR_ID, false, mockTx);
       expect(invoiceRepo.markPosted).toHaveBeenCalledWith(COMP_ID, INV_ID, 'SINV-00001', JE_ID, ACTOR_ID, mockTx);
