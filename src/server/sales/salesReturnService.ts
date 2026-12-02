@@ -39,6 +39,19 @@ interface AccountRow {
   isPostable: boolean;
 }
 
+/**
+ * A sales return is a credit against an existing invoice, so it can never be dated before that invoice.
+ * Both dates are calendar dates (YYYY-MM-DD) and compare correctly as strings.
+ */
+export function assertReturnNotBeforeInvoice(returnDate: string, invoiceDate: string | null | undefined): void {
+  if (!invoiceDate || !isValidCalendarDate(invoiceDate) || !isValidCalendarDate(returnDate)) return;
+  if (returnDate < invoiceDate) {
+    throw new ValidationError(
+      `تاريخ مرتجع المبيعات (${returnDate}) لا يمكن أن يسبق تاريخ فاتورة المبيعات (${invoiceDate}). اختر تاريخًا مساويًا أو لاحقًا لتاريخ الفاتورة`
+    );
+  }
+}
+
 export class SalesReturnService {
   constructor(
     private returnRepo: SalesReturnRepository = defaultSalesReturnRepository,
@@ -255,7 +268,7 @@ export class SalesReturnService {
       }
 
       const invRes = await tx.query<any>(
-        `SELECT id, status, customer_id FROM sales_invoices WHERE company_id = $1 AND id = $2 FOR UPDATE`,
+        `SELECT id, status, customer_id, invoice_date::text AS invoice_date FROM sales_invoices WHERE company_id = $1 AND id = $2 FOR UPDATE`,
         [companyId, input.invoiceId]
       );
       if (invRes.rows.length === 0) {
@@ -267,6 +280,9 @@ export class SalesReturnService {
       if (invRes.rows[0].customer_id !== input.customerId) {
         throw new ValidationError('العميل في المرتجع لا يطابق عميل فاتورة المبيعات');
       }
+
+      const effectiveReturnDate = validatedReturnDate ?? (await resolveCompanyToday(companyId, tx));
+      assertReturnNotBeforeInvoice(effectiveReturnDate, invRes.rows[0].invoice_date);
 
       // The return belongs to the invoice's branch, never to whatever branch the page was on:
       // a different explicit branch is refused, otherwise the invoice's unit is inherited.
@@ -375,8 +391,6 @@ export class SalesReturnService {
         });
       }
 
-      const effectiveReturnDate = validatedReturnDate ?? (await resolveCompanyToday(companyId, tx));
-
       const created = await this.returnRepo.createDraft(
         companyId,
         {
@@ -448,7 +462,7 @@ export class SalesReturnService {
       }
 
       const invRes = await tx.query<any>(
-        `SELECT id, status, customer_id, invoice_no FROM sales_invoices WHERE company_id = $1 AND id = $2 FOR UPDATE`,
+        `SELECT id, status, customer_id, invoice_no, invoice_date::text AS invoice_date FROM sales_invoices WHERE company_id = $1 AND id = $2 FOR UPDATE`,
         [companyId, ret.invoiceId]
       );
       if (invRes.rows.length === 0 || invRes.rows[0].status !== 'posted') {
@@ -456,6 +470,9 @@ export class SalesReturnService {
       }
       if (invRes.rows[0].customer_id !== ret.customerId) {
         throw new ValidationError('العميل في المرتجع لا يطابق عميل الفاتورة');
+      }
+      if (isValidCalendarDate(ret.returnDate)) {
+        assertReturnNotBeforeInvoice(ret.returnDate, invRes.rows[0].invoice_date);
       }
 
       const invLinesRes = await tx.query<any>(

@@ -20,6 +20,37 @@ import {
 } from '../lib/calendarDate.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
 
+/**
+ * Finds the single posted supplier invoice that already bills the given GRN lines.
+ * Returns null when none of the lines is invoiced yet (the goods are still in GRNI, so a clearing debit is right).
+ * Throws when the lines are only partly invoiced or spread over several invoices: the user must pick the invoice.
+ */
+export async function resolvePostedInvoiceForGrnLines(
+  tx: { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> },
+  companyId: string,
+  supplierId: string,
+  grnLineIds: string[]
+): Promise<string | null> {
+  const uniqueLineIds = Array.from(new Set(grnLineIds));
+  if (uniqueLineIds.length === 0) return null;
+  const res = await tx.query(
+    `SELECT DISTINCT sil.grn_line_id AS "grnLineId", si.id AS "invoiceId"
+     FROM purch_supplier_invoice_lines sil
+     INNER JOIN purch_supplier_invoices si ON si.id = sil.invoice_id AND si.company_id = sil.company_id
+     WHERE sil.company_id = $1 AND sil.grn_line_id = ANY($2::uuid[]) AND si.status = 'posted' AND si.supplier_id = $3`,
+    [companyId, uniqueLineIds, supplierId]
+  );
+  if (res.rows.length === 0) return null;
+  const invoiceIds = new Set<string>(res.rows.map((r) => r.invoiceId));
+  const coveredLines = new Set<string>(res.rows.map((r) => r.grnLineId));
+  if (invoiceIds.size > 1 || coveredLines.size < uniqueLineIds.length) {
+    throw new ValidationError(
+      'بنود المرتجع مفوترة جزئيًا أو على أكثر من فاتورة مورد. اختر فاتورة المورد في المرتجع قبل الترحيل حتى يخصم من حساب الدائنين'
+    );
+  }
+  return Array.from(invoiceIds)[0];
+}
+
 export class PurchReturnService {
   private glMappingService: GlMappingService;
 
@@ -282,6 +313,25 @@ export class PurchReturnService {
       const ret = await this.returnRepo.findById(companyId, returnId, tx);
       if (!ret || !ret.lines || ret.lines.length === 0) {
         throw new ValidationError('مرتجع المشتريات لا يحتوي على بنود لترحيلها');
+      }
+
+      // A return of goods that a posted supplier invoice already covers reduces what we owe the supplier (AP),
+      // not the goods-received-not-invoiced clearing account. When the user left the invoice blank, find it from
+      // the GRN lines being returned and link it, so the journal debits AP and the open-items screen sees it.
+      if (!ret.invoiceId) {
+        const derivedInvoiceId = await resolvePostedInvoiceForGrnLines(
+          tx,
+          companyId,
+          ret.supplierId,
+          ret.lines.map((l) => l.grnLineId)
+        );
+        if (derivedInvoiceId) {
+          await tx.query(
+            `UPDATE purch_returns SET invoice_id = $1 WHERE company_id = $2 AND id = $3 AND invoice_id IS NULL AND status <> 'posted'`,
+            [derivedInvoiceId, companyId, returnId]
+          );
+          ret.invoiceId = derivedInvoiceId;
+        }
       }
 
       if (ret.invoiceId) {
