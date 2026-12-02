@@ -350,6 +350,26 @@ export class BankReconcileRepository {
     return await withTenantTransaction(companyId, run);
   }
 
+  async findCompletedForPeriod(
+    companyId: string,
+    bankAccountId: string,
+    statementEndDate: string,
+    customExecutor?: DbExecutor
+  ): Promise<{ id: string } | null> {
+    const run = async (executor: DbExecutor) => {
+      const res = await executor.query<{ id: string }>(
+        `SELECT id FROM fin_bank_reconciliations
+          WHERE company_id = $1 AND bank_account_id = $2 AND statement_end_date = $3::date
+            AND status = 'completed'
+          LIMIT 1`,
+        [companyId, bankAccountId, statementEndDate]
+      );
+      return res.rows.length > 0 ? { id: String(res.rows[0].id) } : null;
+    };
+    if (customExecutor) return await run(customExecutor);
+    return await withTenantTransaction(companyId, run);
+  }
+
   async createCompletedReconciliation(
     companyId: string,
     data: {

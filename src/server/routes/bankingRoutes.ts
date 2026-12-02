@@ -184,7 +184,8 @@ bankingRoutes.post(
       companyId,
       id,
       req.body || {},
-      user.id
+      user.id,
+      user.role
     );
     res.status(201).json({ status: 'ok', reconciliation });
   })

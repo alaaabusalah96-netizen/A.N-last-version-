@@ -804,6 +804,7 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                         <th className="py-2.5 px-4">الفارق</th>
                         <th className="py-2.5 px-4">البيان</th>
                         <th className="py-2.5 px-4">تاريخ الاعتماد</th>
+                        <th className="py-2.5 px-4">الحالة</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-slate-300">
@@ -818,6 +819,17 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                           <td className="py-2.5 px-4">{rec.memo || '—'}</td>
                           <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400">
                             {rec.completedAt ? new Date(rec.completedAt).toLocaleDateString('ar-EG') : '—'}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            {rec.status === 'superseded' ? (
+                              <span className="inline-flex items-center rounded-full bg-amber-950 px-2 py-0.5 text-[11px] font-medium text-amber-300 border border-amber-800">
+                                متجاوَزة
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full bg-emerald-950 px-2 py-0.5 text-[11px] font-medium text-emerald-300 border border-emerald-800">
+                                معتمدة
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}

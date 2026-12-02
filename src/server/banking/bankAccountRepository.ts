@@ -120,6 +120,13 @@ export class BankAccountRepository {
                 AND e.status = 'posted'
             ), 0)
           )::text as "bookBalance",
+          (
+            SELECT MAX(r.completed_at)
+            FROM fin_bank_reconciliations r
+            WHERE r.company_id = b.company_id
+              AND r.bank_account_id = b.id
+              AND r.status = 'completed'
+          ) as "lastReconciledAt",
           b.is_active as "isActive",
           b.memo,
           b.created_by as "createdBy",

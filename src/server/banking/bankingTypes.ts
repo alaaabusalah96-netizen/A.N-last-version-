@@ -102,7 +102,7 @@ export interface BankReconciliation {
   unmatchedStatementNet: string;
   unmatchedBookNet: string;
   differenceAmount: string;
-  status: 'draft' | 'completed';
+  status: 'draft' | 'completed' | 'superseded';
   memo: string | null;
   completedAt: string | null;
   completedBy: string | null;

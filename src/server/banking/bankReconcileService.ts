@@ -328,7 +328,8 @@ export class BankReconcileService {
     companyId: string,
     bankAccountId: string,
     input: { statementEndDate: string; statementEndingBalance: string | number; memo?: string | null },
-    actorId?: string
+    actorId?: string,
+    actorRole?: string
   ): Promise<BankReconciliation> {
     if (!companyId || !isUuid(bankAccountId)) {
       throw new ValidationError('معرف الحساب البنكي غير صالح');
@@ -377,6 +378,26 @@ export class BankReconcileService {
         throw new ValidationError(
           `لا يمكن اعتماد التسوية لوجود فرق قدره (${fromMinorUnits(differenceUnits, 2)}) بين الرصيد البنكي المعدّل (${fromMinorUnits(adjustedBank, 2)}) والرصيد الدفتري المعدّل (${fromMinorUnits(adjustedBook, 2)}).`
         );
+      }
+
+      const existingRecon = await this.reconRepo.findCompletedForPeriod(companyId, bankAccountId, endDate, tx);
+      if (existingRecon) {
+        throw new ValidationError(
+          `توجد تسوية معتمدة بالفعل لهذا الحساب البنكي بنفس تاريخ كشف الحساب (${endDate})؛ لا يمكن اعتماد تسوية ثانية لنفس الفترة.`
+        );
+      }
+
+      // Segregation of duties: whoever matched the statement lines cannot approve the reconciliation
+      // unless they hold the recorded higher authority (platform admin).
+      if (actorId && actorRole !== 'platform_admin') {
+        const matchedByActor = statementLines.some(
+          (line) => line.status === 'matched' && line.matchedBy === actorId
+        );
+        if (matchedByActor) {
+          throw new ValidationError(
+            'لا يمكن اعتماد التسوية من نفس المستخدم الذي قام بمطابقة سطورها؛ يلزم مستخدم آخر أو صلاحية أعلى معتمدة.'
+          );
+        }
       }
 
       const recon = await this.reconRepo.createCompletedReconciliation(

@@ -200,6 +200,7 @@ describe('AN-FINANCE-EXT-1 Unit Tests (Banking / Year Close / Operational Report
             isMatched: true,
           },
         ]),
+        findCompletedForPeriod: vi.fn().mockResolvedValue(null),
         createCompletedReconciliation: vi.fn().mockResolvedValue({
           id: 'recon-1',
           statementEndDate: '2026-11-30',
@@ -365,7 +366,7 @@ describe('AN-FINANCE-EXT-1 Unit Tests (Banking / Year Close / Operational Report
       const auditService = { record: vi.fn() } as any;
       mockTx.query.mockResolvedValueOnce({ rows: [{ fiscal_year_code: 'FY-2025' }] });
       const svc = new PeriodService(periodRepo, auditService);
-      await expect(svc.reopenPeriod(COMP_ID, PERIOD_ID, ACTOR_ID)).rejects.toThrow(/سنة مالية مقفلة/);
+      await expect(svc.reopenPeriod(COMP_ID, PERIOD_ID, ACTOR_ID, 'سبب اختبار')).rejects.toThrow(/سنة مالية مقفلة/);
       expect(periodRepo.setClosed).not.toHaveBeenCalled();
     });
 
