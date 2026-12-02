@@ -388,10 +388,11 @@ export class BankReconcileService {
       }
 
       // Segregation of duties: whoever matched the statement lines cannot approve the reconciliation
-      // unless they hold the recorded higher authority (platform admin).
+      // unless they hold the recorded higher authority (platform admin). Lines already settled by an earlier
+      // reconciliation (reconciliationId set) are history, not part of this one.
       if (actorId && actorRole !== 'platform_admin') {
         const matchedByActor = statementLines.some(
-          (line) => line.status === 'matched' && line.matchedBy === actorId
+          (line) => line.status === 'matched' && !line.reconciliationId && line.matchedBy === actorId
         );
         if (matchedByActor) {
           throw new ValidationError(

@@ -59,4 +59,13 @@ describe('company accounting defaults', () => {
     expect(seed).toHaveBeenCalledWith(tx, COMP, 'u1');
     expect(tx.query.mock.calls.some((c: any[]) => String(c[0]).includes('app.current_tenant_id'))).toBe(true);
   });
+
+  it('fails (so creation rolls back) when a mapped role has no account in the chart', async () => {
+    const { accountRepo, settingsRepo } = makeRepos(0);
+    accountRepo.createAccount = vi.fn(async (i: any) => ({ id: `id-${i.code}`, code: i.code === '1400' ? 'X' : i.code }));
+    await expect(
+      seedCompanyAccountingDefaults({} as any, COMP, 'u1', { accountRepo, settingsRepo })
+    ).rejects.toThrow(/inventoryAccountId|1400/);
+    expect(settingsRepo.upsert).not.toHaveBeenCalled();
+  });
 });

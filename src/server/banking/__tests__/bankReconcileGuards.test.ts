@@ -19,6 +19,7 @@ const OTHER_USER = '88888888-8888-4888-8888-888888888888';
 function buildService(options: {
   existingRecon?: { id: string } | null;
   matchedBy?: string | null;
+  lineReconciliationId?: string | null;
   actorRole?: string;
 }) {
   const accountRepo = {
@@ -40,6 +41,7 @@ function buildService(options: {
         creditAmount: '400.00',
         status: 'matched',
         matchedBy: options.matchedBy === undefined ? OTHER_USER : options.matchedBy,
+        reconciliationId: options.lineReconciliationId ?? null,
       },
     ]),
     listPostedGlMovements: vi.fn().mockResolvedValue([
@@ -87,6 +89,19 @@ describe('Bank reconciliation guards: duplicate period, segregation of duties, l
     ).rejects.toThrow(/تسوية معتمدة/);
 
     expect(reconRepo.createCompletedReconciliation).not.toHaveBeenCalled();
+  });
+
+  it('G2b: lines already settled by an earlier reconciliation do not block approving a new period', async () => {
+    const { svc, reconRepo } = buildService({ matchedBy: ACTOR_ID, lineReconciliationId: 'earlier-recon' });
+    const completed = await svc.completeReconciliation(
+      COMP_ID,
+      BANK_ID,
+      { statementEndDate: '2026-11-30', statementEndingBalance: '500.00' },
+      ACTOR_ID,
+      'accountant'
+    );
+    expect(completed.status).toBe('completed');
+    expect(reconRepo.createCompletedReconciliation).toHaveBeenCalled();
   });
 
   it('G2: refuses approval by the same user who matched the statement lines, unless a platform admin', async () => {

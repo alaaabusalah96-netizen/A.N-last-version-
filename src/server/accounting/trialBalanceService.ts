@@ -194,6 +194,9 @@ export class TrialBalanceService {
         throw new ForbiddenError('Unit reconciliation is available to company-wide readers only');
       }
     }
+    // The company total comes from the trial balance itself (its own query, account-based and with its own
+    // filters), not from the per-unit lines below, so a real gap between the two surfaces as a difference.
+    const companyTb = await this.getTrialBalance(companyId, { asOfDate: opts?.asOfDate }, actorId, isPlatformAdmin);
     return await withTenantTransaction(companyId, async (executor: DbExecutor) => {
       const res = await executor.query<any>(
         `SELECT e.org_unit_id AS "orgUnitId", u.name_ar AS "nameAr",
@@ -206,8 +209,8 @@ export class TrialBalanceService {
           ORDER BY u.name_ar NULLS LAST`,
         [companyId, opts?.asOfDate || null]
       );
-      let cd = BigInt(0);
-      let cc = BigInt(0);
+      const cd = toMinorUnits(companyTb.grandTotalDebit.toFixed(2), 2);
+      const cc = toMinorUnits(companyTb.grandTotalCredit.toFixed(2), 2);
       let ud = BigInt(0);
       let uc = BigInt(0);
       const units: UnitReconciliationRow[] = [];
@@ -215,8 +218,6 @@ export class TrialBalanceService {
       for (const r of res.rows) {
         const d = toMinorUnits(r.totalDebit, 2);
         const c = toMinorUnits(r.totalCredit, 2);
-        cd += d;
-        cc += c;
         const row: UnitReconciliationRow = {
           orgUnitId: r.orgUnitId,
           orgUnitNameAr: r.orgUnitId ? r.nameAr || '' : UNASSIGNED_ORG_UNIT_NAME_AR,

@@ -64,7 +64,12 @@ export async function seedCompanyAccountingDefaults(
   const mapping: Record<string, string> = {};
   for (const [field, code] of Object.entries(DEFAULT_SETTINGS_ACCOUNT_CODES)) {
     const id = idByCode.get(code);
-    if (id) mapping[field] = id;
+    if (!id) {
+      // A role pointing at an account the chart did not create would leave the company half set up:
+      // fail so the whole company creation rolls back.
+      throw new Error(`Default accounting role ${field} points to account ${code}, which the default chart does not contain`);
+    }
+    mapping[field] = id;
   }
   await settingsRepo.upsert(companyId, mapping, actorId as string, tx);
 

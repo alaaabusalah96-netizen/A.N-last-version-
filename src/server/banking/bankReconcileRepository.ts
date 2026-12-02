@@ -36,6 +36,12 @@ function mapStatementLine(row: any): BankStatementLine {
   };
 }
 
+export function mapReconciliationStatus(raw: unknown): BankReconciliation['status'] {
+  if (raw === 'completed' || raw === 'draft' || raw === 'superseded') return raw;
+  // Unknown value: never show it as a financial state the user can act on as completed.
+  return 'draft';
+}
+
 function mapReconciliation(row: any): BankReconciliation {
   return {
     id: row.id,
@@ -47,7 +53,7 @@ function mapReconciliation(row: any): BankReconciliation {
     unmatchedStatementNet: fromMinorUnits(toMinorUnits(row.unmatchedStatementNet ?? '0', 2), 2),
     unmatchedBookNet: fromMinorUnits(toMinorUnits(row.unmatchedBookNet ?? '0', 2), 2),
     differenceAmount: fromMinorUnits(toMinorUnits(row.differenceAmount ?? '0', 2), 2),
-    status: row.status === 'completed' ? 'completed' : 'draft',
+    status: mapReconciliationStatus(row.status),
     memo: row.memo ?? null,
     completedAt: row.completedAt
       ? typeof row.completedAt === 'string'

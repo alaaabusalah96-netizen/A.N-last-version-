@@ -212,6 +212,7 @@
     "test:valuation-numeric-matrix-1": "tsx scripts/verifyValuationNumericMatrix1.ts",
     "test:purch-price-exception-1": "tsx scripts/verifyPurchPriceException1.ts",
     "test:purch-price-exception-guards-1": "tsx scripts/verifyPurchPriceExceptionDbGuards1.ts",
+    "test:trigger-search-path-115": "tsx scripts/verifyTriggerSearchPath115.ts",
     "test:stock-movement-sign-1": "tsx scripts/verifyStockMovementSign1.ts",
     "test:bank-reconcile-1": "tsx scripts/verifyBankReconcile1.ts",
     "test:cogs-mapping": "tsx scripts/verifyCogsMapping.ts",

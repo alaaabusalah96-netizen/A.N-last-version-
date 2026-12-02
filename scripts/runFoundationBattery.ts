@@ -306,6 +306,7 @@ const scripts = [
   'scripts/verifyValuationNumericMatrix1.ts',
   'scripts/verifyPurchPriceException1.ts',
   'scripts/verifyPurchPriceExceptionDbGuards1.ts',
+  'scripts/verifyTriggerSearchPath115.ts',
   'scripts/verifyEndpointPermissionMatrix.ts',
 ];
 

@@ -5,6 +5,7 @@ import { getDefaultExecutor } from '../db/index.js';
 import { DbExecutor } from '../db/types.js';
 import { Company, CreateCompanyInput } from './companyTypes.js';
 import { seedCompanyAccountingDefaults } from './companyAccountingDefaults.js';
+import { seedCompanyAccountingPeriods } from './companyAccountingPeriods.js';
 
 export interface CreateCompanyDependencies {
   companyRepo?: CompanyRepository;
@@ -12,6 +13,7 @@ export interface CreateCompanyDependencies {
   auditService?: AuditService;
   getExecutor?: () => Promise<DbExecutor | null>;
   seedAccountingDefaults?: typeof seedCompanyAccountingDefaults;
+  seedAccountingPeriods?: typeof seedCompanyAccountingPeriods;
 }
 
 export class CompanyService {
@@ -44,6 +46,8 @@ export class CompanyService {
       // receipts, invoices and cash movements immediately (same transaction: all or nothing).
       await tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [createdCompany.id]);
       await (deps.seedAccountingDefaults || seedCompanyAccountingDefaults)(tx, createdCompany.id, actorUserId);
+      // The chart of accounts alone does not let a company post: the ledger also needs an open period.
+      await (deps.seedAccountingPeriods || seedCompanyAccountingPeriods)(tx, createdCompany.id);
 
       // 4. Record audit log (Required mode inside transaction)
       await auditService.record(
