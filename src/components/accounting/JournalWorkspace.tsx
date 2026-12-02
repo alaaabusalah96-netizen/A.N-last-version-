@@ -71,6 +71,8 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  // Batch 19: the reversal reason is typed by the user, never a fixed string.
+  const [reverseReason, setReverseReason] = useState('');
 
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -270,6 +272,11 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
 
   const handleReverseEntry = async (id: string) => {
     if (!canPost) return;
+    const why = reverseReason.trim();
+    if (!why) {
+      setError('سبب عكس القيد مطلوب');
+      return;
+    }
     setActionLoading(true);
     setError(null);
     setSuccess(null);
@@ -280,7 +287,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           companyId,
-          reversalMemo: 'عكس القيد المحاسبي بناءً على طلب المستخدم',
+          reason: why,
         }),
       });
 
@@ -290,6 +297,7 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
       }
 
       setSuccess('تم عكس القيد المحاسبي بنجاح وإنشاء قيد عكسي مرحل');
+      setReverseReason('');
       if (selectedEntry?.id === id) {
         setSelectedEntry(null);
       }
@@ -472,10 +480,15 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
 
                         {entry.status === 'posted' && !entry.reversedByEntryId && canPost && (
                           <button
-                            onClick={() => handleReverseEntry(entry.id)}
+                            onClick={() => {
+                              // Batch 19: a reversal needs a reason the user types, so this opens the detail
+                              // panel (which holds the reason field) instead of reversing straight from the row.
+                              setReverseReason('');
+                              setSelectedEntry(entry);
+                            }}
                             disabled={actionLoading}
                             className="px-2.5 py-1.5 bg-rose-950 hover:bg-rose-900 border border-rose-800 text-rose-300 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-1"
-                            title="عكس القيد المحاسبي"
+                            title="عكس القيد المحاسبي (اكتب السبب في نافذة التفاصيل)"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>عكس</span>
@@ -603,6 +616,16 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
             </div>
 
             <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-end gap-2">
+              {selectedEntry.status === 'posted' && !selectedEntry.reversedByEntryId && canPost && (
+                <input
+                  type="text"
+                  value={reverseReason}
+                  onChange={(e) => setReverseReason(e.target.value)}
+                  placeholder="سبب عكس القيد (مطلوب)"
+                  data-testid="je-reverse-reason"
+                  className="flex-1 min-w-0 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
+                />
+              )}
               {selectedEntry.status === 'draft' && canPost && (
                 <button
                   onClick={() => handlePostEntry(selectedEntry.id)}
@@ -617,7 +640,8 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
               {selectedEntry.status === 'posted' && !selectedEntry.reversedByEntryId && canPost && (
                 <button
                   onClick={() => handleReverseEntry(selectedEntry.id)}
-                  disabled={actionLoading}
+                  disabled={actionLoading || !reverseReason.trim()}
+                  data-testid="je-reverse-btn"
                   className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />

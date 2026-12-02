@@ -555,7 +555,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <div className="divide-y divide-slate-800/50">
                     {balanceData.equity.map((r: any) => (
                       <div key={r.accountId} className="flex justify-between py-2 text-xs">
-                        <span className="text-slate-300">{r.accountCode} - {r.accountNameAr}</span>
+                        <span className="text-slate-300">{r.accountCode ? `${r.accountCode} - ` : ''}{r.accountNameAr}</span>
                         <span className="font-mono text-slate-200">{r.amount}</span>
                       </div>
                     ))}

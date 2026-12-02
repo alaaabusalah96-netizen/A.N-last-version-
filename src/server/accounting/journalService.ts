@@ -199,7 +199,7 @@ export class JournalService {
 
       if (totalDebit !== totalCredit) {
         throw new ValidationError(
-          `Unbalanced journal entry: Total debit (${(totalDebit / 100).toFixed(2)}) must equal total credit (${(totalCredit / 100).toFixed(2)})`
+          `القيد غير متوازن: إجمالي المدين (${(totalDebit / 100).toFixed(2)}) لازم يساوي إجمالي الدائن (${(totalCredit / 100).toFixed(2)}). راجع المبالغ قبل الحفظ.`
         );
       }
 
@@ -297,6 +297,13 @@ export class JournalService {
       throw new ValidationError('companyId and entryId are required');
     }
 
+    // Batch 19: the reversal reason must be text the user typed, never a fixed string.
+    const reversalReason = (reversalMemo || '').trim();
+    if (!reversalReason) {
+      throw new ValidationError('سبب عكس القيد مطلوب');
+    }
+
+
     const runOp = async (tx: DbExecutor) => {
       const source = await this.journalRepo.findByIdForUpdate(companyId, entryId, tx);
       if (!source) {
@@ -321,7 +328,21 @@ export class JournalService {
       }
 
       if (source.reversedByEntryId) {
-        throw new ValidationError(`This journal entry has already been reversed by entry ${source.reversedByEntryId}`);
+        throw new ValidationError(
+          `هذا القيد معكوس بالفعل بالقيد رقم ${source.reversedByEntryId}؛ لا يمكن عكسه مرتين.`
+        );
+      }
+
+      // A fiscal-year closing entry carries the year result into retained earnings. Reversing it alone
+      // would reopen revenue and expenses while the year stays closed, so it is refused here.
+      const yearClose = await tx.query<any>(
+        `SELECT fiscal_year_code FROM fin_fiscal_year_closes WHERE company_id = $1 AND closing_journal_entry_id = $2 LIMIT 1`,
+        [companyId, entryId]
+      );
+      if (yearClose.rows.length > 0) {
+        throw new ValidationError(
+          `هذا قيد إقفال السنة المالية (${yearClose.rows[0].fiscal_year_code}) ولا يمكن عكسه من شاشة القيود. عكس الإقفال يحتاج إجراء إعادة فتح السنة المالية.`
+        );
       }
 
       const sourceLines = source.lines || [];

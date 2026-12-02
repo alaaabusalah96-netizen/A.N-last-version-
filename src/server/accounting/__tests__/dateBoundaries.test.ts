@@ -23,7 +23,11 @@ describe('R01 Period & Journal Date Boundaries Unit Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockTx = {
-      query: vi.fn().mockResolvedValue({ rows: [{ timezone: 'Africa/Cairo' }] }),
+      query: vi.fn().mockImplementation(async (sql: unknown) =>
+        String(sql).includes('fin_fiscal_year_closes')
+          ? { rows: [] }
+          : { rows: [{ timezone: 'Africa/Cairo' }] }
+      ),
     };
   });
 
@@ -206,7 +210,7 @@ describe('R01 Period & Journal Date Boundaries Unit Tests', () => {
       } as any;
 
       const journalService = new JournalService(journalRepo, {} as any, periodRepo);
-      const reversed = await journalService.reverseEntry(COMP_ID, ENTRY_ID, '', undefined, true, mockTx as any);
+      const reversed = await journalService.reverseEntry(COMP_ID, ENTRY_ID, '', 'سبب اختبار عكس القيد', true, mockTx as any);
 
       expect(periodRepo.findCoveringDateForUpdate).toHaveBeenCalledWith(COMP_ID, '2026-03-02', mockTx);
       expect(journalRepo.createDraft).toHaveBeenCalledWith(

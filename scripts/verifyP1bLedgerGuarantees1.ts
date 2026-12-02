@@ -52,7 +52,7 @@ async function runVerification() {
   // S4: post path validates balance (source check for debit === credit)
   const s4BalanceCheck =
     serviceContent.includes('totalDebit !== totalCredit') ||
-    serviceContent.includes('Unbalanced journal entry');
+    serviceContent.includes('القيد غير متوازن');
   assertCheck('S4', 'postEntry path enforces strict double-entry balance validation', s4BalanceCheck);
 
   // S5: routes journals post/reverse registered in accountingRoutes

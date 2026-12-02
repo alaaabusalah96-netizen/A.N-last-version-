@@ -53,6 +53,8 @@ export interface FiscalYearCloseRecord {
   retainedEarningsAccountNameAr?: string;
   closingJournalEntryId: string | null;
   closingEntryNo?: string | null;
+  /** True when the closing entry has a reversing entry; the register must not present it as intact. */
+  closingEntryReversed?: boolean;
   totalRevenue: string;
   totalExpenses: string;
   netIncome: string;
@@ -96,6 +98,7 @@ export class YearCloseService {
           a.name_ar as "retainedEarningsAccountNameAr",
           yc.closing_journal_entry_id as "closingJournalEntryId",
           je.entry_no as "closingEntryNo",
+          (je.reversed_by_entry_id IS NOT NULL) as "closingEntryReversed",
           yc.total_revenue::text as "totalRevenue",
           yc.total_expenses::text as "totalExpenses",
           yc.net_income::text as "netIncome",

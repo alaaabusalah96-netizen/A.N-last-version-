@@ -256,7 +256,8 @@ accountingRoutes.post(
   wrap(async (req: AuthenticatedRequest, res: Response) => {
     const user = req.user!;
     const { id } = req.params;
-    const { companyId, reversalMemo } = req.body || {};
+    const { companyId } = req.body || {};
+    const reason = String(req.body?.reason ?? req.body?.reversalMemo ?? '');
 
     if (!companyId || typeof companyId !== 'string') {
       throw new ValidationError('companyId is required');
@@ -271,7 +272,7 @@ accountingRoutes.post(
       companyId,
       id,
       user.id,
-      reversalMemo,
+      reason,
       user.role === 'platform_admin'
     );
     return res.status(200).json({ status: 'ok', reversal });

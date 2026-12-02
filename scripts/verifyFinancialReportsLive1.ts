@@ -554,8 +554,8 @@ async function run() {
         vat: '81.00',
         totalAssets: '771.00',
         totalLiabilities: '331.00',
-        totalEquity: '0.00',
-        expectedEquityDiffEqualNetIncome: '440.00',
+        totalEquity: '440.00',
+        expectedEquityDiffEqualNetIncome: '0.00',
       },
       aging: {
         arGrandTotalOpen: 471,
@@ -582,7 +582,7 @@ async function run() {
         isNetIncome: '240.00',
         bsAssets: '285.00',
         bsLiabilities: '45.00',
-        bsEquity: '0.00',
+        bsEquity: '240.00',
         arClosing: '345.00',
         apClosing: '200.00',
       },
@@ -715,8 +715,10 @@ async function run() {
       parseExactUnits(bsPre.totalEquity, MONEY_SCALE, 'e');
 
     await check(
-      'Check 4 (Balance Sheet Pre-Close): Cash=100, Inv=200, AR=471 (Assets=771); AP=250, VAT=81, Clr=0 (Liab=331); Eq=0; Assets-Liab-Eq === NetIncome (440); Permanent accounts only',
+      'Check 4 (Balance Sheet Pre-Close): Cash=100, Inv=200, AR=471 (Assets=771); AP=250, VAT=81, Clr=0 (Liab=331); Eq=440 (unclosed net income shown inside equity); Assets-Liab-Eq === 0 and isBalanced; Permanent accounts only',
       !tempTypesInBs &&
+        bsPre.isBalanced === true &&
+        bsPre.equity.some((r) => r.accountId === 'unclosed-net-income' && normMoney(r.amount) === '440.00') &&
         bsAssetByCode.get('1110') === EXPECTED_FULL.balanceSheetPreClose.cash &&
         bsAssetByCode.get('1130') === EXPECTED_FULL.balanceSheetPreClose.inventory &&
         bsAssetByCode.get('1200') === EXPECTED_FULL.balanceSheetPreClose.ar &&
@@ -815,9 +817,9 @@ async function run() {
 
     // =========================================================================
     // CHECK 7: Fiscal Year Close -> Post-Close Balance Sheet Balances (isBalanced === true)
-    // Note: ReportsService.getBalanceSheet before year-close intentionally returns
-    // isBalanced=false because open-year Net Income is not synthesized into Equity.
-    // After executeYearClose into 3200 Retained Earnings, BS balances strictly.
+    // Note: ReportsService.getBalanceSheet balances before year-close too: the unclosed period net income
+    // is shown as an equity line. After executeYearClose into 3200 Retained Earnings that line disappears
+    // and the same amount sits in retained earnings.
     // =========================================================================
     const yearCloseRecord = await defaultYearCloseService.executeYearClose(
       companyId,
@@ -837,7 +839,8 @@ async function run() {
 
     await check(
       'Check 7 (Post-Year-Close Balance Sheet): Closing P&L (440.00) into 3200 Retained Earnings makes BS Assets=771 === Liab+Eq=771 (isBalanced=true)',
-      bsPre.isBalanced === false &&
+      bsPre.isBalanced === true &&
+        !bsPostClose.equity.some((r) => r.accountId === 'unclosed-net-income') &&
         normMoney(yearCloseRecord.netIncome) === '440.00' &&
         bsPostClose.isBalanced === true &&
         normMoney(bsPostClose.totalAssets) === '771.00' &&
@@ -850,8 +853,34 @@ async function run() {
         tbPostClose.grandTotalCredit === 3187
     );
 
+    // =========================================================================
+    // CHECK 8: the year-closing entry cannot be reversed from the journal (real DB)
+    // Reversing it alone would reopen revenue/expenses while the year stays closed.
+    // =========================================================================
+    const yearCloseList = await defaultYearCloseService.listYearCloses(companyId);
+    const closeRow = yearCloseList.find((r) => r.closingJournalEntryId === yearCloseRecord.closingJournalEntryId);
+    const revYearClose = await expectValidationError(async () => {
+      await defaultJournalService.reverseEntry(
+        companyId,
+        String(yearCloseRecord.closingJournalEntryId),
+        user.id,
+        'محاولة عكس قيد الإقفال',
+        true
+      );
+    });
+    const bsAfterRevTry = await defaultReportsService.getBalanceSheet(companyId);
+    await check(
+      'Check 8 (Year-close entry not reversible): reversing the closing entry is refused with an Arabic message; retained earnings and the balance sheet are unchanged; the register shows it as not reversed',
+      Boolean(yearCloseRecord.closingJournalEntryId) &&
+        revYearClose.rejected &&
+        revYearClose.message.includes('قيد إقفال السنة المالية') &&
+        normMoney(bsAfterRevTry.totalEquity) === '440.00' &&
+        bsAfterRevTry.isBalanced === true &&
+        closeRow?.closingEntryReversed === false
+    );
+
     console.log(
-      '[POLICY NOTE FOR ALAA]: ReportsService.getBalanceSheet does not dynamically synthesize unclosed Current Period Net Income into Equity; pre-close Balance Sheet returns isBalanced=false (Assets - Liab - Eq === NetIncome) until executeYearClose is run with an explicit retainedEarningsAccountId (company_settings has no retained_earnings_account_id default).'
+      '[BALANCE SHEET POLICY]: getBalanceSheet shows unclosed Current Period Net Income inside Equity (line unclosed-net-income), so the pre-close Balance Sheet balances; executeYearClose moves it into Retained Earnings and the line disappears.'
     );
   } catch (err) {
     console.error('[verifyFinancialReportsLive1] Live test error:', err);

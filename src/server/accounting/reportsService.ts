@@ -257,7 +257,7 @@ export class ReportsService {
          INNER JOIN journal_lines l ON l.account_id = a.id AND l.company_id = a.company_id
          INNER JOIN journal_entries e ON e.id = l.entry_id AND e.company_id = l.company_id
          WHERE a.company_id = $1 AND a.is_postable = true AND e.status = 'posted'
-           AND a.account_type IN ('asset','liability','equity')
+           AND a.account_type IN ('asset','liability','equity','revenue','expense')
            AND ($2::date IS NULL OR e.entry_date <= $2::date)
          GROUP BY a.id, a.code, a.name_ar, a.account_type
          ORDER BY a.code ASC`,
@@ -270,9 +270,13 @@ export class ReportsService {
       let assetUnits = BigInt(0);
       let liabUnits = BigInt(0);
       let eqUnits = BigInt(0);
+      // Revenue and expense balances that no year close has moved into equity yet.
+      let unclosedNetIncome = BigInt(0);
 
       for (const r of res.rows) {
         const units = signedAmount(r.accountType, toMinorUnits(r.d, 2), toMinorUnits(r.c, 2));
+        if (r.accountType === 'revenue') { unclosedNetIncome += units; continue; }
+        if (r.accountType === 'expense') { unclosedNetIncome -= units; continue; }
         const row: StatementSectionRow = {
           accountId: r.accountId,
           accountCode: r.accountCode,
@@ -283,6 +287,19 @@ export class ReportsService {
         if (r.accountType === 'asset') { assets.push(row); assetUnits += units; }
         else if (r.accountType === 'liability') { liabilities.push(row); liabUnits += units; }
         else { equity.push(row); eqUnits += units; }
+      }
+
+      // The period profit that is not closed yet is part of equity, so the sheet balances before the
+      // year close. After the close the revenue/expense accounts net to zero and this line disappears.
+      if (unclosedNetIncome !== BigInt(0)) {
+        equity.push({
+          accountId: 'unclosed-net-income',
+          accountCode: '',
+          accountNameAr: 'صافي ربح الفترة غير المقفلة',
+          accountType: 'equity',
+          amount: fromMinorUnits(unclosedNetIncome, 2),
+        });
+        eqUnits += unclosedNetIncome;
       }
 
       const liabPlusEquity = liabUnits + eqUnits;
