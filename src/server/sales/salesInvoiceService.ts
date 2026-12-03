@@ -435,6 +435,27 @@ export class SalesInvoiceService {
         throw new ValidationError('تم ترحيل تكلفة البضاعة المباعة (COGS) لهذه الفاتورة مسبقاً ولا يمكن تكرارها');
       }
 
+      // Revenue cut-off: the invoice date must agree with the delivery note it is linked to.
+      // Before this guard the two dates were never compared, so an invoice could recognise
+      // revenue on a date unrelated to when the goods actually left.
+      if (invoice.deliveryId && isValidCalendarDate(invoice.invoiceDate)) {
+        const deliveryDateRes = await tx.query<any>(
+          `SELECT delivery_date FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
+          [companyId, invoice.deliveryId]
+        );
+        const rawDeliveryDate = deliveryDateRes.rows[0]?.delivery_date ?? null;
+        const deliveryDate = rawDeliveryDate
+          ? rawDeliveryDate instanceof Date
+            ? rawDeliveryDate.toISOString().slice(0, 10)
+            : String(rawDeliveryDate).slice(0, 10)
+          : null;
+        if (deliveryDate && deliveryDate !== invoice.invoiceDate) {
+          throw new ValidationError(
+            `تاريخ الفاتورة (${invoice.invoiceDate}) لا يطابق تاريخ إذن التسليم (${deliveryDate}). لا يمكن ترحيل الإيراد قبل مطابقة التاريخين.`
+          );
+        }
+      }
+
       // A draft created before an item was disabled must not be posted with that item.
       const postItemIds = Array.from(new Set(invoice.lines.map((l: any) => l.itemId).filter(Boolean)));
       if (postItemIds.length > 0) {

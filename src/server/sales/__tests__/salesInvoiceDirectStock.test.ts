@@ -117,3 +117,142 @@ describe('SalesInvoiceService — a direct invoice with stock lines must produce
     );
   });
 });
+
+/**
+ * Revenue cut-off: before this guard nothing compared the invoice date with the date of the
+ * delivery note it is linked to, so revenue could be recognised on a date unrelated to the
+ * shipment. A mismatch must stop the posting before any revenue entry is created.
+ */
+describe('SalesInvoiceService — revenue cut-off guard on the invoice date', () => {
+  const invoiceLinkedToDelivery = {
+    id: INV_ID,
+    companyId: COMP_ID,
+    customerId: CUST_ID,
+    status: 'draft',
+    invoiceDate: '2026-12-02',
+    deliveryId: 'dn-9',
+    warehouseId: WH_ID,
+    subtotal: 100,
+    taxAmount: 14,
+    totalAmount: 114,
+    cogsPostedAt: null,
+    lines: [
+      {
+        id: 'line-1',
+        itemId: 'item-1',
+        qty: 2,
+        unitPrice: 50,
+        taxRate: 14,
+        deliveryLineId: 'dl-9',
+      },
+    ],
+  };
+
+  const ACCOUNTS = [
+    { id: 'acc-ar', code: '1200', nameAr: 'عملاء', accountType: 'asset', isActive: true, isPostable: true },
+    { id: 'acc-rev', code: '4100', nameAr: 'إيراد', accountType: 'revenue', isActive: true, isPostable: true },
+    { id: 'acc-vat', code: '2200', nameAr: 'ضريبة', accountType: 'liability', isActive: true, isPostable: true },
+    { id: 'acc-cogs', code: '5100', nameAr: 'تكلفة', accountType: 'expense', isActive: true, isPostable: true },
+    { id: 'acc-inv', code: '1300', nameAr: 'مخزون', accountType: 'asset', isActive: true, isPostable: true },
+  ];
+
+  function buildWithDeliveryDate(deliveryDate: string) {
+    const invoiceRepo = {
+      findByIdForUpdate: vi.fn().mockResolvedValue(invoiceLinkedToDelivery),
+      findById: vi.fn().mockResolvedValue(invoiceLinkedToDelivery),
+      linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
+      updateDraftTotals: vi.fn().mockResolvedValue(undefined),
+      markPosted: vi.fn().mockResolvedValue(undefined),
+    } as any;
+    const customerRepo = {
+      findById: vi.fn().mockResolvedValue({ id: CUST_ID, isActive: true, creditLimit: 0, nameAr: 'عميل' }),
+    } as any;
+    const journalRepo = {
+      allocateSequenceNumber: vi.fn().mockResolvedValue('SINV-000001'),
+    } as any;
+    const journalService = {
+      createDraftEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+      postEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+    } as any;
+    const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
+    const deliveryService = {
+      createDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', lines: [{ id: 'dl-1', itemId: 'item-1' }] }),
+      postDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', status: 'posted' }),
+    } as any;
+    const tx = hoisted.tx;
+    tx.query.mockReset();
+    tx.query.mockImplementation(async (sql: string, params?: any[]) => {
+      if (/FROM sales_delivery_notes/.test(sql)) return { rows: [{ delivery_date: deliveryDate, status: 'posted', customer_id: CUST_ID }] };
+      if (/FROM company_settings/.test(sql)) {
+        return {
+          rows: [
+            {
+              arAccountId: 'acc-ar',
+              revAccountId: 'acc-rev',
+              taxAccountId: 'acc-tax',
+              salesTaxAccountId: 'acc-tax',
+              vatAccountId: 'acc-vat',
+              cogsAccountId: 'acc-cogs',
+              inventoryAccountId: 'acc-inv',
+            },
+          ],
+        };
+      }
+      if (/FROM accounts/.test(sql)) {
+        if (/id = \$2/.test(sql)) {
+          const wanted = params?.[1];
+          const row = ACCOUNTS.find((a) => a.id === wanted);
+          return { rows: row ? [row] : [] };
+        }
+        return { rows: ACCOUNTS };
+      }
+      if (/FROM inv_items/.test(sql)) return { rows: [{ id: 'item-1', code: 'IT-1', is_active: true }] };
+      if (/FROM sales_delivery_lines dl/.test(sql)) {
+        return {
+          rows: [
+            {
+              id: 'dl-9',
+              qty: '2',
+              unit_cost: '30',
+              frozen_total_cost: '60',
+              valuation_movement_id: 'vm-1',
+              dl_item_id: 'item-1',
+              dn_customer_id: CUST_ID,
+              dn_status: 'posted',
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+    const service = new SalesInvoiceService(
+      invoiceRepo,
+      customerRepo,
+      journalRepo,
+      journalService,
+      auditService,
+      deliveryService
+    );
+    return { service, journalService, invoiceRepo, tx };
+  }
+
+  it('refuses to post an invoice whose date differs from the delivery note date', async () => {
+    const { service, journalService } = buildWithDeliveryDate('2026-11-30');
+    const err: any = await service
+      .postInvoice(COMP_ID, INV_ID, 'actor-1')
+      .then(() => null)
+      .catch((e: any) => e);
+    // The defect: revenue was posted even though the two dates disagree.
+    expect(journalService.postEntry).not.toHaveBeenCalled();
+    expect(err?.message ?? '').toMatch(/لا يطابق تاريخ إذن التسليم/);
+  });
+
+  it('does not raise the date guard when the dates match', async () => {
+    const { service } = buildWithDeliveryDate('2026-12-02');
+    const err: any = await service
+      .postInvoice(COMP_ID, INV_ID, 'actor-1')
+      .then(() => null)
+      .catch((e: any) => e);
+    expect(err?.message ?? '').not.toMatch(/لا يطابق تاريخ إذن التسليم/);
+  });
+});
