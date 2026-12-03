@@ -413,6 +413,43 @@ export class OperationalReportsService {
       // is unioned into one (entry -> type, reference, has-party) map and left-joined to the lines.
       // A line whose entry has no document is a manual entry; a line whose entry reverses another
       // entry is a reversal. This is the only way to say WHAT moved the control account.
+      //
+      // The union is built from the tables that actually exist in this database: a deployment can lag
+      // behind the migration set, and a missing optional table must not take the whole report down.
+      const docSources: Array<{ table: string; type: string; ref: string; party: string }> = [
+        { table: 'sales_invoices', type: 'فواتير مبيعات', ref: 'invoice_no', party: 'TRUE' },
+        { table: 'sales_collections', type: 'تحصيلات من العملاء', ref: 'collection_no', party: 'TRUE' },
+        { table: 'sales_returns', type: 'مرتجعات مبيعات', ref: 'return_no', party: 'TRUE' },
+        { table: 'cash_receipt_vouchers', type: 'سندات قبض', ref: 'voucher_no', party: 'FALSE' },
+        { table: 'cash_payment_vouchers', type: 'سندات صرف', ref: 'voucher_no', party: 'FALSE' },
+        {
+          table: 'adjustment_notes',
+          type: 'إشعارات تسوية',
+          ref: 'note_no',
+          party: '(customer_id IS NOT NULL OR supplier_id IS NOT NULL)',
+        },
+        { table: 'purch_supplier_invoices', type: 'فواتير موردين', ref: 'invoice_no', party: 'TRUE' },
+        { table: 'purch_supplier_payments', type: 'مدفوعات موردين', ref: 'payment_no', party: 'TRUE' },
+        { table: 'purch_returns', type: 'مرتجعات مشتريات', ref: 'return_no', party: 'TRUE' },
+        { table: 'purch_supplier_credit_notes', type: 'إشعارات دائن موردين', ref: 'note_no', party: 'TRUE' },
+        { table: 'purch_supplier_credit_refunds', type: 'استردادات أرصدة موردين', ref: 'refund_no', party: 'TRUE' },
+      ];
+      const existing = await tx.query<{ table_name: string }>(
+        `SELECT table_name FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = ANY($1::text[])`,
+        [docSources.map((d) => d.table)]
+      );
+      const present = new Set(existing.rows.map((r) => r.table_name));
+      const unionSql = docSources
+        .filter((d) => present.has(d.table))
+        .map(
+          (d) =>
+            `SELECT t.journal_entry_id AS je_id, '${d.type}'::text AS type, t.${d.ref}::text AS ref, ${d.party} AS has_party
+               FROM ${d.table} t
+              WHERE t.company_id = $1 AND t.journal_entry_id IS NOT NULL`
+        )
+        .join('\n           UNION ALL\n           ');
+
       const typeRes = await tx.query<{
         code: string;
         type: string;
@@ -422,55 +459,33 @@ export class OperationalReportsService {
         has_party: boolean;
       }>(
         `WITH doc AS (
-           SELECT si.journal_entry_id AS je_id, 'فواتير مبيعات'::text AS type, si.invoice_no::text AS ref, TRUE AS has_party
-             FROM sales_invoices si WHERE si.company_id = $1 AND si.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT sc.journal_entry_id, 'تحصيلات من العملاء', sc.collection_no::text, TRUE
-             FROM sales_collections sc WHERE sc.company_id = $1 AND sc.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT sr.journal_entry_id, 'مرتجعات مبيعات', sr.return_no::text, TRUE
-             FROM sales_returns sr WHERE sr.company_id = $1 AND sr.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT crv.journal_entry_id, 'سندات قبض', crv.voucher_no::text, FALSE
-             FROM cash_receipt_vouchers crv WHERE crv.company_id = $1 AND crv.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT cpv.journal_entry_id, 'سندات صرف', cpv.voucher_no::text, FALSE
-             FROM cash_payment_vouchers cpv WHERE cpv.company_id = $1 AND cpv.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT an.journal_entry_id, 'إشعارات تسوية', an.note_no::text,
-                  (an.customer_id IS NOT NULL OR an.supplier_id IS NOT NULL)
-             FROM adjustment_notes an WHERE an.company_id = $1 AND an.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT psi.journal_entry_id, 'فواتير موردين', psi.invoice_no::text, TRUE
-             FROM purch_supplier_invoices psi WHERE psi.company_id = $1 AND psi.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT psp.journal_entry_id, 'مدفوعات موردين', psp.payment_no::text, TRUE
-             FROM purch_supplier_payments psp WHERE psp.company_id = $1 AND psp.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT pr.journal_entry_id, 'مرتجعات مشتريات', pr.return_no::text, TRUE
-             FROM purch_returns pr WHERE pr.company_id = $1 AND pr.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT pcn.journal_entry_id, 'إشعارات دائن موردين', pcn.note_no::text, TRUE
-             FROM purch_supplier_credit_notes pcn WHERE pcn.company_id = $1 AND pcn.journal_entry_id IS NOT NULL
-           UNION ALL
-           SELECT pcr.journal_entry_id, 'استردادات أرصدة موردين', pcr.refund_no::text, TRUE
-             FROM purch_supplier_credit_refunds pcr WHERE pcr.company_id = $1 AND pcr.journal_entry_id IS NOT NULL
+           ${unionSql || 'SELECT NULL::uuid AS je_id, NULL::text AS type, NULL::text AS ref, FALSE AS has_party WHERE FALSE'}
+         ), doc_one AS (
+           SELECT DISTINCT ON (je_id) je_id, type, ref, has_party FROM doc ORDER BY je_id
+         ), ctl_lines AS (
+           SELECT a.code AS code,
+                  l.entry_id AS entry_id,
+                  l.debit AS debit,
+                  l.credit AS credit,
+                  d.type AS doc_type,
+                  d.ref AS ref,
+                  COALESCE(d.has_party, FALSE) AS has_party,
+                  EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal
+             FROM journal_lines l
+             JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+             JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
+             LEFT JOIN doc_one d ON d.je_id = l.entry_id
+            WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
          )
-         SELECT a.code AS code,
-                COALESCE(d.type,
-                         CASE WHEN EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id)
-                              THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
-                COUNT(DISTINCT l.entry_id)::int AS entry_count,
-                COALESCE(SUM(l.debit - l.credit), 0)::text AS net,
-                (ARRAY_AGG(DISTINCT d.ref) FILTER (WHERE d.ref IS NOT NULL))[1:3] AS refs,
-                COALESCE(BOOL_OR(d.has_party), FALSE) AS has_party
-           FROM journal_lines l
-           JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
-           JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
-           LEFT JOIN doc d ON d.je_id = l.entry_id
-          WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
-          GROUP BY 1, 2
-          ORDER BY 1, 2`,
+         SELECT code,
+                COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
+                COUNT(DISTINCT entry_id)::int AS entry_count,
+                COALESCE(SUM(debit - credit), 0)::text AS net,
+                (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
+                COALESCE(BOOL_OR(has_party), FALSE) AS has_party
+           FROM ctl_lines
+          GROUP BY code, doc_type, is_reversal
+          ORDER BY code, type`,
         [companyId]
       );
 
