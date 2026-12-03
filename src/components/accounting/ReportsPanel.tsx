@@ -685,11 +685,21 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-control-line">
                     رصيد 1200 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.controlNet ?? '—'}</span>
-                    {' · '}الفرق: <span className={`font-mono tabular-nums ${Number(opsAgingData.ar.unallocated ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400'}`} data-testid="ar-unallocated-diff">{opsAgingData.ar.unallocated ?? '—'}</span>
+                    {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.equation?.partyNet ?? opsAgingData.ar.totalNet ?? '—'}</span>
                   </div>
-                  {(opsAgingData.ar.unallocatedComponents || []).map((c: any, i: number) => (
-                    <div key={`ar-unalloc-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ar-unallocated-component">
-                      غير مخصص: {c.label} <span className="font-mono tabular-nums">{c.amount}</span>
+                  <div className="text-[11px] mt-1" data-testid="ar-unexplained-line">
+                    غير مفسر: <span className={`font-mono tabular-nums ${Number(opsAgingData.ar.unexplained ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400 font-bold'}`} data-testid="ar-unexplained">{opsAgingData.ar.unexplained ?? '—'}</span>
+                    {opsAgingData.ar.reconciles === false && (
+                      <span className="ms-2 px-1.5 py-0.5 rounded bg-rose-950/70 border border-rose-800 text-rose-300 text-[10px] font-bold" data-testid="ar-reconcile-fail">FAIL — التقرير لا يطابق الأستاذ</span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-1 font-mono tabular-nums" data-testid="ar-equation">
+                    {opsAgingData.ar.equation?.controlNet ?? '—'} = {opsAgingData.ar.equation?.partyNet ?? '—'} + {opsAgingData.ar.equation?.componentsTotal ?? '—'} + {opsAgingData.ar.equation?.unexplained ?? '—'}
+                  </div>
+                  {(opsAgingData.ar.ledgerTypes || []).map((t: any, i: number) => (
+                    <div key={`ar-type-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ar-ledger-type">
+                      {t.label} · {t.entryCount} قيد · <span className="font-mono tabular-nums">{t.amount}</span>
+                      {t.references && t.references.length > 0 ? ` · ${t.references.join(', ')}` : ''}
                     </div>
                   ))}
                 </div>
@@ -702,11 +712,21 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-control-line">
                     رصيد 2100 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.controlNet ?? '—'}</span>
-                    {' · '}الفرق: <span className={`font-mono tabular-nums ${Number(opsAgingData.ap.unallocated ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400'}`} data-testid="ap-unallocated-diff">{opsAgingData.ap.unallocated ?? '—'}</span>
+                    {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.equation?.partyNet ?? opsAgingData.ap.totalNet ?? '—'}</span>
                   </div>
-                  {(opsAgingData.ap.unallocatedComponents || []).map((c: any, i: number) => (
-                    <div key={`ap-unalloc-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ap-unallocated-component">
-                      غير مخصص: {c.label} <span className="font-mono tabular-nums">{c.amount}</span>
+                  <div className="text-[11px] mt-1" data-testid="ap-unexplained-line">
+                    غير مفسر: <span className={`font-mono tabular-nums ${Number(opsAgingData.ap.unexplained ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400 font-bold'}`} data-testid="ap-unexplained">{opsAgingData.ap.unexplained ?? '—'}</span>
+                    {opsAgingData.ap.reconciles === false && (
+                      <span className="ms-2 px-1.5 py-0.5 rounded bg-rose-950/70 border border-rose-800 text-rose-300 text-[10px] font-bold" data-testid="ap-reconcile-fail">FAIL — التقرير لا يطابق الأستاذ</span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-1 font-mono tabular-nums" data-testid="ap-equation">
+                    {opsAgingData.ap.equation?.controlNet ?? '—'} = {opsAgingData.ap.equation?.partyNet ?? '—'} + {opsAgingData.ap.equation?.componentsTotal ?? '—'} + {opsAgingData.ap.equation?.unexplained ?? '—'}
+                  </div>
+                  {(opsAgingData.ap.ledgerTypes || []).map((t: any, i: number) => (
+                    <div key={`ap-type-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ap-ledger-type">
+                      {t.label} · {t.entryCount} قيد · <span className="font-mono tabular-nums">{t.amount}</span>
+                      {t.references && t.references.length > 0 ? ` · ${t.references.join(', ')}` : ''}
                     </div>
                   ))}
                 </div>

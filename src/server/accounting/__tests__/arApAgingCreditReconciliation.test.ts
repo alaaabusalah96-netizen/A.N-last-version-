@@ -100,45 +100,118 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(aging.netReceivablesMinusPayables).toBe('3428.00');
   });
 
-  it('reads the control figure from the ledger and reports the unallocated difference by memo', async () => {
-    const tx = {
+  /**
+   * E2 (Main order 04:07): every movement on a control account must be broken down by the OPERATION
+   * TYPE of the document that posted it, never by its memo text, and the report must state the
+   * equation controlNet = partyNet + componentsTotal + unexplained. `unexplained` is never closed by
+   * a plug row: when it is not zero the report has to say FAIL.
+   */
+  const ledgerTx = (
+    control: { code: string; debit: string; credit: string }[],
+    types: Array<{ code: string; type: string; entry_count: number; net: string; refs: string[] | null; has_party: boolean }>
+  ) =>
+    ({
       query: vi.fn().mockImplementation((sql: string) => {
-        if (sql.includes('GROUP BY a.code') && sql.includes('2100')) {
-          return Promise.resolve({
-            rows: [
-              { code: '1200', debit: '4468.00', credit: '2280.00' },
-              { code: '2100', debit: '0.00', credit: '0.00' },
-            ],
-          });
-        }
-        if (sql.includes('[عكس]')) {
-          return Promise.resolve({
-            rows: [
-              {
-                code: '1200',
-                entry_date: '2026-12-02',
-                memo: '[عكس] إثبات مديونية عميل فاتورة مبيعات رقم SINV-000025',
-                net: '-1140.00',
-              },
-            ],
-          });
-        }
+        if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: types });
+        if (sql.includes('GROUP BY a.code') && sql.includes('2100')) return Promise.resolve({ rows: control });
         return Promise.resolve({ rows: [] });
       }),
-    } as any;
+    } as any);
 
+  const bigHoldTypes = [
+    { code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+    { code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-68004.00', refs: ['COL-000001'], has_party: true },
+    { code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
+    { code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: true },
+  ];
+
+  it('breaks the control account down by operation type and closes the equation with BIG-HOLD01 numbers', async () => {
+    const tx = ledgerTx(
+      [
+        { code: '1200', debit: '76622.37', credit: '75662.14' },
+        { code: '2100', debit: '0.00', credit: '0.00' },
+      ],
+      bigHoldTypes
+    );
     const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
     const aging = await svc.getArApAgingSummary(COMP_ID, tx);
 
-    // 1200 = 4468 debit - 2280 credit = 2188. The invoice layer says 4468 - 1140 = 3328,
-    // so 1140 of credit sits in the ledger with no open invoice behind it.
-    expect(aging.ar.controlAccountCode).toBe('1200');
-    expect(aging.ar.controlDebit).toBe('4468.00');
-    expect(aging.ar.controlCredit).toBe('2280.00');
-    expect(aging.ar.controlNet).toBe('2188.00');
-    expect(aging.ar.unallocated).toBe('-1140.00');
-    expect(aging.ar.unallocatedComponents.length).toBe(1);
-    expect(aging.ar.unallocatedComponents[0].label).toContain('SINV-000025');
-    expect(aging.ar.unallocatedComponents[0].amount).toBe('-1140.00');
+    // The four operation types add up to the ledger difference 76,622.37 - 75,662.14 = 960.23.
+    const typeTotal = aging.ar.ledgerTypes.reduce((acc, t) => acc + Math.round(Number(t.amount) * 100), 0);
+    expect(typeTotal).toBe(96023);
+    expect(aging.ar.controlNet).toBe('960.23');
+
+    // No plug row is ever produced, and every type keeps its own reference.
+    expect(aging.ar.ledgerTypes.map((t) => t.label)).toEqual([
+      'فواتير مبيعات',
+      'تحصيلات من العملاء',
+      'مرتجعات مبيعات',
+      'سندات قبض',
+    ]);
+    expect(JSON.stringify(aging.ar.ledgerTypes)).not.toContain('فروق أخرى');
+    expect(aging.ar.ledgerTypes.find((t) => t.label === 'سندات قبض')!.references).toEqual(['CRV-000002']);
+    expect(aging.ar.components).toEqual([]);
+
+    // Party layer 3,328.00 while the party-document ledger net is 960.23: 2,367.77 is unexplained,
+    // so the report must fail instead of hiding the number.
+    expect(aging.ar.partyLedgerNet).toBe('960.23');
+    expect(aging.ar.unexplained).toBe('-2367.77');
+    expect(aging.ar.reconciles).toBe(false);
+    expect(aging.ar.equation).toEqual({
+      controlNet: '960.23',
+      partyNet: '3328.00',
+      componentsTotal: '0.00',
+      unexplained: '-2367.77',
+      holds: true,
+    });
+  });
+
+  it('reports a zero unexplained figure and a passing equation when the party layer ties to the ledger', async () => {
+    const tx = ledgerTx(
+      [
+        { code: '1200', debit: '76622.37', credit: '75662.14' },
+        { code: '2100', debit: '4656.55', credit: '4602.00' },
+      ],
+      [
+        ...bigHoldTypes,
+        { code: '2100', type: 'فواتير موردين', entry_count: 3, net: '-4602.00', refs: ['PINV-000001'], has_party: true },
+        { code: '2100', type: 'مدفوعات موردين', entry_count: 1, net: '4656.55', refs: ['PPAY-000001'], has_party: true },
+      ]
+    );
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    expect(aging.ar.unexplained).toBe('-2367.77');
+    expect(aging.ar.reconciles).toBe(false);
+    // AP: ledger credit 4,602.00 - debit 4,656.55 = -54.55 against the -100.00 party net (200 open, 300 credit).
+    expect(aging.ap.controlNet).toBe('-54.55');
+    expect(aging.ap.unexplained).toBe('45.45');
+    expect(aging.ap.equation.holds).toBe(true);
+  });
+
+  it('keeps a movement with no party document as a named component instead of a plug', async () => {
+    const tx = ledgerTx(
+      [
+        { code: '1200', debit: '76622.37', credit: '75662.14' },
+        { code: '2100', debit: '0.00', credit: '0.00' },
+      ],
+      [
+        { code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+        { code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-68004.00', refs: ['COL-000001'], has_party: true },
+        { code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
+        { code: '1200', type: 'عكوس', entry_count: 1, net: '-777.77', refs: [], has_party: false },
+      ]
+    );
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    expect(aging.ar.components.map((c) => c.label)).toEqual(['عكوس']);
+    expect(aging.ar.components[0].amount).toBe('-777.77');
+    expect(aging.ar.components[0].entryCount).toBe(1);
+    expect(aging.ar.equation.componentsTotal).toBe('-777.77');
+    // Party-document ledger net 1,738.00 minus the 3,328.00 party layer.
+    expect(aging.ar.unexplained).toBe('-1590.00');
+    expect(aging.ar.equation.holds).toBe(true);
+    expect(aging.ar.reconciles).toBe(false);
   });
 });

@@ -55,6 +55,25 @@ export interface OpsApSupplierSummary {
   bucket61Plus: string;
 }
 
+/** One operation type found on a control account, resolved from the document that posted it. */
+export interface OpsControlLedgerType {
+  label: string;
+  entryCount: number;
+  amount: string;
+  references: string[];
+  /** True when the posting belongs to a customer or supplier document, so it is already in the party layer. */
+  hasParty: boolean;
+}
+
+/** controlNet = partyNet + componentsTotal + unexplained. `holds` is false when the arithmetic does not close. */
+export interface OpsControlReconciliation {
+  controlNet: string;
+  partyNet: string;
+  componentsTotal: string;
+  unexplained: string;
+  holds: boolean;
+}
+
 export interface OpsArApAgingSummary {
   ar: {
     openInvoiceCount: number;
@@ -73,9 +92,18 @@ export interface OpsArApAgingSummary {
     controlCredit: string;
     /** Ledger net of the control account (debit minus credit) as of the report date. */
     controlNet: string;
-    /** controlNet minus totalNet. Non-zero means ledger movement with no open invoice behind it. */
-    unallocated: string;
-    unallocatedComponents: Array<{ label: string; amount: string; entryDate: string | null }>;
+    /** Ledger net minus the party-layer net: the difference this report has to explain. */
+    unexplained: string;
+    /** False when unexplained is not zero or the equation does not hold: the report must fail loudly. */
+    reconciles: boolean;
+    /** Explicit equation: controlNet = partyNet + componentsTotal + unexplained. */
+    equation: OpsControlReconciliation;
+    /** Every movement on the control account, grouped by the document type that posted it. */
+    ledgerTypes: OpsControlLedgerType[];
+    /** Ledger net carried by the types that belong to a customer or supplier document. */
+    partyLedgerNet: string;
+    /** Types with no party document behind them: the reconciling components. */
+    components: OpsControlLedgerType[];
     customers: Array<{
       customerId: string;
       customerCode: string;
@@ -106,9 +134,18 @@ export interface OpsArApAgingSummary {
     controlCredit: string;
     /** Ledger net of the control account (credit minus debit) as of the report date. */
     controlNet: string;
-    /** controlNet minus totalNet. Non-zero means ledger movement with no open invoice behind it. */
-    unallocated: string;
-    unallocatedComponents: Array<{ label: string; amount: string; entryDate: string | null }>;
+    /** Ledger net minus the party-layer net: the difference this report has to explain. */
+    unexplained: string;
+    /** False when unexplained is not zero or the equation does not hold: the report must fail loudly. */
+    reconciles: boolean;
+    /** Explicit equation: controlNet = partyNet + componentsTotal + unexplained. */
+    equation: OpsControlReconciliation;
+    /** Every movement on the control account, grouped by the document type that posted it. */
+    ledgerTypes: OpsControlLedgerType[];
+    /** Ledger net carried by the types that belong to a customer or supplier document. */
+    partyLedgerNet: string;
+    /** Types with no party document behind them: the reconciling components. */
+    components: OpsControlLedgerType[];
     suppliers: OpsApSupplierSummary[];
     /** Goods received and not yet invoiced: the credit balance of the goods-receipt clearing account (GRNI). Not part of totalOpen. */
     receivedNotInvoiced: string;
@@ -370,43 +407,115 @@ export class OperationalReportsService {
       const arControlUnits = arCtl.debit - arCtl.credit;
       const apControlUnits = apCtl.credit - apCtl.debit;
       const apNetUnits = apTotalUnits - apCreditUnits;
-      const arUnallocatedUnits = arControlUnits - arNetUnits;
-      const apUnallocatedUnits = apControlUnits - apNetUnits;
 
-      // Reversal postings on the control accounts are the usual reason for an unallocated
-      // balance: the reversal lands in this period while the document it reverses may not.
-      // Each one is listed with its own memo so the difference can be traced without a new hunt.
-      const revRes = await tx.query<{ code: string; entry_date: string | null; memo: string | null; net: string }>(
-        `SELECT a.code AS code, e.entry_date::text AS entry_date, l.line_memo AS memo,
-                (l.debit - l.credit)::text AS net
+      // Operation type is resolved from the document that posted the entry, never from line_memo.
+      // journal_entries carries no type column, so every document table that stores a journal_entry_id
+      // is unioned into one (entry -> type, reference, has-party) map and left-joined to the lines.
+      // A line whose entry has no document is a manual entry; a line whose entry reverses another
+      // entry is a reversal. This is the only way to say WHAT moved the control account.
+      const typeRes = await tx.query<{
+        code: string;
+        type: string;
+        entry_count: number;
+        net: string;
+        refs: string[] | null;
+        has_party: boolean;
+      }>(
+        `WITH doc AS (
+           SELECT si.journal_entry_id AS je_id, 'فواتير مبيعات'::text AS type, si.invoice_no::text AS ref, TRUE AS has_party
+             FROM sales_invoices si WHERE si.company_id = $1 AND si.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT sc.journal_entry_id, 'تحصيلات من العملاء', sc.collection_no::text, TRUE
+             FROM sales_collections sc WHERE sc.company_id = $1 AND sc.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT sr.journal_entry_id, 'مرتجعات مبيعات', sr.return_no::text, TRUE
+             FROM sales_returns sr WHERE sr.company_id = $1 AND sr.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT crv.journal_entry_id, 'سندات قبض', crv.voucher_no::text, FALSE
+             FROM cash_receipt_vouchers crv WHERE crv.company_id = $1 AND crv.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT cpv.journal_entry_id, 'سندات صرف', cpv.voucher_no::text, FALSE
+             FROM cash_payment_vouchers cpv WHERE cpv.company_id = $1 AND cpv.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT an.journal_entry_id, 'إشعارات تسوية', an.note_no::text,
+                  (an.customer_id IS NOT NULL OR an.supplier_id IS NOT NULL)
+             FROM adjustment_notes an WHERE an.company_id = $1 AND an.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT psi.journal_entry_id, 'فواتير موردين', psi.invoice_no::text, TRUE
+             FROM purch_supplier_invoices psi WHERE psi.company_id = $1 AND psi.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT psp.journal_entry_id, 'مدفوعات موردين', psp.payment_no::text, TRUE
+             FROM purch_supplier_payments psp WHERE psp.company_id = $1 AND psp.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT pr.journal_entry_id, 'مرتجعات مشتريات', pr.return_no::text, TRUE
+             FROM purch_returns pr WHERE pr.company_id = $1 AND pr.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT pcn.journal_entry_id, 'إشعارات دائن موردين', pcn.note_no::text, TRUE
+             FROM purch_supplier_credit_notes pcn WHERE pcn.company_id = $1 AND pcn.journal_entry_id IS NOT NULL
+           UNION ALL
+           SELECT pcr.journal_entry_id, 'استردادات أرصدة موردين', pcr.refund_no::text, TRUE
+             FROM purch_supplier_credit_refunds pcr WHERE pcr.company_id = $1 AND pcr.journal_entry_id IS NOT NULL
+         )
+         SELECT a.code AS code,
+                COALESCE(d.type,
+                         CASE WHEN EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id)
+                              THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
+                COUNT(DISTINCT l.entry_id)::int AS entry_count,
+                COALESCE(SUM(l.debit - l.credit), 0)::text AS net,
+                (ARRAY_AGG(DISTINCT d.ref) FILTER (WHERE d.ref IS NOT NULL))[1:3] AS refs,
+                COALESCE(BOOL_OR(d.has_party), FALSE) AS has_party
            FROM journal_lines l
            JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
            JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
+           LEFT JOIN doc d ON d.je_id = l.entry_id
           WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
-            AND l.line_memo LIKE '[عكس]%'
-          ORDER BY e.entry_date`,
+          GROUP BY 1, 2
+          ORDER BY 1, 2`,
         [companyId]
       );
-      const componentsOf = (code: string, sign: number) =>
-        revRes.rows
+
+      const typesOf = (code: string, sign: number): OpsControlLedgerType[] =>
+        typeRes.rows
           .filter((r) => r.code === code)
           .map((r) => ({
-            label: (r.memo || '').trim() || (code === '1200' ? 'قيد عكسي على 1200' : 'قيد عكسي على 2100'),
+            label: r.type,
+            entryCount: Number(r.entry_count),
             amount: fromMinorUnits(toMinorUnits(r.net, 2) * BigInt(sign), 2),
-            entryDate: r.entry_date,
+            references: (r.refs ?? []).slice(0, 3),
+            hasParty: r.has_party === true,
           }));
-      const arComponents = componentsOf('1200', 1);
-      const apComponents = componentsOf('2100', -1);
-      const sumComponents = (rows: Array<{ amount: string }>) =>
+      const sumTypes = (rows: OpsControlLedgerType[]) =>
         rows.reduce((acc, r) => acc + toMinorUnits(r.amount, 2), BigInt(0));
-      const arResidual = arUnallocatedUnits - sumComponents(arComponents);
-      const apResidual = apUnallocatedUnits - sumComponents(apComponents);
-      if (arResidual !== BigInt(0)) {
-        arComponents.push({ label: 'فروق أخرى غير مخصصة على مستوى الحساب', amount: fromMinorUnits(arResidual, 2), entryDate: null });
-      }
-      if (apResidual !== BigInt(0)) {
-        apComponents.push({ label: 'فروق أخرى غير مخصصة على مستوى الحساب', amount: fromMinorUnits(apResidual, 2), entryDate: null });
-      }
+
+      // The equation is the report's contract with the reader:
+      //   controlNet = partyNet + componentsTotal + unexplained
+      // The party layer is the invoice/supplier layer. Components are the ledger types with no party
+      // document behind them, each named. `unexplained` is whatever is still missing after that; it is
+      // never written into a component and never rounded away, so a non-zero value shows up as FAIL.
+      const buildControl = (code: string, sign: number, controlUnits: bigint, partyUnits: bigint) => {
+        const ledgerTypes = typesOf(code, sign);
+        const partyLedgerUnits = sumTypes(ledgerTypes.filter((t) => t.hasParty));
+        const components = ledgerTypes.filter((t) => !t.hasParty);
+        const componentsUnits = sumTypes(components);
+        const ledgerUnits = sumTypes(ledgerTypes);
+        const unexplainedUnits = partyLedgerUnits - partyUnits;
+        return {
+          ledgerTypes,
+          partyLedgerNet: fromMinorUnits(partyLedgerUnits, 2),
+          components,
+          unexplained: fromMinorUnits(unexplainedUnits, 2),
+          reconciles: unexplainedUnits === BigInt(0) && ledgerUnits === controlUnits,
+          equation: {
+            controlNet: fromMinorUnits(controlUnits, 2),
+            partyNet: fromMinorUnits(partyUnits, 2),
+            componentsTotal: fromMinorUnits(componentsUnits, 2),
+            unexplained: fromMinorUnits(unexplainedUnits, 2),
+            holds: controlUnits === partyUnits + componentsUnits + unexplainedUnits,
+          },
+        };
+      };
+      const arControl = buildControl('1200', 1, arControlUnits, arNetUnits);
+      const apControl = buildControl('2100', -1, apControlUnits, apNetUnits);
 
       return {
         ar: {
@@ -422,8 +531,7 @@ export class OperationalReportsService {
           controlDebit: fromMinorUnits(arCtl.debit, 2),
           controlCredit: fromMinorUnits(arCtl.credit, 2),
           controlNet: fromMinorUnits(arControlUnits, 2),
-          unallocated: fromMinorUnits(arUnallocatedUnits, 2),
-          unallocatedComponents: arComponents,
+          ...arControl,
           customers: arReport.customerSummaries.map((c) => ({
             customerId: c.customerId,
             customerCode: c.customerCode,
@@ -450,8 +558,7 @@ export class OperationalReportsService {
           controlDebit: fromMinorUnits(apCtl.debit, 2),
           controlCredit: fromMinorUnits(apCtl.credit, 2),
           controlNet: fromMinorUnits(apControlUnits, 2),
-          unallocated: fromMinorUnits(apUnallocatedUnits, 2),
-          unallocatedComponents: apComponents,
+          ...apControl,
           suppliers,
           receivedNotInvoiced: fromMinorUnits(grniUnits, 2),
           receivedNotInvoicedAccountCode: grniCode,
