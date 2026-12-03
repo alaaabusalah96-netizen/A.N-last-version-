@@ -186,13 +186,7 @@ export class SupplierPaymentService {
   }
 
   private async resolveApAccount(companyId: string): Promise<string> {
-    try {
-      const resolved = await this.glMappingService.resolve(companyId, 'accounting.purchase_invoice_mapping');
-      const ap = (resolved.accounts.accounts_payable_account_id || '').trim();
-      if (ap !== '') return ap;
-    } catch {
-      // ignore
-    }
+    // Single source: company settings. Never the published mapping version (2100 defect class).
     const settings = await this.settingsRepo.getByCompanyId(companyId);
     if (!settings || !settings.accountsPayableAccountId) {
       throw new ValidationError('يرجى ضبط حساب الدائنين (الموردون) في إعدادات الشركة لترحيل السداد.');

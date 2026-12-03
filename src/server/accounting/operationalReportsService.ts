@@ -285,21 +285,14 @@ export class OperationalReportsService {
         this.apOpenItemsService.listOpenItems(companyId, undefined, tx, cutOffDate),
       ]);
 
-      // GRNI: received, not yet invoiced. Read from the clearing account of the published goods-receipt mapping, else the settings.
-      let clearingId = '';
-      try {
-        const resolved = await defaultGlMappingService.resolve(companyId, 'accounting.grn_mapping');
-        clearingId = (resolved.accounts.purchases_clearing_account_id || '').trim();
-      } catch {
-        clearingId = '';
-      }
-      if (clearingId === '') {
-        const st = await tx.query<{ id: string | null }>(
-          `SELECT purchases_clearing_account_id::text AS id FROM company_settings WHERE company_id = $1`,
-          [companyId]
-        );
-        clearingId = (st.rows[0]?.id || '').trim();
-      }
+      // GRNI: received, not yet invoiced. Single source: the company's own settings.
+      // The published mapping version is never read here (2100 defect class: the report would
+      // measure a different account than the one the postings actually used).
+      const st = await tx.query<{ id: string | null }>(
+        `SELECT purchases_clearing_account_id::text AS id FROM company_settings WHERE company_id = $1`,
+        [companyId]
+      );
+      let clearingId = (st.rows[0]?.id || '').trim();
       let grniUnits = BigInt(0);
       let grniCode: string | null = null;
       if (clearingId !== '') {

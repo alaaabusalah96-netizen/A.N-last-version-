@@ -8,6 +8,7 @@ export interface JournalLine {
   debit: number;
   credit: number;
   lineMemo?: string | null;
+  costCenterId?: string | null;
   accountCode?: string;
   accountNameAr?: string;
 }
@@ -39,6 +40,7 @@ export interface CreateJournalLineInput {
   debit: number;
   credit: number;
   lineMemo?: string | null;
+  costCenterId?: string | null;
 }
 
 export interface CreateDraftJournalEntryInput {

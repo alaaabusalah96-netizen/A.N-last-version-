@@ -249,33 +249,14 @@ export class PurchReturnService {
     purchasesClearingAccountId: string;
     accountsPayableAccountId: string;
   }> {
-    let invFromConfig = '';
-    let clrFromConfig = '';
-    let apFromConfig = '';
-
-    try {
-      const grnCfg = await this.glMappingService.resolve(companyId, 'accounting.grn_mapping');
-      invFromConfig = (grnCfg.accounts.inventory_account_id || '').trim();
-      clrFromConfig = (grnCfg.accounts.purchases_clearing_account_id || '').trim();
-    } catch {
-      // fallback to company_settings
-    }
-
-    try {
-      const invCfg = await this.glMappingService.resolve(companyId, 'accounting.purchase_invoice_mapping');
-      if (!clrFromConfig) {
-        clrFromConfig = (invCfg.accounts.purchases_clearing_account_id || '').trim();
-      }
-      apFromConfig = (invCfg.accounts.accounts_payable_account_id || '').trim();
-    } catch {
-      // fallback to company_settings
-    }
-
+    // Single source: the company's own settings. The published mapping version is never read at
+    // posting time - reading it produced entries on different accounts than the invoice/GRN
+    // (the 2100 defect class). A missing mapping is a refusal, never a guess.
     const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
-    const inventoryAccountId = invFromConfig || settings?.inventoryAccountId || '';
-    const purchasesClearingAccountId = clrFromConfig || settings?.purchasesClearingAccountId || '';
+    const inventoryAccountId = (settings?.inventoryAccountId || '').trim();
+    const purchasesClearingAccountId = (settings?.purchasesClearingAccountId || '').trim();
     const accountsPayableAccountId =
-      apFromConfig || settings?.accountsPayableAccountId || purchasesClearingAccountId;
+      (settings?.accountsPayableAccountId || '').trim() || purchasesClearingAccountId;
 
     if (!inventoryAccountId || !purchasesClearingAccountId) {
       throw new ValidationError(

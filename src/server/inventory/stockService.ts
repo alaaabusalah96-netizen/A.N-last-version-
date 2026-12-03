@@ -122,7 +122,7 @@ export class StockService {
     tx: DbExecutor,
     actorId: string | undefined,
     collector: StockJournalCollector | undefined,
-    entry: { entryDate: string; memo: string; orgUnitId?: string; lines: Array<{ accountId: string; debit: number; credit: number; lineMemo?: string }> }
+    entry: { entryDate: string; memo: string; orgUnitId?: string; lines: Array<{ accountId: string; debit: number; credit: number; lineMemo?: string; costCenterId?: string | null }> }
   ): Promise<{ id: string | null }> {
     if (collector) {
       collector.entryDate = collector.entryDate || entry.entryDate;
@@ -462,7 +462,17 @@ export class StockService {
       }
 
       await this.valuationService.getItemCostingMethod(companyId, input.itemId, tx);
-      const gl = await this.resolveInventoryAccountingAccounts(companyId, input.expenseAccountId, tx);
+      // An operational issue is consumption, not a stock difference: its contra account is the
+      // dedicated operating-consumption account. There is no fallback to the adjustments account
+      // (5300) - a silent fallback onto a plausible-but-wrong account is the 2100 defect class.
+      const issueSettings = await this.settingsRepo.getByCompanyId(companyId, tx);
+      const operatingContraId = input.expenseAccountId || issueSettings?.operatingExpenseAccountId || null;
+      if (!operatingContraId) {
+        throw new ValidationError(
+          'لا يمكن ترحيل صرف مخزني قبل ضبط «حساب استهلاك/تشغيل المخزون» في إعدادات الشركة (الإعدادات ← الحسابات المحاسبية). حساب تسويات المخزون مخصص للفروقات ولا يُستخدم بديلاً للصرف.'
+        );
+      }
+      const gl = await this.resolveInventoryAccountingAccounts(companyId, operatingContraId, tx);
 
       const preStock = await this.stockRepo.getBalanceForUpdate(companyId, input.warehouseId, input.itemId, tx);
       const preQty = toDecimal(preStock?.qty);
@@ -537,8 +547,8 @@ export class StockService {
             orgUnitId: warehouse.orgUnitId || undefined,
             memo: `صرف مخزني يدوي — ${item.code} (${reason})`,
             lines: [
-              { accountId: gl.contraAccountId, debit: glAmount, credit: 0, lineMemo: `صرف مخزني: ${reason}` },
-              { accountId: gl.inventoryAccountId, debit: 0, credit: glAmount, lineMemo: `تخفيض مخزون: ${item.nameAr}` },
+              { accountId: gl.contraAccountId, debit: glAmount, credit: 0, lineMemo: `صرف مخزني: ${reason}`, costCenterId: input.costCenterId ?? null },
+              { accountId: gl.inventoryAccountId, debit: 0, credit: glAmount, lineMemo: `تخفيض مخزون: ${item.nameAr}`, costCenterId: input.costCenterId ?? null },
             ],
           });
         postedJeId = postedJe.id;

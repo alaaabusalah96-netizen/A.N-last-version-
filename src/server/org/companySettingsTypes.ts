@@ -21,6 +21,7 @@ export interface CompanySettings {
   vatPayableAccountId?: string | null;
   vatInputAccountId?: string | null;
   cogsAccountId?: string | null;
+  operatingExpenseAccountId?: string | null;
   salesReturnsAccountId?: string | null;
   updatedAt: string;
   updatedBy?: string | null;
@@ -48,5 +49,6 @@ export interface UpsertCompanySettingsInput {
   vatPayableAccountId?: string | null;
   vatInputAccountId?: string | null;
   cogsAccountId?: string | null;
+  operatingExpenseAccountId?: string | null;
   salesReturnsAccountId?: string | null;
 }

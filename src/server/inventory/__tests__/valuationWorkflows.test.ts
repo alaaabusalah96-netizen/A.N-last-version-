@@ -77,6 +77,7 @@ function buildStatefulErpHarness() {
     'acct-adj': { id: 'acct-adj', code: '5200', nameAr: 'تسويات وعجز المخزون', accountType: 'expense', isActive: true, isPostable: true },
     'acct-open-eq': { id: 'acct-open-eq', code: '3100', nameAr: 'أرصدة أول المدة', accountType: 'equity', isActive: true, isPostable: true },
     'acct-clr': { id: 'acct-clr', code: '2150', nameAr: 'مشتريات معلقة', accountType: 'liability', isActive: true, isPostable: true },
+    'acct-op': { id: 'acct-op', code: '5400', nameAr: 'استهلاك وتشغيل المخزون', accountType: 'expense', isActive: true, isPostable: true },
     'acct-ap': { id: 'acct-ap', code: '2110', nameAr: 'الموردون', accountType: 'liability', isActive: true, isPostable: true },
     'acct-cogs': { id: 'acct-cogs', code: '5100', nameAr: 'تكلفة البضاعة المباعة', accountType: 'expense', isActive: true, isPostable: true },
   };
@@ -85,6 +86,7 @@ function buildStatefulErpHarness() {
     companyId: 'comp-1',
     inventoryAccountId: 'acct-inv',
     purchasesClearingAccountId: 'acct-clr',
+    operatingExpenseAccountId: 'acct-op',
     accountsPayableAccountId: 'acct-ap',
     inventoryAdjustmentAccountId: 'acct-adj',
     openingBalanceEquityAccountId: 'acct-open-eq',
@@ -504,6 +506,12 @@ function buildStatefulErpHarness() {
   const accountRepo: any = { findById: vi.fn(async (_c: string, id: string) => ACCOUNTS[id] || null) };
   const auditService: any = { record: vi.fn(async () => {}) };
 
+  const orgUnits: any[] = [
+    { companyId: 'comp-1', id: '11111111-1111-4111-8111-111111111111', unitType: 'cost_center', isActive: true },
+    { companyId: 'comp-1', id: '22222222-2222-4222-8222-222222222222', unitType: 'branch', isActive: true },
+    { companyId: 'comp-1', id: '33333333-3333-4333-8333-333333333333', unitType: 'cost_center', isActive: false },
+  ];
+
   const fakeTx: any = {
     query: vi.fn(async (sql: string, params: any[]) => {
       if (sql.includes('FROM inv_opening_valuations WHERE company_id') && sql.includes("status = 'approved'")) {
@@ -574,6 +582,11 @@ function buildStatefulErpHarness() {
         }
         return { rows: [] };
       }
+      if (sql.includes('FROM org_units')) {
+        const [cid, unitId] = params;
+        const u = orgUnits.find((x) => x.companyId === cid && x.id === unitId);
+        return { rows: u ? [{ unitType: u.unitType, isActive: u.isActive }] : [] };
+      }
       if (sql.includes('SELECT cogs_account_id')) {
         return { rows: [{ cogsAccountId: 'acct-cogs' }] };
       }
@@ -622,6 +635,7 @@ function buildStatefulErpHarness() {
     returnHeaders,
     supplierInvoices,
     fakeTx,
+    orgUnits,
   };
 }
 
@@ -945,5 +959,70 @@ describe('Defect 5210 — a manual receipt must not credit a profit-and-loss acc
       h.stockService.receiveStock('comp-1', receiptInput({ expenseAccountId: 'acct-adj' }), 'u1')
     ).rejects.toThrow(/أرباح\/خسائر/);
   });
-});
 
+  it('CC-A. Operational stock issue posts the operating-consumption account and carries cost_center_id on both JE lines', async () => {
+    const h = buildStatefulErpHarness();
+    await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');
+    postedJournals.length = 0;
+
+    const res = await h.stockService.issueStock(
+      'comp-1',
+      { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 2, reason: 'صرف تشغيلي للمشروع', costCenterId: '11111111-1111-4111-8111-111111111111' },
+      'u1'
+    );
+    expect(res.journalEntryId).toBeTruthy();
+    const je = postedJournals[postedJournals.length - 1];
+    expect(je.lines).toHaveLength(2);
+    const expenseLine = je.lines.find((l: any) => l.accountId === 'acct-op')!;
+    const invLine = je.lines.find((l: any) => l.accountId === 'acct-inv')!;
+    expect(expenseLine).toBeTruthy();
+    expect(Number(expenseLine.debit)).toBe(50);
+    expect(Number(invLine.credit)).toBe(50);
+    expect(je.lines.every((l: any) => l.costCenterId === '11111111-1111-4111-8111-111111111111')).toBe(true);
+    expect(je.lines.some((l: any) => l.accountId === 'acct-adj')).toBe(false);
+  });
+
+  it('CC-B. Operational issue is refused when the operating-expense account is not configured (no silent fallback to 5300)', async () => {
+    const h = buildStatefulErpHarness();
+    await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');
+    const original = h.settingsRepo.getByCompanyId;
+    h.settingsRepo.getByCompanyId = vi.fn(async (...args: any[]) => {
+      const s = await original(...args);
+      return { ...s, operatingExpenseAccountId: null };
+    });
+
+    await expect(
+      h.stockService.issueStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'صرف تشغيلي' }, 'u1')
+    ).rejects.toThrow(/استهلاك\/تشغيل المخزون/);
+  });
+
+  it('CC-D. Company with no cost centres issues normally: no cost_center_id, nothing breaks', async () => {
+    const h = buildStatefulErpHarness();
+    await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');
+    postedJournals.length = 0;
+
+    const res = await h.stockService.issueStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'صرف بدون مركز' }, 'u1');
+    expect(res.journalEntryId).toBeTruthy();
+    const je = postedJournals[postedJournals.length - 1];
+    expect(je.lines.every((l: any) => l.costCenterId == null)).toBe(true);
+    expect(je.lines.find((l: any) => l.accountId === 'acct-op')).toBeTruthy();
+  });
+
+  it('CC-guard. Invalid / non-cost-centre / inactive unit is rejected before any stock movement', async () => {
+    const h = buildStatefulErpHarness();
+    const seed = await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');
+    const before = seed.balance.qty;
+
+    await expect(
+      h.stockService.issueStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'x', costCenterId: 'not-a-uuid' }, 'u1')
+    ).rejects.toThrow(/مركز التكلفة غير صالح/);
+    await expect(
+      h.stockService.issueStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'x', costCenterId: '22222222-2222-4222-8222-222222222222' }, 'u1')
+    ).rejects.toThrow(/ليست مركز تكلفة/);
+    await expect(
+      h.stockService.issueStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'x', costCenterId: '33333333-3333-4333-8333-333333333333' }, 'u1')
+    ).rejects.toThrow(/مركز التكلفة المحدد غير نشط/);
+    const after = await h.stockService.issueStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'صرف بدون مركز' }, 'u1');
+    expect(after.balance.qty).toBe(before - 1);
+  });
+});

@@ -116,11 +116,11 @@ export class JournalRepository {
         const values: string[] = [];
         for (const line of lines) {
           const base = params.length;
-          params.push(line.accountId, line.debit, line.credit, line.lineMemo || null);
-          values.push(`($1, $2, $${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $3)`);
+          params.push(line.accountId, line.debit, line.credit, line.lineMemo || null, line.costCenterId || null);
+          values.push(`($1, $2, $${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $3, $${base + 5})`);
         }
         const lineRes = await executor.query<JournalLine>(
-          `INSERT INTO journal_lines (company_id, entry_id, account_id, debit, credit, line_memo, org_unit_id)
+          `INSERT INTO journal_lines (company_id, entry_id, account_id, debit, credit, line_memo, org_unit_id, cost_center_id)
            VALUES ${values.join(', ')}
            RETURNING
              id,
@@ -129,7 +129,8 @@ export class JournalRepository {
              account_id as "accountId",
              debit::text as "debit",
              credit::text as "credit",
-             line_memo as "lineMemo"`,
+             line_memo as "lineMemo",
+             cost_center_id as "costCenterId"`,
           params
         );
         insertedLines = lineRes.rows;
@@ -337,4 +338,3 @@ export class JournalRepository {
 }
 
 export const defaultJournalRepository = new JournalRepository();
-

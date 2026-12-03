@@ -273,17 +273,9 @@ export class InvoiceService {
   }
 
   private async resolvePpvInventoryAccount(companyId: string, tx: DbExecutor): Promise<string> {
-    let inventoryAccountId = '';
-    try {
-      const grnCfg = await this.glMappingService.resolve(companyId, 'accounting.grn_mapping');
-      inventoryAccountId = (grnCfg.accounts.inventory_account_id || '').trim();
-    } catch {
-      // fallback to company_settings
-    }
-    if (!inventoryAccountId) {
-      const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
-      inventoryAccountId = (settings?.inventoryAccountId || '').trim();
-    }
+    // Single source: company settings. Never the published mapping version (2100 defect class).
+    const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
+    let inventoryAccountId = (settings?.inventoryAccountId || '').trim();
     if (!inventoryAccountId) {
       throw new ValidationError(
         'لا يمكن تسوية فرق سعر فاتورة المورد على المخزون قبل ضبط "حساب المخزون" في إعدادات الشركة.'

@@ -102,13 +102,7 @@ export class SupplierCreditApplicationService {
   }
 
   private async resolveApAccount(companyId: string): Promise<string> {
-    try {
-      const resolved = await this.glMappingService.resolve(companyId, 'accounting.purchase_invoice_mapping');
-      const ap = (resolved.accounts.accounts_payable_account_id || '').trim();
-      if (ap !== '') return ap;
-    } catch {
-      // ignore
-    }
+    // Single source: company settings. Never the published mapping version (2100 defect class).
     const settings = await this.settingsRepo.getByCompanyId(companyId);
     if (!settings || !settings.accountsPayableAccountId) {
       throw new ValidationError('يرجى ضبط حساب الدائنين (الموردون) في إعدادات الشركة لترحيل الاسترداد.');
@@ -118,17 +112,9 @@ export class SupplierCreditApplicationService {
 
   /** Inventory account used when a credit note's price reduction is split (same resolution as the PPV posting). */
   private async resolveSplitInventoryAccount(companyId: string, tx: DbExecutor): Promise<string> {
-    let inventoryAccountId = '';
-    try {
-      const grnCfg = await this.glMappingService.resolve(companyId, 'accounting.grn_mapping');
-      inventoryAccountId = (grnCfg.accounts.inventory_account_id || '').trim();
-    } catch {
-      // fall back to company settings below
-    }
-    if (!inventoryAccountId) {
-      const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
-      inventoryAccountId = (settings?.inventoryAccountId || '').trim();
-    }
+    // Single source: company settings. Never the published mapping version (2100 defect class).
+    const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
+    let inventoryAccountId = (settings?.inventoryAccountId || '').trim();
     if (!inventoryAccountId) {
       throw new ValidationError('لا يمكن توزيع إشعار الدائن على المخزون قبل ضبط "حساب المخزون" في إعدادات الشركة.');
     }

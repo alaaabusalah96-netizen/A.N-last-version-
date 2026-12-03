@@ -24,22 +24,9 @@ export class CustodyGlResolver {
   }
 
   async resolveCustodyAccount(companyId: string, tx?: DbExecutor): Promise<ResolvedCustodyGlMapping> {
-    try {
-      const resolved = await this.glMappingService.resolve(companyId, 'accounting.custody_mapping');
-      const acct = (resolved.accounts.custody_receivable_account_id || '').trim();
-      if (acct !== '') {
-        return {
-          custodyReceivableAccountId: acct,
-          source: 'config_platform',
-          versionNo: resolved.versionNo,
-        };
-      }
-    } catch (err) {
-      if (!(err instanceof NotFoundError) && !(err instanceof Error && /not found|غير موجود/i.test(err.message))) {
-        throw err;
-      }
-    }
-
+    // Single source: the company's own settings. The published mapping version is never read at
+    // posting time - a published version drifting from the settings posts custody on an account the
+    // reports do not read (the 2100 defect class). A missing mapping is a refusal, never a guess.
     const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
     const fromSettings = (settings?.custodyReceivableAccountId || '').trim();
     if (!fromSettings) {
