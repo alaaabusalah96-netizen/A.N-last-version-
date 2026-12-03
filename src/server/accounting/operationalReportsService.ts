@@ -468,9 +468,9 @@ export class OperationalReportsService {
         const warning =
           configured !== ''
             ? null
-            : `حساب ${kind === 'ar' ? 'الذمم المدينة (العملاء)' : 'الذمم الدائنة (الموردون)'} غير مضبوط في إعدادات الشركة — `
-              + `التقرير استخدم الحساب الافتراضي ${fallbackCode}${accountId === '' ? ' وهو غير موجود في دليل الحسابات' : ''}. `
-              + 'اضبط الحساب من إعدادات الشركة حتى لا تُقارن الأرصدة بحساب غير مستخدم.';
+            : `Ø­Ø³Ø§Ø¨ ${kind === 'ar' ? 'Ø§ÙØ°ÙÙ Ø§ÙÙØ¯ÙÙØ© (Ø§ÙØ¹ÙÙØ§Ø¡)' : 'Ø§ÙØ°ÙÙ Ø§ÙØ¯Ø§Ø¦ÙØ© (Ø§ÙÙÙØ±Ø¯ÙÙ)'} ØºÙØ± ÙØ¶Ø¨ÙØ· ÙÙ Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§ÙØ´Ø±ÙØ© â `
+              + `Ø§ÙØªÙØ±ÙØ± Ø§Ø³ØªØ®Ø¯Ù Ø§ÙØ­Ø³Ø§Ø¨ Ø§ÙØ§ÙØªØ±Ø§Ø¶Ù ${fallbackCode}${accountId === '' ? ' ÙÙÙ ØºÙØ± ÙÙØ¬ÙØ¯ ÙÙ Ø¯ÙÙÙ Ø§ÙØ­Ø³Ø§Ø¨Ø§Øª' : ''}. `
+              + 'Ø§Ø¶Ø¨Ø· Ø§ÙØ­Ø³Ø§Ø¨ ÙÙ Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§ÙØ´Ø±ÙØ© Ø­ØªÙ ÙØ§ ØªÙÙØ§Ø±Ù Ø§ÙØ£Ø±ØµØ¯Ø© Ø¨Ø­Ø³Ø§Ø¨ ØºÙØ± ÙØ³ØªØ®Ø¯Ù.';
         return { accountId, code, source, warning };
       };
       const arControlAccount = controlAccount('ar');
@@ -483,54 +483,61 @@ export class OperationalReportsService {
         party: string;
         /** The document's own date, or NULL when the table carries none (the entry date is used). */
         dateSql: string;
+        /** The invoice (or supplier invoice) this movement settles, so a future chain can be matched to the party layer. */
+        invoiceSql: string;
         /** An allocation inherits the later of its own date and the date of the invoice it settles. */
         joinSql?: string;
       }> = [
-        { table: 'sales_invoices', type: 'فواتير مبيعات', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date' },
+        { table: 'sales_invoices', type: 'ÙÙØ§ØªÙØ± ÙØ¨ÙØ¹Ø§Øª', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
         {
           table: 'sales_collections',
-          type: 'تحصيلات من العملاء',
+          type: 'ØªØ­ØµÙÙØ§Øª ÙÙ Ø§ÙØ¹ÙÙØ§Ø¡',
           ref: 'collection_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.collection_date, inv.invoice_date)',
+          invoiceSql: 't.invoice_id',
           joinSql: 'LEFT JOIN sales_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
         },
         {
           table: 'sales_returns',
-          type: 'مرتجعات مبيعات',
+          type: 'ÙØ±ØªØ¬Ø¹Ø§Øª ÙØ¨ÙØ¹Ø§Øª',
           ref: 'return_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.return_date, inv.invoice_date)',
+          invoiceSql: 't.invoice_id',
           joinSql: 'LEFT JOIN sales_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
         },
-        { table: 'cash_receipt_vouchers', type: 'سندات قبض', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date' },
-        { table: 'cash_payment_vouchers', type: 'سندات صرف', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date' },
+        { table: 'cash_receipt_vouchers', type: 'Ø³ÙØ¯Ø§Øª ÙØ¨Ø¶', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
+        { table: 'cash_payment_vouchers', type: 'Ø³ÙØ¯Ø§Øª ØµØ±Ù', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
         {
           table: 'adjustment_notes',
-          type: 'إشعارات تسوية',
+          type: 'Ø¥Ø´Ø¹Ø§Ø±Ø§Øª ØªØ³ÙÙØ©',
           ref: 'note_no',
           party: '(customer_id IS NOT NULL OR supplier_id IS NOT NULL)',
           dateSql: 'NULL::date',
+          invoiceSql: 'NULL::uuid',
         },
-        { table: 'purch_supplier_invoices', type: 'فواتير موردين', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date' },
+        { table: 'purch_supplier_invoices', type: 'ÙÙØ§ØªÙØ± ÙÙØ±Ø¯ÙÙ', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
         {
           table: 'purch_supplier_payments',
-          type: 'مدفوعات موردين',
+          type: 'ÙØ¯ÙÙØ¹Ø§Øª ÙÙØ±Ø¯ÙÙ',
           ref: 'payment_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.payment_date, inv.invoice_date)',
+          invoiceSql: 't.invoice_id',
           joinSql: 'LEFT JOIN purch_supplier_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
         },
         {
           table: 'purch_returns',
-          type: 'مرتجعات مشتريات',
+          type: 'ÙØ±ØªØ¬Ø¹Ø§Øª ÙØ´ØªØ±ÙØ§Øª',
           ref: 'return_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.return_date, inv.invoice_date)',
+          invoiceSql: 't.invoice_id',
           joinSql: 'LEFT JOIN purch_supplier_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
         },
-        { table: 'purch_supplier_credit_notes', type: 'إشعارات دائن موردين', ref: 'note_no', party: 'TRUE', dateSql: 'NULL::date' },
-        { table: 'purch_supplier_credit_refunds', type: 'استردادات أرصدة موردين', ref: 'refund_no', party: 'TRUE', dateSql: 'NULL::date' },
+        { table: 'purch_supplier_credit_notes', type: 'Ø¥Ø´Ø¹Ø§Ø±Ø§Øª Ø¯Ø§Ø¦Ù ÙÙØ±Ø¯ÙÙ', ref: 'note_no', party: 'TRUE', dateSql: 'NULL::date', invoiceSql: 'NULL::uuid' },
+        { table: 'purch_supplier_credit_refunds', type: 'Ø§Ø³ØªØ±Ø¯Ø§Ø¯Ø§Øª Ø£Ø±ØµØ¯Ø© ÙÙØ±Ø¯ÙÙ', ref: 'refund_no', party: 'TRUE', dateSql: 'NULL::date', invoiceSql: 'NULL::uuid' },
       ];
       const existing = await tx.query<{ table_name: string }>(
         `SELECT table_name FROM information_schema.tables
@@ -543,28 +550,21 @@ export class OperationalReportsService {
         .map(
           (d) =>
             `SELECT t.journal_entry_id AS je_id, '${d.type}'::text AS type, t.${d.ref}::text AS ref, ${d.party} AS has_party,
-                    (${d.dateSql})::date AS doc_date
+                    (${d.dateSql})::date AS doc_date, (${d.invoiceSql})::uuid AS invoice_id
                FROM ${d.table} t
                ${d.joinSql ?? ''}
               WHERE t.company_id = $1 AND t.journal_entry_id IS NOT NULL`
         )
         .join('\n           UNION ALL\n           ');
 
-      const typeRes = await tx.query<{
-        account_id: string;
-        code: string;
-        type: string;
-        entry_count: number;
-        net: string;
-        refs: string[] | null;
-        has_party: boolean;
-        code_debit: string;
-        code_credit: string;
-      }>(
-        `WITH doc AS (
-           ${unionSql || 'SELECT NULL::uuid AS je_id, NULL::text AS type, NULL::text AS ref, FALSE AS has_party, NULL::date AS doc_date WHERE FALSE'}
+      // The control figure IS the ledger: every posted line on the control account, with no date filter,
+      // so it always equals the same account's net in the trial balance at the same instant. The effective
+      // date only CLASSIFIES a line now; it never removes one from the control. A future-dated chain that
+      // the party layer cannot show becomes a named component instead of quietly moving the control.
+      const docCte = `doc AS (
+           ${unionSql || 'SELECT NULL::uuid AS je_id, NULL::text AS type, NULL::text AS ref, FALSE AS has_party, NULL::date AS doc_date, NULL::uuid AS invoice_id WHERE FALSE'}
          ), doc_one AS (
-           SELECT DISTINCT ON (je_id) je_id, type, ref, has_party, doc_date FROM doc ORDER BY je_id
+           SELECT DISTINCT ON (je_id) je_id, type, ref, has_party, doc_date, invoice_id FROM doc ORDER BY je_id
          ), ctl_all AS (
            SELECT a.code AS code,
                   l.entry_id AS entry_id,
@@ -572,33 +572,81 @@ export class OperationalReportsService {
                   l.credit AS credit,
                   d.type AS doc_type,
                   d.ref AS ref,
+                  d.invoice_id AS invoice_id,
                   COALESCE(d.has_party, FALSE) AS has_party,
                   a.id::text AS account_id,
                   EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal,
-                  GREATEST(e.entry_date, COALESCE(d.doc_date, e.entry_date), COALESCE(orig.entry_date, e.entry_date)) AS eff_date
+                  (GREATEST(e.entry_date, COALESCE(d.doc_date, e.entry_date), COALESCE(orig.entry_date, e.entry_date)) > CURRENT_DATE) AS is_future
              FROM journal_lines l
              JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
              JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
              LEFT JOIN doc_one d ON d.je_id = l.entry_id
              LEFT JOIN journal_entries orig ON orig.reversed_by_entry_id = e.id AND orig.company_id = e.company_id
             WHERE a.company_id = $1 AND a.id = ANY($2::uuid[])
-         ), ctl_lines AS (
-           SELECT account_id, code, entry_id, debit, credit, doc_type, ref, has_party, is_reversal
+         )`;
+
+      const typeRes = await tx.query<{
+        account_id: string;
+        code: string;
+        type: string | null;
+        entry_count: number;
+        net: string;
+        refs: string[] | null;
+        has_party: boolean;
+        code_debit: string;
+        code_credit: string;
+      }>(
+        `WITH ${docCte}, totals AS (
+           SELECT account_id, SUM(debit) AS t_debit, SUM(credit) AS t_credit
              FROM ctl_all
-            WHERE eff_date <= CURRENT_DATE
+            GROUP BY account_id
+         ), agg AS (
+           SELECT account_id,
+                  code,
+                  COALESCE(doc_type, CASE WHEN is_reversal THEN 'Ø¹ÙÙØ³' ELSE 'ÙÙÙØ¯ ÙØ¯ÙÙØ© (Ø¨Ø¯ÙÙ ÙØ³ØªÙØ¯)' END) AS type,
+                  COUNT(DISTINCT entry_id)::int AS entry_count,
+                  COALESCE(SUM(debit - credit), 0)::text AS net,
+                  (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
+                  COALESCE(BOOL_OR(has_party), FALSE) AS has_party
+             FROM ctl_all
+            WHERE is_future = FALSE
+            GROUP BY account_id, code, doc_type, is_reversal
          )
+         SELECT t.account_id,
+                COALESCE(a.code, '') AS code,
+                a.type,
+                COALESCE(a.entry_count, 0)::int AS entry_count,
+                COALESCE(a.net, '0') AS net,
+                a.refs,
+                COALESCE(a.has_party, FALSE) AS has_party,
+                t.t_debit::text AS code_debit,
+                t.t_credit::text AS code_credit
+           FROM totals t
+           LEFT JOIN agg a ON a.account_id = t.account_id
+          ORDER BY t.account_id, a.type`,
+        [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
+      );
+
+      // Future-dated lines per document. They stay in the control and are named on the screen, so a
+      // document dated after today can never pull the control away from the ledger again.
+      const futureRes = await tx.query<{
+        account_id: string;
+        type: string;
+        ref: string | null;
+        invoice_id: string | null;
+        entry_count: number;
+        net: string;
+      }>(
+        `WITH ${docCte}
          SELECT account_id,
-                code,
-                COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
+                COALESCE(doc_type, CASE WHEN is_reversal THEN 'Ø¹ÙÙØ³' ELSE 'ÙÙÙØ¯ ÙØ¯ÙÙØ© (Ø¨Ø¯ÙÙ ÙØ³ØªÙØ¯)' END) AS type,
+                ref,
+                invoice_id,
                 COUNT(DISTINCT entry_id)::int AS entry_count,
-                COALESCE(SUM(debit - credit), 0)::text AS net,
-                (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
-                COALESCE(BOOL_OR(has_party), FALSE) AS has_party,
-                COALESCE(SUM(SUM(debit)) OVER (PARTITION BY account_id), 0)::text AS code_debit,
-                COALESCE(SUM(SUM(credit)) OVER (PARTITION BY account_id), 0)::text AS code_credit
-           FROM ctl_lines
-          GROUP BY account_id, code, doc_type, is_reversal
-          ORDER BY code, type`,
+                COALESCE(SUM(debit - credit), 0)::text AS net
+           FROM ctl_all
+          WHERE is_future = TRUE
+          GROUP BY account_id, doc_type, is_reversal, ref, invoice_id`,
         [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
       );
 
@@ -618,9 +666,9 @@ export class OperationalReportsService {
 
       const typesOf = (accountId: string, sign: number): OpsControlLedgerType[] =>
         typeRes.rows
-          .filter((r) => r.account_id === accountId)
+          .filter((r) => r.account_id === accountId && r.type !== null)
           .map((r) => ({
-            label: r.type,
+            label: r.type ?? '',
             entryCount: Number(r.entry_count),
             amount: fromMinorUnits(toMinorUnits(r.net, 2) * BigInt(sign), 2),
             references: (r.refs ?? []).slice(0, 3),
@@ -634,12 +682,53 @@ export class OperationalReportsService {
       // The party layer is the invoice/supplier layer. Components are the ledger types with no party
       // document behind them, each named. `unexplained` is whatever is still missing after that; it is
       // never written into a component and never rounded away, so a non-zero value shows up as FAIL.
-      const buildControl = (accountId: string, sign: number, partyUnits: bigint) => {
+      // A future-dated line is named only when the party layer cannot show it: a future invoice that still
+      // carries an open balance IS a party row, so its lines stay there and are never counted twice.
+      // Every line therefore lands in exactly one place: a party row, a named component, or unexplained.
+      const partyInvoiceIds = (accountId: string): Set<string> => {
+        const ids = new Set<string>();
+        if (accountId === arControlAccount.accountId) for (const i of arReport.items) ids.add(i.invoiceId);
+        if (accountId === apControlAccount.accountId) for (const i of apOpenOnly) ids.add(i.invoiceId);
+        return ids;
+      };
+      const futureTotals = (accountId: string, sign: number) => {
+        const ids = partyInvoiceIds(accountId);
+        let all = BigInt(0);
+        let named = BigInt(0);
+        let count = 0;
+        const refs: string[] = [];
+        for (const r of futureRes.rows) {
+          if (r.account_id !== accountId) continue;
+          const units = toMinorUnits(r.net, 2) * BigInt(sign);
+          all += units;
+          if (r.invoice_id !== null && ids.has(r.invoice_id)) continue;
+          named += units;
+          count += Number(r.entry_count) || 0;
+          if (r.ref) refs.push(r.ref);
+        }
+        return { all, named, count, refs: refs.slice(0, 3) };
+      };
+
+      const buildControl = (
+        accountId: string,
+        sign: number,
+        partyUnits: bigint,
+        future: { all: bigint; named: bigint; count: number; refs: string[] }
+      ) => {
         const ledgerTypes = typesOf(accountId, sign);
         const partyLedgerUnits = sumTypes(ledgerTypes.filter((t) => t.hasParty));
         const components = ledgerTypes.filter((t) => !t.hasParty);
+        if (future.count > 0 || future.named !== BigInt(0)) {
+          components.push({
+            label: 'ÙØ³ØªÙØ¯Ø§Øª Ø¨ØªØ§Ø±ÙØ® ÙØ³ØªÙØ¨ÙÙ (Ø®Ø§Ø±Ø¬ Ø§ÙØ£Ø¹ÙØ§Ø±)',
+            entryCount: future.count,
+            amount: fromMinorUnits(future.named, 2),
+            references: future.refs,
+            hasParty: false,
+          });
+        }
         const componentsUnits = sumTypes(components);
-        const controlUnits = sumTypes(ledgerTypes);
+        const controlUnits = sumTypes(ledgerTypes) + future.all;
         // `unexplained` is the residual of the equation, never a number chosen to close it:
         //   unexplained = controlNet - partyNet - componentsTotal
         // The equation is therefore an identity; `holds` and `reconciles` are the SAME flag and
@@ -713,10 +802,10 @@ export class OperationalReportsService {
 
         // The aggregate reversal type is replaced by its unmatched part: the matched ones are already
         // netted against the invoices they cancelled.
-        const components = reversals.length > 0 ? control.components.filter((c) => c.label !== 'عكوس') : [...control.components];
+        const components = reversals.length > 0 ? control.components.filter((c) => c.label !== 'Ø¹ÙÙØ³') : [...control.components];
         if (unmatched.length > 0) {
           components.push({
-            label: 'عكوس بدون فاتورة مقابلة',
+            label: 'Ø¹ÙÙØ³ Ø¨Ø¯ÙÙ ÙØ§ØªÙØ±Ø© ÙÙØ§Ø¨ÙØ©',
             entryCount: unmatched.length,
             amount: fromMinorUnits(unmatchedUnits, 2),
             references: unmatched.map((r) => r.invoice_no).filter((x): x is string => !!x).slice(0, 3),
@@ -749,8 +838,10 @@ export class OperationalReportsService {
         };
       };
 
-      const arControl = buildControl(arControlAccount.accountId, 1, arNetUnits);
-      const apControl = buildControl(apControlAccount.accountId, -1, apNetUnits);
+      const arFuture = futureTotals(arControlAccount.accountId, 1);
+      const apFuture = futureTotals(apControlAccount.accountId, -1);
+      const arControl = buildControl(arControlAccount.accountId, 1, arNetUnits, arFuture);
+      const apControl = buildControl(apControlAccount.accountId, -1, apNetUnits, apFuture);
       const arReversals = await reversalRows('sales_invoices', 'invoice_no', arControlAccount.accountId);
       const apReversals = await reversalRows('purch_supplier_invoices', 'invoice_no', apControlAccount.accountId);
       const arAdjusted = applyReversals(arControl, arReversals, arReport.items, arNetUnits, 1);
