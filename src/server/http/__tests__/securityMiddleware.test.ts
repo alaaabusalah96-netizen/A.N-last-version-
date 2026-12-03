@@ -150,14 +150,18 @@ describe('applySecurityMiddleware Production CSP Hardening', () => {
     expect(directives['form-action']).toEqual(["'self'"]);
   });
 
-  it('T13: Non-production behavior remains unchanged (CSP disabled when NODE_ENV is not production)', async () => {
+  it('T13: Non-production carries the iframe contract only (frame-ancestors, no default-src)', async () => {
     const devRes = await requestWithSecurityMiddleware('development');
     expect(devRes.status).toBe(200);
-    expect(devRes.cspHeader).toBeNull();
+    const devDirectives = parseCspDirectives(devRes.cspHeader || '');
+    expect(devDirectives['frame-ancestors']).toEqual(["'self'", 'https://aistudio.google.com']);
+    expect(devDirectives['default-src']).toBeUndefined();
 
     const testRes = await requestWithSecurityMiddleware('test');
     expect(testRes.status).toBe(200);
-    expect(testRes.cspHeader).toBeNull();
+    const testDirectives = parseCspDirectives(testRes.cspHeader || '');
+    expect(testDirectives['frame-ancestors']).toEqual(["'self'", 'https://aistudio.google.com']);
+    expect(testDirectives['default-src']).toBeUndefined();
   });
 
   it('does not inject CORS_ORIGINS into production CSP directives', async () => {
