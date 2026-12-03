@@ -52,7 +52,7 @@ export const creditNotedSql = (invoiceIdExpr: string): string => `COALESCE((
       SELECT 1
       FROM journal_entries nje
       JOIN journal_entries nrev
-        ON nrev.reversed_by_entry_id = nje.id
+        ON nrev.id = nje.reversed_by_entry_id
        AND nrev.company_id = nje.company_id
        AND nrev.status = 'posted'
       WHERE nje.id = n.journal_entry_id
