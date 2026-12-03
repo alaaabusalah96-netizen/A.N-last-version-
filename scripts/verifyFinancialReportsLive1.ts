@@ -439,9 +439,35 @@ async function run() {
       spay1: spay1.journalEntryId!,
     };
 
+    // COGS is posted by the delivery, on the day the goods leave, in its own journal entry
+    // (sales_delivery_notes.cogs_journal_entry_id). The invoice no longer carries COGS lines for a
+    // delivery that already booked them, so the inventory/COGS rows below belong to these entries.
+    const deliveryCogsEntryIds = await withTenantTransaction(companyId, async (tx) => {
+      const res = await tx.query<{ id: string; cogsJournalEntryId: string | null }>(
+        `SELECT id, cogs_journal_entry_id as "cogsJournalEntryId"
+         FROM sales_delivery_notes
+         WHERE company_id = $1 AND id = ANY($2::uuid[])`,
+        [companyId, [dlv1.id, dlv2.id]]
+      );
+      return new Map(res.rows.map((r) => [r.id, r.cogsJournalEntryId ?? '']));
+    });
+    const jeCogsDlv1 = deliveryCogsEntryIds.get(dlv1.id) ?? '';
+    const jeCogsDlv2 = deliveryCogsEntryIds.get(dlv2.id) ?? '';
+
     // =========================================================================
     // INDEPENDENT PRE-DECLARED EXPECTED CONSTANTS
     // =========================================================================
+    // Derivation from the posting rules (not from observed output):
+    //   1130 Inventory:  Dr GRN1 200 + GRN2 100 + return restore 20 = 320
+    //                    Cr COGS of delivery 1 60 + delivery 2 60 = 120  -> net 200
+    //   5110 COGS:       Dr delivery 1 60 + delivery 2 60 = 120
+    //                    Cr return (1 unit @ 20 restored cost) 20 = 20  -> net 100
+    //   Cancelling SINV2a reverses revenue/AR/VAT only; COGS is reversed when the goods come back,
+    //   so there is no COGS reversal row for the cancellation and the deliveries keep their cost.
+    //   GL balanced: total debits 2527 = total credits 2527.
+    if (!jeCogsDlv1 || !jeCogsDlv2) {
+      throw new Error('COGS journal entry missing on a posted delivery (expected one per delivery)');
+    }
     const EXPECTED_FULL = {
       gl: {
         cash: {
@@ -452,14 +478,12 @@ async function run() {
           ],
         },
         inventory: {
-          openingBalance: '0.00', totalDebit: '380.00', totalCredit: '180.00', closingBalance: '200.00',
+          openingBalance: '0.00', totalDebit: '320.00', totalCredit: '120.00', closingBalance: '200.00',
           expectedLines: [
             { entryId: je.grn1, debit: '200.00', credit: '0.00' },
-            { entryId: je.sinv1, debit: '0.00', credit: '60.00' },
+            { entryId: jeCogsDlv1, debit: '0.00', credit: '60.00' },
             { entryId: je.grn2, debit: '100.00', credit: '0.00' },
-            { entryId: je.sinv2a, debit: '0.00', credit: '60.00' },
-            { entryId: je.revSinv2a, debit: '60.00', credit: '0.00' },
-            { entryId: je.sinv2b, debit: '0.00', credit: '60.00' },
+            { entryId: jeCogsDlv2, debit: '0.00', credit: '60.00' },
             { entryId: je.srtn1, debit: '20.00', credit: '0.00' },
           ],
         },
@@ -512,29 +536,27 @@ async function run() {
           ],
         },
         cogs: {
-          openingBalance: '0.00', totalDebit: '180.00', totalCredit: '80.00', closingBalance: '100.00',
+          openingBalance: '0.00', totalDebit: '120.00', totalCredit: '20.00', closingBalance: '100.00',
           expectedLines: [
-            { entryId: je.sinv1, debit: '60.00', credit: '0.00' },
-            { entryId: je.sinv2a, debit: '60.00', credit: '0.00' },
-            { entryId: je.revSinv2a, debit: '0.00', credit: '60.00' },
-            { entryId: je.sinv2b, debit: '60.00', credit: '0.00' },
+            { entryId: jeCogsDlv1, debit: '60.00', credit: '0.00' },
+            { entryId: jeCogsDlv2, debit: '60.00', credit: '0.00' },
             { entryId: je.srtn1, debit: '0.00', credit: '20.00' },
           ],
         },
       },
       trialBalance: {
-        grandTotalDebit: 2647,
-        grandTotalCredit: 2647,
+        grandTotalDebit: 2527,
+        grandTotalCredit: 2527,
         byCode: {
           '1110': { d: 150, c: 50, net: 100 },
-          '1130': { d: 380, c: 180, net: 200 },
+          '1130': { d: 320, c: 120, net: 200 },
           '1200': { d: 1104, c: 633, net: 471 },
           '2110': { d: 50, c: 300, net: -250 },
           '2120': { d: 300, c: 300, net: 0 },
           '2150': { d: 63, c: 144, net: -81 },
           '3200': { d: 0, c: 0, net: 0 },
           '4100': { d: 420, c: 960, net: -540 },
-          '5110': { d: 180, c: 80, net: 100 },
+          '5110': { d: 120, c: 20, net: 100 },
           '5120': { d: 0, c: 0, net: 0 },
         } as Record<string, { d: number; c: number; net: number }>,
       },
@@ -637,7 +659,7 @@ async function run() {
       'Check 1 (getGeneralLedger): Exact Dr/Cr, runningBalance, cancellation reversal JE & re-invoicing rows match declared constants & SQL',
       glFails.length === 0 &&
         sqlGlByCode.get('1110')?.dr === '150.00' &&
-        sqlGlByCode.get('1130')?.dr === '380.00' &&
+        sqlGlByCode.get('1130')?.dr === '320.00' &&
         sqlGlByCode.get('1200')?.dr === '1104.00' &&
         sqlGlByCode.get('4100')?.cr === '960.00',
       glFails.length > 0 ? glFails.join('; ') : 'All 8 accounts matched GL & SQL'
@@ -668,13 +690,13 @@ async function run() {
     });
 
     await check(
-      'Check 2 (Trial Balance): All 10 account totals/netBalances match expected, grandTotalDebit === grandTotalCredit === 2647',
+      'Check 2 (Trial Balance): All 10 account totals/netBalances match expected, grandTotalDebit === grandTotalCredit === 2527',
       tbMismatches.length === 0 &&
         tb.isBalanced === true &&
         tb.grandTotalDebit === EXPECTED_FULL.trialBalance.grandTotalDebit &&
         tb.grandTotalCredit === EXPECTED_FULL.trialBalance.grandTotalCredit &&
-        sqlTbTotals.dr === 2647 &&
-        sqlTbTotals.cr === 2647,
+        sqlTbTotals.dr === 2527 &&
+        sqlTbTotals.cr === 2527,
       tbMismatches.join('; ')
     );
 

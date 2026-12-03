@@ -878,11 +878,16 @@ export class SalesInvoiceService {
       for (const link of linksRes.rows) {
         // Cancelling an invoice reverses revenue and AR only. The goods left the warehouse, so the
         // delivery note keeps its cost: COGS reverses when the goods come back, not when the paper
-        // is cancelled. A reversal row is therefore written only for a link whose cost sits in the
-        // very entry being reversed here; writing one for delivery-side cost would claim a reversal
-        // that never happened, which is worse than writing nothing.
+        // is cancelled.
+        //
+        // The release row below is still written for every link, because it is what frees the
+        // delivery line's quantity and cost so the same goods can be invoiced again; the quantity
+        // and cost math in postInvoice subtracts reversed links. What changes is what the row
+        // claims: it names the reversal entry only when the entry being reversed here really
+        // carried the cost (invoice-side COGS from before migration 130). Delivery-side cost keeps
+        // its own entry, so the row names no entry and no GL reversal is claimed.
         const cogsEntryId: string | null = link.journal_entry_id ?? null;
-        if (!cogsEntryId || cogsEntryId !== invoice.journalEntryId) continue;
+        const costSitsInThisInvoiceEntry = Boolean(cogsEntryId) && cogsEntryId === invoice.journalEntryId;
 
         const existingRev = await tx.query<any>(
           `SELECT id FROM inv_sales_cogs_reversals WHERE company_id = $1 AND original_cogs_link_id = $2`,
@@ -907,7 +912,7 @@ export class SalesInvoiceService {
             link.invoiced_qty,
             link.cogs_amount,
             trimmedReason,
-            reversalJe.id,
+            costSitsInThisInvoiceEntry ? reversalJe.id : null,
             actorUserId || null,
           ]
         );

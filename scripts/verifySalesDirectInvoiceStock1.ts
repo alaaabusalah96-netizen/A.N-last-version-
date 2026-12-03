@@ -22,6 +22,7 @@ import { defaultSalesInvoiceService } from '../src/server/sales/salesInvoiceServ
 import { defaultSalesReturnService } from '../src/server/sales/salesReturnService.js';
 import { defaultOrgUnitService } from '../src/server/org/orgUnitService.js';
 import { ensureTestCostingProfile } from './helpers/ensureTestCostingProfile.js';
+import { getBusinessDateToday, DEFAULT_BUSINESS_TIMEZONE } from '../src/server/lib/calendarDate.js';
 
 console.log('============================================================================');
 console.log('=== VERIFYING QA-M3-02: DIRECT INVOICE STOCK + COGS (PG)           ===');
@@ -173,13 +174,44 @@ async function run() {
         [companyId, d1Posted.journalEntryId]
       );
       const codes = jeLines.rows.map((r) => r.code).sort();
-      await check(
-        'D1: direct invoice journal has revenue AND COGS/inventory lines',
-        ['1130', '1200', '4100', '5110'].every((c) => codes.includes(c)),
-        `codes=${codes.join(',')}`
+      // COGS belongs to the day the goods leave, so the auto-delivery books it in its own entry and
+      // the invoice entry carries revenue/AR only. Both halves are asserted: revenue on the invoice,
+      // cost exactly once on the delivery, and never the same cost in both places.
+      const delCogs = await checkClient.query<{ id: string; cogs_journal_entry_id: string | null }>(
+        `SELECT d.id, d.cogs_journal_entry_id
+           FROM sales_delivery_notes d
+           JOIN sales_invoices i ON i.delivery_id = d.id AND i.company_id = d.company_id
+          WHERE d.company_id = $1 AND i.id = $2`,
+        [companyId, d1.id]
       );
-      const cogsRow = jeLines.rows.find((r) => r.code === '5110');
-      await check('D1b: COGS debit equals qty x cost (3 x 60 = 180)', Number(cogsRow?.debit ?? 0) === 180, `cogs=${cogsRow?.debit}`);
+      const cogsEntryId = delCogs.rows[0]?.cogs_journal_entry_id ?? null;
+      const cogsLines = cogsEntryId
+        ? (
+            await checkClient.query<{ code: string; debit: string; credit: string }>(
+              `SELECT a.code, jl.debit::text AS debit, jl.credit::text AS credit
+                 FROM journal_lines jl JOIN accounts a ON a.id = jl.account_id
+                WHERE jl.company_id = $1 AND jl.entry_id = $2`,
+              [companyId, cogsEntryId]
+            )
+          ).rows
+        : [];
+      const cogsCodes = cogsLines.map((r) => r.code).sort();
+      await check(
+        'D1: direct invoice posts revenue on its own entry and COGS once on its delivery entry (never both)',
+        ['1200', '4100'].every((c) => codes.includes(c)) &&
+          !codes.includes('5110') &&
+          !codes.includes('1130') &&
+          Boolean(cogsEntryId) &&
+          ['1130', '5110'].every((c) => cogsCodes.includes(c)),
+        `invoiceCodes=${codes.join(',')} deliveryCogsEntry=${cogsEntryId ?? 'none'} cogsCodes=${cogsCodes.join(',')}`
+      );
+      const cogsDebit = cogsLines.find((r) => r.code === '5110')?.debit;
+      const inventoryCredit = cogsLines.find((r) => r.code === '1130')?.credit;
+      await check(
+        'D1b: delivery COGS entry debits 5110 by qty x cost (3 x 60 = 180) and credits inventory the same',
+        Number(cogsDebit ?? 0) === 180 && Number(inventoryCredit ?? 0) === 180,
+        `cogsDebit=${cogsDebit} inventoryCredit=${inventoryCredit}`
+      );
       await check('D1c: stock decremented from the chosen warehouse (10 -> 7)', (await stockQty()) === 7, `qty=${await stockQty()}`);
 
       // D2: double post is blocked and does not move stock again
@@ -243,8 +275,16 @@ async function run() {
       // D6: a direct invoice dated before the posting day must post its journal on the DELIVERY date.
       // The goods leave today (the auto delivery note is dated today), so revenue is recognised today,
       // not on the backdated invoice date - IFRS 15 recognises revenue when control transfers.
-      const today = new Date().toISOString().slice(0, 10);
-      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      // "Today" here is the company business date (Africa/Cairo), the same clock the services use.
+      // Comparing against the UTC date is wrong: between 22:00 and 24:00 UTC the UTC date is still
+      // yesterday while the business date has already rolled over, and this check then fails on a
+      // correct posting.
+      const today = getBusinessDateToday(DEFAULT_BUSINESS_TIMEZONE);
+      const yesterday = (() => {
+        const [y, m, d] = today.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d - 1));
+        return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+      })();
       const d6 = await defaultSalesInvoiceService.createInvoice(
         companyId,
         { customerId: customer.id, warehouseId: whAlx.id, invoiceDate: yesterday, lines: lineFor(1) },

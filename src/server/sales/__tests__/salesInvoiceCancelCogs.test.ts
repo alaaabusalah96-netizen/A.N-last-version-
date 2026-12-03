@@ -15,12 +15,14 @@ const INV_ID = '33333333-3333-4333-8333-333333333333';
  * delivery note keeps its cost, and COGS reverses when the goods come back (a sales return), not
  * when the paper is cancelled.
  *
- * The defect: cancellation wrote an inv_sales_cogs_reversals row for every link, pointing at the
- * invoice's reversal entry, which carries no COGS lines. A row that claims a reversal that never
- * happened is worse than no row. A row may only exist when the entry being reversed really carried
- * the cost.
+ * Two things must both hold, and they are easy to confuse:
+ *  1. The link release row (inv_sales_cogs_reversals) is still written for every link, because it
+ *     is what frees the delivery line's quantity and cost so the goods can be invoiced again.
+ *  2. That row must not claim a GL reversal that never happened: it names the invoice's reversal
+ *     entry only when the cost really sat in the invoice entry being reversed (invoice-side COGS
+ *     from before migration 130). Delivery-side cost keeps its own entry, so the row names none.
  */
-describe('SalesInvoiceService — cancellation must not claim a COGS reversal that did not happen', () => {
+describe('SalesInvoiceService — cancellation releases the delivery line without claiming a COGS reversal', () => {
   const postedInvoice = {
     id: INV_ID,
     companyId: COMP_ID,
@@ -40,9 +42,9 @@ describe('SalesInvoiceService — cancellation must not claim a COGS reversal th
     const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
     const tx = hoisted.tx;
     tx.query.mockReset();
-    const sqlSeen: string[] = [];
-    tx.query.mockImplementation(async (sql: string) => {
-      sqlSeen.push(sql);
+    const calls: Array<{ sql: string; params: any[] }> = [];
+    tx.query.mockImplementation(async (sql: string, params: any[]) => {
+      calls.push({ sql, params });
       if (/collection_id/i.test(sql)) return { rows: [] };
       if (/FROM sales_returns/i.test(sql)) return { rows: [] };
       if (/FROM inv_sales_cogs_links/i.test(sql)) {
@@ -63,22 +65,30 @@ describe('SalesInvoiceService — cancellation must not claim a COGS reversal th
       return { rows: [] };
     });
     const service = new SalesInvoiceService(invoiceRepo, {} as any, {} as any, journalService, auditService, {} as any);
-    return { service, journalService, invoiceRepo, sqlSeen };
+    return { service, journalService, invoiceRepo, calls };
   }
 
-  it('writes no reversal row when the cost sits on the delivery entry', async () => {
-    const { service, journalService, invoiceRepo, sqlSeen } = build('je-delivery-1');
+  it('writes the release row with no journal entry when the cost sits on the delivery entry', async () => {
+    const { service, journalService, invoiceRepo, calls } = build('je-delivery-1');
     await service.cancelPostedInvoice(COMP_ID, INV_ID, 'سبب الإلغاء', 'actor-1');
 
     expect(journalService.reverseEntry).toHaveBeenCalledTimes(1);
-    expect(sqlSeen.filter((s) => /INSERT INTO inv_sales_cogs_reversals/i.test(s))).toHaveLength(0);
+    const inserts = calls.filter((c) => /INSERT INTO inv_sales_cogs_reversals/i.test(c.sql));
+    expect(inserts).toHaveLength(1);
+    // $9 is reversal_journal_entry_id: the delivery's cost was not reversed, so the row names none.
+    expect(inserts[0].params[8]).toBeNull();
+    // The release still carries the quantity and the cost it frees.
+    expect(inserts[0].params[5]).toBe('2');
+    expect(inserts[0].params[6]).toBe('120');
     expect(invoiceRepo.markCancelled).toHaveBeenCalledTimes(1);
   });
 
-  it('still writes the reversal row when the cost sits in the invoice entry being reversed', async () => {
-    const { service, sqlSeen } = build('je-inv-1');
+  it('names the reversal entry when the cost sits in the invoice entry being reversed', async () => {
+    const { service, calls } = build('je-inv-1');
     await service.cancelPostedInvoice(COMP_ID, INV_ID, 'سبب الإلغاء', 'actor-1');
 
-    expect(sqlSeen.filter((s) => /INSERT INTO inv_sales_cogs_reversals/i.test(s))).toHaveLength(1);
+    const inserts = calls.filter((c) => /INSERT INTO inv_sales_cogs_reversals/i.test(c.sql));
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].params[8]).toBe('je-rev-1');
   });
 });
