@@ -174,7 +174,10 @@ export async function errorHandler(
   // Generic internal server error.
   // The log gets everything; the response gets structure without values: a support ticket can name the
   // SQLSTATE, table, constraint and failing step from the body alone, and nothing sensitive travels.
-  console.error(`[error] requestId=${requestId} ${(err as any)?.name || 'Error'}: ${safeMessage}`, err);
+  const sanitizedStack = typeof (err as any)?.stack === 'string' ? sanitizeErrorText(String((err as any).stack)) : '';
+  console.error(
+    `[error] requestId=${requestId} ${(err as any)?.name || 'Error'}: ${safeMessage}${sanitizedStack ? `\n${sanitizedStack}` : ''}`
+  );
   emitOpsAlert({ severity: 'critical', event: 'internal_error', requestId, detail: safeMessage });
   const diagnostic = safeDiagnostic(err);
   res.status(500).json({

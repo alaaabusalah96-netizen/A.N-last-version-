@@ -20,7 +20,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16
         env:
           POSTGRES_USER: an_test
           POSTGRES_PASSWORD: an_test_pass

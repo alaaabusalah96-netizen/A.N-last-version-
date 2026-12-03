@@ -402,7 +402,7 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
                     <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-500">مطلوب لصرف مخزون بدون أمر شراء. اتركه فارغاً وسيُرفض الصرف برسالة واضحة.</p>
+                <p className="text-[11px] text-slate-400">مطلوب لصرف مخزون بدون أمر شراء. اتركه فارغاً وسيُرفض الصرف برسالة واضحة.</p>
               </div>
 
               {/* Opening Balance Equity Account */}
