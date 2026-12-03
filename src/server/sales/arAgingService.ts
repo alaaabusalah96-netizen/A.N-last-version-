@@ -28,7 +28,7 @@ export class ArAgingService {
              ORDER BY code ASC LIMIT 1)
           ) AS id
         ), ledger AS (
-          SELECT si.id AS invoice_id, SUM(l.debit - l.credit) AS net
+          SELECT si.id AS invoice_id, SUM(l.debit - l.credit) AS net, MIN(e1.entry_date) AS orig_entry_date
             FROM sales_invoices si
             JOIN journal_entries e1 ON e1.id = si.journal_entry_id AND e1.company_id = si.company_id
             JOIN journal_entries e2 ON e2.company_id = si.company_id AND e2.status = 'posted'
@@ -73,6 +73,7 @@ export class ArAgingService {
           GROUP BY sr.invoice_id
         ) ret ON ret.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted'
+          AND (led.orig_entry_date IS NULL OR led.orig_entry_date <= $3::date)
           AND ROUND((COALESCE(led.net, i.total_amount) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
         ORDER BY "agingDays" DESC, i.invoice_date ASC
       `;
