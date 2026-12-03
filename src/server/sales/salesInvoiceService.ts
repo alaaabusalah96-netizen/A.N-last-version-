@@ -449,9 +449,9 @@ export class SalesInvoiceService {
             ? rawDeliveryDate.toISOString().slice(0, 10)
             : String(rawDeliveryDate).slice(0, 10)
           : null;
-        if (deliveryDate && deliveryDate !== invoice.invoiceDate) {
+        if (deliveryDate && invoice.invoiceDate < deliveryDate) {
           throw new ValidationError(
-            `تاريخ الفاتورة (${invoice.invoiceDate}) لا يطابق تاريخ إذن التسليم (${deliveryDate}). لا يمكن ترحيل الإيراد قبل مطابقة التاريخين.`
+            `تاريخ الفاتورة (${invoice.invoiceDate}) قبل تاريخ إذن التسليم (${deliveryDate}). لا يمكن الاعتراف بالإيراد قبل التسليم.`
           );
         }
       }

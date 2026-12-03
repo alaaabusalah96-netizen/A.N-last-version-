@@ -124,12 +124,12 @@ describe('SalesInvoiceService — a direct invoice with stock lines must produce
  * shipment. A mismatch must stop the posting before any revenue entry is created.
  */
 describe('SalesInvoiceService — revenue cut-off guard on the invoice date', () => {
-  const invoiceLinkedToDelivery = {
+  const invoiceLinkedToDelivery = (invoiceDate: string) => ({
     id: INV_ID,
     companyId: COMP_ID,
     customerId: CUST_ID,
     status: 'draft',
-    invoiceDate: '2026-12-02',
+    invoiceDate,
     deliveryId: 'dn-9',
     warehouseId: WH_ID,
     subtotal: 100,
@@ -146,7 +146,7 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
         deliveryLineId: 'dl-9',
       },
     ],
-  };
+  });
 
   const ACCOUNTS = [
     { id: 'acc-ar', code: '1200', nameAr: 'عملاء', accountType: 'asset', isActive: true, isPostable: true },
@@ -156,10 +156,10 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     { id: 'acc-inv', code: '1300', nameAr: 'مخزون', accountType: 'asset', isActive: true, isPostable: true },
   ];
 
-  function buildWithDeliveryDate(deliveryDate: string) {
+  function buildWithDeliveryDate(deliveryDate: string, invoiceDate = '2026-12-02') {
     const invoiceRepo = {
-      findByIdForUpdate: vi.fn().mockResolvedValue(invoiceLinkedToDelivery),
-      findById: vi.fn().mockResolvedValue(invoiceLinkedToDelivery),
+      findByIdForUpdate: vi.fn().mockResolvedValue(invoiceLinkedToDelivery(invoiceDate)),
+      findById: vi.fn().mockResolvedValue(invoiceLinkedToDelivery(invoiceDate)),
       linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
       updateDraftTotals: vi.fn().mockResolvedValue(undefined),
       markPosted: vi.fn().mockResolvedValue(undefined),
@@ -236,23 +236,23 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     return { service, journalService, invoiceRepo, tx };
   }
 
-  it('refuses to post an invoice whose date differs from the delivery note date', async () => {
-    const { service, journalService } = buildWithDeliveryDate('2026-11-30');
+  it('refuses to post an invoice dated before its delivery note', async () => {
+    const { service, journalService } = buildWithDeliveryDate('2026-12-05', '2026-12-02');
     const err: any = await service
       .postInvoice(COMP_ID, INV_ID, 'actor-1')
       .then(() => null)
       .catch((e: any) => e);
-    // The defect: revenue was posted even though the two dates disagree.
     expect(journalService.postEntry).not.toHaveBeenCalled();
-    expect(err?.message ?? '').toMatch(/لا يطابق تاريخ إذن التسليم/);
+    expect(err?.message ?? '').toMatch(/قبل تاريخ إذن التسليم/);
   });
 
-  it('does not raise the date guard when the dates match', async () => {
-    const { service } = buildWithDeliveryDate('2026-12-02');
+  it('posts an invoice dated after its delivery note', async () => {
+    const { service, journalService } = buildWithDeliveryDate('2026-12-02', '2026-12-05');
     const err: any = await service
       .postInvoice(COMP_ID, INV_ID, 'actor-1')
       .then(() => null)
       .catch((e: any) => e);
-    expect(err?.message ?? '').not.toMatch(/لا يطابق تاريخ إذن التسليم/);
+    expect(err?.message ?? '').not.toMatch(/قبل تاريخ إذن التسليم/);
+    expect(journalService.postEntry).toHaveBeenCalled();
   });
 });
