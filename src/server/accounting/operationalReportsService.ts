@@ -666,8 +666,12 @@ export class OperationalReportsService {
       // Both sides are removed together - the invoice leaves the open items and the reversal leaves
       // the components - so a reversed document cannot show up as an unexplained gap. A reversal with
       // no invoice behind it stays as its own named component instead of vanishing.
+      // No control account resolved means there is nothing to reconcile the reversals against: skip the
+      // query instead of passing an empty string where Postgres expects a uuid (22P02).
       const reversalRows = async (docTable: string, invoiceNoCol: string, accountId: string) =>
-        (
+        accountId === ''
+          ? []
+          : (
           await tx.query<{ reversal_entry_id: string; net: string; invoice_id: string | null; invoice_no: string | null }>(
             `SELECT r.id::text AS reversal_entry_id,
                     COALESCE(rl.net, 0)::text AS net,

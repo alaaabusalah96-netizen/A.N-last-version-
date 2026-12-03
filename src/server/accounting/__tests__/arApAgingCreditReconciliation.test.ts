@@ -431,6 +431,33 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(aging.ap.controlAccountWarning).toContain('2100');
   });
 
+  /**
+   * CI #421/#422 regression (found by running verifyStockAccountGuard1 locally): a company with no
+   * configured control account and no 1200/2100 in its chart used to reach Postgres with an empty
+   * string where a uuid is expected (22P02), so the whole report threw. Nothing may be queried with an
+   * empty account id, and the report still returns with the declared fallback warning.
+   */
+  it('never queries with an empty control account id when the company has none', async () => {
+    const emptyParams: string[] = [];
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string, params?: unknown[]) => {
+        for (const p of params || []) {
+          if (p === '') emptyParams.push(sql.slice(0, 40));
+        }
+        if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: [] });
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    expect(emptyParams).toEqual([]);
+    expect(aging.ar.controlNet).toBe('0.00');
+    expect(aging.ap.controlNet).toBe('0.00');
+    expect(aging.ar.controlAccountSource).toBe('default');
+    expect(aging.ar.controlAccountWarning).toContain('1200');
+  });
+
   it('keeps a movement with no party document as a named component instead of a plug', async () => {
     const tx = ledgerTx(
       [
