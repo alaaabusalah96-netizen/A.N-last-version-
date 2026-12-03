@@ -779,17 +779,24 @@ async function run() {
     const glArP2 = await defaultReportsService.getGeneralLedger(companyId, arAcc.id, { fromDate: p2Start, toDate: dToday });
     const glApP1 = await defaultReportsService.getGeneralLedger(companyId, apAcc.id, { fromDate: p1Start, toDate: p1End });
 
+    // A sales invoice is no longer a closed-period probe: revenue is recognised on the delivery
+    // date, so an invoice dated in P0 posts into the open period its goods were delivered in.
+    // The closed-period guard is proved directly on a journal entry dated inside P0 instead.
     const closedPeriodPostRej = await expectValidationError(async () => {
-      const invClosed = await defaultSalesInvoiceService.createInvoice(
+      const closedDraft = await defaultJournalService.createDraftEntry(
         companyId,
         {
-          customerId: customer.id,
-          invoiceDate: closedDate,
-          lines: [{ itemId: item.id, qty: 1, unitPrice: 100, taxRate: 15 }],
+          entryDate: closedDate,
+          memo: 'محاولة ترحيل في فترة مغلقة',
+          lines: [
+            { accountId: arAcc.id, debit: 10, credit: 0 },
+            { accountId: apAcc.id, debit: 0, credit: 10 },
+          ],
         },
-        user.id
+        user.id,
+        false
       );
-      await defaultSalesInvoiceService.postInvoice(companyId, invClosed.id, user.id);
+      await defaultJournalService.postEntry(companyId, closedDraft.id, user.id, false);
     });
 
     await check(

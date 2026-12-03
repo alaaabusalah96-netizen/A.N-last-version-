@@ -290,6 +290,8 @@ async function run() {
     const prevMonthStr = String(prevMonthIdx + 1).padStart(2, '0');
     const prevLastDay = String(new Date(Date.UTC(prevYear, prevMonthIdx + 1, 0)).getUTCDate()).padStart(2, '0');
     const closedDateStr = `${prevYear}-${prevMonthStr}-15`;
+    // A later date in the same open month, used to prove the entry follows the delivery, not the invoice.
+    const laterInMonthStr = `${curYear}-${curMonthStr}-${String(Math.min(now.getUTCDate() + 1, Number(curLastDay))).padStart(2, '0')}`;
 
     const openPeriod = await defaultPeriodService.createPeriod(
       companyId,
@@ -1276,27 +1278,52 @@ async function run() {
       (await defaultSalesDeliveryService.createDelivery(companyId, { customerId: customer.id, warehouseId: wh1.id, deliveryDate: todayStr, lines: [{ itemId: itemPeriod.id, qty: 2, unitPrice: 50 }] }, user.id)).id,
       user.id
     );
-    const s7ClosedSinvDraft = await defaultSalesInvoiceService.createInvoice(
+    // Closing the period after the goods left must block the revenue, because the recognition date
+    // is the delivery date and it now sits inside a closed period.
+    const s7ClosedInvDraft = await defaultSalesInvoiceService.createInvoice(
       companyId,
-      { customerId: customer.id, deliveryId: s7Del.id, invoiceDate: closedDateStr, lines: [{ itemId: itemPeriod.id, deliveryLineId: s7Del.lines![0].id, qty: 2, unitPrice: 50, taxRate: 0 }] },
+      { customerId: customer.id, deliveryId: s7Del.id, invoiceDate: todayStr, lines: [{ itemId: itemPeriod.id, deliveryLineId: s7Del.lines![0].id, qty: 2, unitPrice: 50, taxRate: 0 }] },
       user.id
     );
-    const closedSinvRej = await expectValidationError(() => defaultSalesInvoiceService.postInvoice(companyId, s7ClosedSinvDraft.id, user.id));
-    await defaultSalesInvoiceService.deleteInvoice(companyId, s7ClosedSinvDraft.id, user.id);
+    await defaultPeriodService.closePeriod(companyId, openPeriod.id, user.id);
+    const closedSinvRej = await expectValidationError(() => defaultSalesInvoiceService.postInvoice(companyId, s7ClosedInvDraft.id, user.id));
+    await defaultPeriodService.reopenPeriod(companyId, openPeriod.id, user.id);
+    await defaultSalesInvoiceService.deleteInvoice(companyId, s7ClosedInvDraft.id, user.id);
 
-    const s7OpenSinv = await defaultSalesInvoiceService.postInvoice(
+    // Revenue is recognised on the delivery date, not the invoice date: an invoice dated later in the
+    // same open month posts, and its entry is dated at the delivery. The earlier version of this
+    // scenario asserted the opposite (rejection keyed on the invoice date).
+    const s7ClosedDatedSinvDraft = await defaultSalesInvoiceService.createInvoice(
       companyId,
-      (await defaultSalesInvoiceService.createInvoice(companyId, {
-        customerId: customer.id, deliveryId: s7Del.id, invoiceDate: todayStr, lines: [{ itemId: itemPeriod.id, deliveryLineId: s7Del.lines![0].id, qty: 2, unitPrice: 50, taxRate: 0 }],
-      }, user.id)).id,
+      { customerId: customer.id, deliveryId: s7Del.id, invoiceDate: laterInMonthStr, lines: [{ itemId: itemPeriod.id, deliveryLineId: s7Del.lines![0].id, qty: 2, unitPrice: 50, taxRate: 0 }] },
       user.id
     );
-    const s7OpenSinvGl = await verifyJournalEntryExact(companyId, s7OpenSinv.journalEntryId!, S7_EXPECTED.openSinvGl);
+    const s7ClosedDatedSinv = await defaultSalesInvoiceService.postInvoice(companyId, s7ClosedDatedSinvDraft.id, user.id);
+    const s7SinvEntryDate = await withTenantTransaction(companyId, async (tx) => {
+      const r = await tx.query<{ d: string }>(
+        `SELECT entry_date::text AS d FROM journal_entries WHERE company_id = $1 AND id = $2`,
+        [companyId, s7ClosedDatedSinv.journalEntryId]
+      );
+      return r.rows[0]?.d ?? null;
+    });
+    const s7SinvGl = await verifyJournalEntryExact(companyId, s7ClosedDatedSinv.journalEntryId!, S7_EXPECTED.openSinvGl);
+
+    // A delivery whose own date falls in a closed period is still refused, and it moves nothing.
+    const s7ClosedDelDraft = await defaultSalesDeliveryService.createDelivery(
+      companyId,
+      { customerId: customer.id, warehouseId: wh1.id, deliveryDate: closedDateStr, lines: [{ itemId: itemPeriod.id, qty: 2, unitPrice: 50 }] },
+      user.id
+    );
+    const closedDeliveryRej = await expectValidationError(() =>
+      defaultSalesDeliveryService.postDelivery(companyId, s7ClosedDelDraft.id, user.id)
+    );
+    const s7BalAfterClosedDel = await getStockAndValuationSql(companyId, wh1.id, itemPeriod.id);
+
     const s7BalFinal = await getStockAndValuationSql(companyId, wh1.id, itemPeriod.id);
-    const s7ArOpen = (await defaultSalesInvoiceService.listOutstandingInvoices(companyId, customer.id)).find((r: any) => r.invoiceId === s7OpenSinv.id)?.remainingOpenAmount;
+    const s7ArOpen = (await defaultSalesInvoiceService.listOutstandingInvoices(companyId, customer.id)).find((r: any) => r.invoiceId === s7ClosedDatedSinv.id)?.remainingOpenAmount;
 
     await check(
-      'Scenario 7 (Closed Period): Rejects posting in closed period with explicit period-closed error & zero mutation; accepts open period posting cleanly',
+      'Scenario 7 (Closed Period): a delivery inside a closed period is refused with zero mutation, while an invoice dated after the delivery posts with its entry dated at the delivery',
       closedReceiveRej.rejected &&
         closedReceiveRej.message.includes('مغلقة') &&
         closedReceiveRej.message.includes(closedPeriod.code) &&
@@ -1312,7 +1339,14 @@ async function run() {
         s7BalStillIntact.valTotalCost === S7_EXPECTED.afterReceiveCost &&
         closedSinvRej.rejected &&
         closedSinvRej.message.includes('مغلقة') &&
-        s7OpenSinvGl.ok &&
+        Boolean(s7ClosedDatedSinv.journalEntryId) &&
+        s7SinvEntryDate === todayStr &&
+        s7SinvEntryDate !== laterInMonthStr &&
+        s7SinvGl.ok &&
+        closedDeliveryRej.rejected &&
+        closedDeliveryRej.message.includes('مغلقة') &&
+        s7BalAfterClosedDel.valQty === S7_EXPECTED.finalQty &&
+        s7BalAfterClosedDel.valTotalCost === S7_EXPECTED.finalCost &&
         s7BalFinal.valQty === S7_EXPECTED.finalQty &&
         s7BalFinal.valTotalCost === S7_EXPECTED.finalCost &&
         s7ArOpen === S7_EXPECTED.arOpen &&
