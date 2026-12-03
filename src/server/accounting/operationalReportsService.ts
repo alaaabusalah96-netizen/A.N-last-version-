@@ -604,7 +604,7 @@ export class OperationalReportsService {
          ), agg AS (
            SELECT account_id,
                   code,
-                  COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
+                  COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية مباشرة على حساب المراقبة' END) AS type,
                   COUNT(DISTINCT entry_id)::int AS entry_count,
                   COALESCE(SUM(debit - credit), 0)::text AS net,
                   (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,

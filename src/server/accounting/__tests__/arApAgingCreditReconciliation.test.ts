@@ -499,3 +499,15 @@ describe('AP/AR — تاريخ القطع بارامتر واحد مشترك', (
     expect(src.includes('LOCALTIMESTAMP')).toBe(false);
   });
 });
+
+/**
+ * القيود اليدوية المرحّلة مباشرة على حساب المراقبة من غير مستند مصدر: مكوّن مسمّى واحد
+ * بالاسم اللي العميل يقدر يفهمه، مش «بدون مستند» ولا رقم مبلوع في غير مفسر.
+ */
+describe('AP/AR — القيود اليدوية المباشرة على حساب المراقبة', () => {
+  it('التقرير بيسمّي القيود اليدوية «قيود يدوية مباشرة على حساب المراقبة»', () => {
+    const src = readFileSync(new URL('../operationalReportsService.ts', import.meta.url), 'utf8');
+    expect(src.includes('قيود يدوية مباشرة على حساب المراقبة')).toBe(true);
+    expect(src.includes('قيود يدوية (بدون مستند)')).toBe(false);
+  });
+});
