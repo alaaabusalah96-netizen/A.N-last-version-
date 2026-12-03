@@ -6,6 +6,7 @@ import { ArAgingService, defaultArAgingService } from '../sales/arAgingService.j
 import { ApOpenItemsService, defaultApOpenItemsService } from '../purchasing/apOpenItemsService.js';
 import { ValidationError } from '../http/errors.js';
 import { toMinorUnits, fromMinorUnits } from '../lib/numeric.js';
+import { resolveCompanyToday } from '../lib/calendarDate.js';
 import { defaultGlMappingService } from './glMappingService.js';
 
 export interface CashSummaryRegisterItem {
@@ -79,7 +80,11 @@ export interface OpsControlReconciliation {
 }
 
 export interface OpsArApAgingSummary {
+  /** تاريخ القطع المشترك اللي التقرير اتحسب بيه (تاريخ ترحيل). بيظهر على الشاشة صريح. */
+  cutOffDate: string;
   ar: {
+    /** حركات مستندها بتاريخ بعد تاريخ القطع: قسم معلوماتي، مش داخل في الأساس ولا في التحكم. */
+    documentsAfterCutOff: { count: number; total: string; rows: Array<{ type: string; reference: string | null; docDate: string; entryCount: number; amount: string }> };
     openInvoiceCount: number;
     customerCount: number;
     totalOpen: string;
@@ -129,6 +134,7 @@ export interface OpsArApAgingSummary {
     }>;
   };
   ap: {
+    documentsAfterCutOff: { count: number; total: string; rows: Array<{ type: string; reference: string | null; docDate: string; entryCount: number; amount: string }> };
     openInvoiceCount: number;
     supplierCount: number;
     totalOpen: string;
@@ -261,16 +267,22 @@ export class OperationalReportsService {
 
   async getArApAgingSummary(
     companyId: string,
-    customExecutor?: DbExecutor
+    customExecutor?: DbExecutor,
+    asOfDate?: string
   ): Promise<OpsArApAgingSummary> {
     if (!companyId || typeof companyId !== 'string') {
       throw new ValidationError('companyId is required');
     }
 
     const run = async (tx: DbExecutor) => {
+      // تاريخ القطع: بارامتر واحد مشترك للطبقة كلها — نفس التاريخ بيروح لطبقة الأطراف وللتحكم
+      // وللمكوّنات، فمفيش مقياسين مختلفين في تقرير واحد. غيابه = تاريخ الشركة النهاردة.
+      const cutOffDate = asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(asOfDate)
+        ? asOfDate
+        : await resolveCompanyToday(companyId, tx);
       const [arReport, apItems] = await Promise.all([
-        this.arAgingService.getAgingReport(companyId, tx),
-        this.apOpenItemsService.listOpenItems(companyId, undefined, tx),
+        this.arAgingService.getAgingReport(companyId, tx, cutOffDate),
+        this.apOpenItemsService.listOpenItems(companyId, undefined, tx, cutOffDate),
       ]);
 
       // GRNI: received, not yet invoiced. Read from the clearing account of the published goods-receipt mapping, else the settings.
@@ -297,8 +309,9 @@ export class OperationalReportsService {
              LEFT JOIN journal_lines l ON l.account_id = a.id AND l.company_id = a.company_id
              LEFT JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
             WHERE a.id = $1 AND a.company_id = $2 AND (l.id IS NULL OR e.id IS NOT NULL)
+              AND (e.id IS NULL OR e.entry_date <= $3::date)
             GROUP BY a.code`,
-          [clearingId, companyId]
+          [clearingId, companyId, cutOffDate]
         );
         if (g.rows[0]) {
           grniCode = g.rows[0].code;
@@ -576,7 +589,8 @@ export class OperationalReportsService {
                   COALESCE(d_self.has_party, d_orig.has_party, FALSE) AS has_party,
                   a.id::text AS account_id,
                   EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal,
-                  e.entry_date AS entry_date
+                  e.entry_date AS entry_date,
+                  COALESCE(d_self.doc_date, d_orig.doc_date) AS doc_date
              FROM journal_lines l
              JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
              JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
@@ -584,6 +598,7 @@ export class OperationalReportsService {
              LEFT JOIN doc_one d_self ON d_self.je_id = l.entry_id
              LEFT JOIN doc_one d_orig ON d_orig.je_id = orig.id
             WHERE a.company_id = $1 AND a.id = ANY($2::uuid[])
+              AND e.entry_date <= $3::date
          )`;
 
       const typeRes = await tx.query<{
@@ -624,8 +639,46 @@ export class OperationalReportsService {
            FROM totals t
            LEFT JOIN agg a ON a.account_id = t.account_id
           ORDER BY t.account_id, a.type`,
-        [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
+        [companyId, [arAccountId, apAccountId].filter((x) => x !== ''), cutOffDate]
       );
+
+      // Informational section: a document dated after the cut-off that still posted on or before it.
+      // It is NOT part of the base, the components or the control — it is listed so the reader can see
+      // it, with its own total, and nothing is counted twice.
+      const afterCutOffRes = await tx.query<{
+        account_id: string;
+        type: string;
+        ref: string | null;
+        doc_date: string;
+        entry_count: number;
+        net: string;
+      }>(
+        `WITH ${docCte}
+         SELECT account_id, type, ref, doc_date::text AS doc_date,
+                COUNT(DISTINCT entry_id)::int AS entry_count,
+                COALESCE(SUM(debit - credit), 0)::text AS net
+           FROM (SELECT account_id, entry_id, debit, credit, doc_date,
+                        COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية مباشرة على حساب المراقبة' END) AS type,
+                        ref
+                   FROM ctl_all) x
+          WHERE doc_date IS NOT NULL AND doc_date > $3::date
+          GROUP BY account_id, type, ref, doc_date
+          ORDER BY doc_date ASC, ref ASC`,
+        [companyId, [arAccountId, apAccountId].filter((x) => x !== ''), cutOffDate]
+      );
+      const afterCutOffOf = (accountId: string, sign: number) => {
+        const rows = afterCutOffRes.rows
+          .filter((r) => r.account_id === accountId)
+          .map((r) => ({
+            type: r.type,
+            reference: r.ref,
+            docDate: r.doc_date,
+            entryCount: Number(r.entry_count),
+            amount: fromMinorUnits(toMinorUnits(r.net, 2) * BigInt(sign), 2),
+          }));
+        const totalUnits = rows.reduce((acc, r) => acc + toMinorUnits(r.amount, 2), BigInt(0));
+        return { count: rows.length, total: fromMinorUnits(totalUnits, 2), rows };
+      };
 
       // The same filtered lines feed both the type breakdown and the account totals, so the control
       // figure can never disagree with the sum of the types it is built from.
@@ -740,7 +793,9 @@ export class OperationalReportsService {
       const apControlFinal = { ...apControl, ...apAdjusted, reversedInvoiceIds: undefined };
 
       return {
+        cutOffDate,
         ar: {
+          documentsAfterCutOff: afterCutOffOf(arControlAccount.accountId, 1),
           openInvoiceCount: arReport.items.length,
           customerCount: arReport.customerSummaries.length,
           totalOpen: fromMinorUnits(BigInt(arTotalOpenAdjusted), 2),
@@ -770,6 +825,7 @@ export class OperationalReportsService {
           })),
         },
         ap: {
+          documentsAfterCutOff: afterCutOffOf(apControlAccount.accountId, -1),
           openInvoiceCount: apOpenOnly.length,
           supplierCount: suppliers.length,
           totalOpen: fromMinorUnits(apTotalUnits, 2),

@@ -140,7 +140,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
         const body = await res.json();
         setOpsCashData(body.report);
       } else if (reportType === 'ops-aging') {
-        const res = await apiFetch(`/api/accounting/reports/ops-ar-ap-aging?companyId=${companyId}`);
+        const res = await apiFetch(`/api/accounting/reports/ops-ar-ap-aging?companyId=${companyId}${asOfDate ? `&asOfDate=${asOfDate}` : ''}`);
         if (!res.ok) {
           const errBody = await res.json();
           throw new Error(errBody.message || errBody.error || 'فشل تحميل ملخص أعمار الذمم');
@@ -675,6 +675,10 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
 
           {reportType === 'ops-aging' && opsAgingData && (
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl flex flex-col gap-6">
+              <div className="text-xs text-slate-300" data-testid="aging-cutoff-line">
+                تاريخ القطع: <span className="font-mono tabular-nums text-white">{opsAgingData.cutOffDate ?? '—'}</span>
+                {' '}— كل الأرصدة والمكوّنات والتحكم محسوبة بتاريخ الترحيل لحد اليوم ده.
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">إجمالي الذمم المدينة (العملاء - AR)</div>
@@ -769,6 +773,37 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     </div>
                   ))}
                 </div>
+
+              <div className="border border-slate-800 rounded-xl p-3.5 bg-slate-950/50" data-testid="docs-after-cutoff">
+                <div className="text-xs font-semibold text-slate-200 mb-1">حركات بتاريخ مستند بعد تاريخ القطع</div>
+                <div className="text-[10px] text-slate-400 mb-2">
+                  قسم معلوماتي: المستندات دي تاريخها بعد {opsAgingData.cutOffDate ?? '—'} لكن قيودها مرحّلة في أو قبل التاريخ ده.
+                  مش داخلة في الأساس ولا في المكوّنات ولا في التحكم — بتتعرض هنا بس.
+                </div>
+                {(['ar', 'ap'] as const).map((side) => {
+                  const sec = opsAgingData[side]?.documentsAfterCutOff;
+                  const label = side === 'ar' ? 'ذمم مدينة' : 'ذمم دائنة';
+                  if (!sec || !sec.rows || sec.rows.length === 0) {
+                    return (
+                      <div key={`doc-after-${side}`} className="text-[10px] text-slate-400" data-testid={`docs-after-cutoff-${side}`}>
+                        {label}: لا توجد حركات بتاريخ مستند بعد تاريخ القطع.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={`doc-after-${side}`} className="mt-1" data-testid={`docs-after-cutoff-${side}`}>
+                      <div className="text-[11px] text-slate-300">
+                        {label}: {sec.count} حركة · إجمالي <span className="font-mono tabular-nums text-white">{sec.total}</span>
+                      </div>
+                      {sec.rows.map((r: any, i: number) => (
+                        <div key={`doc-after-row-${side}-${i}`} className="text-[10px] text-slate-400">
+                          {r.type} · {r.reference ?? '—'} · {r.docDate} · <span className="font-mono tabular-nums">{r.amount}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">صافي الذمم (AR - AP)</div>
                   <div className="font-mono tabular-nums font-bold text-indigo-400 text-sm">{opsAgingData.netReceivablesMinusPayables}</div>

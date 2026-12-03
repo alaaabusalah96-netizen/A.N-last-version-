@@ -6,11 +6,14 @@ import { ValidationError } from '../http/errors.js';
 import { resolveCompanyToday, toCalendarDate } from '../lib/calendarDate.js';
 
 export class ArAgingService {
-  async getAgingReport(companyId: string, customExecutor?: DbExecutor): Promise<ArAgingReport> {
+  async getAgingReport(companyId: string, customExecutor?: DbExecutor, asOfDate?: string): Promise<ArAgingReport> {
     if (!companyId) throw new ValidationError('companyId is required');
 
     const run = async (executor: DbExecutor) => {
       const companyToday = await resolveCompanyToday(companyId, executor);
+      // تاريخ القطع المشترك: كل مبلغ بيتقيّد بتاريخ ترحيل قيده (entry_date) مش تاريخ المستند.
+      // غياب التاريخ = تاريخ الشركة النهاردة، مش «بلا حد».
+      const cutOff = asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(asOfDate) ? asOfDate : companyToday;
       // The party layer follows the LEDGER, not the document dates: an invoice's balance is what its
       // posted entries on the customer control account say (the posting and, when it was cancelled, the
       // entry that reverses it), minus the posted collections and returns allocated to it. A reversed
@@ -34,7 +37,7 @@ export class ArAgingService {
                    OR e2.reversed_by_entry_id = e1.id)
             JOIN journal_lines l ON l.entry_id = e2.id AND l.company_id = e2.company_id
             JOIN ar_acct a ON a.id = l.account_id
-           WHERE si.company_id = $1
+           WHERE si.company_id = $1 AND (e2.entry_date IS NULL OR e2.entry_date <= $3::date)
            GROUP BY si.id
         )
         SELECT 
@@ -54,22 +57,27 @@ export class ArAgingService {
         INNER JOIN sales_customers c ON c.id = i.customer_id AND c.company_id = i.company_id
         LEFT JOIN ledger led ON led.invoice_id = i.id
         LEFT JOIN (
-          SELECT invoice_id, SUM(amount) as total
+          SELECT alloc.invoice_id, SUM(alloc.amount) as total
           FROM ${POSTED_COLLECTION_ALLOCATIONS_SQL} alloc
-          GROUP BY invoice_id
+          JOIN sales_collections ac ON ac.id = alloc.collection_id AND ac.company_id = $1
+          LEFT JOIN journal_entries ae ON ae.id = ac.journal_entry_id AND ae.company_id = $1
+          WHERE (ae.id IS NULL OR ae.entry_date <= $3::date)
+          GROUP BY alloc.invoice_id
         ) col ON col.invoice_id = i.id
         LEFT JOIN (
-          SELECT invoice_id, SUM(total_amount) as total
-          FROM sales_returns
-          WHERE company_id = $1 AND status = 'posted'
-          GROUP BY invoice_id
+          SELECT sr.invoice_id, SUM(sr.total_amount) as total
+          FROM sales_returns sr
+          LEFT JOIN journal_entries se ON se.id = sr.journal_entry_id AND se.company_id = $1
+          WHERE sr.company_id = $1 AND sr.status = 'posted'
+            AND (se.id IS NULL OR se.entry_date <= $3::date)
+          GROUP BY sr.invoice_id
         ) ret ON ret.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted'
           AND ROUND((COALESCE(led.net, i.total_amount) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
         ORDER BY "agingDays" DESC, i.invoice_date ASC
       `;
 
-      const res = await executor.query<any>(sql, [companyId, companyToday]);
+      const res = await executor.query<any>(sql, [companyId, companyToday, cutOff]);
 
       const items: ArAgingItem[] = [];
       const customerMap = new Map<string, ArCustomerAgingSummary>();

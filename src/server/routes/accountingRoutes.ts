@@ -522,7 +522,13 @@ accountingRoutes.get(
     const user = req.user!;
     const companyId = (req.query.companyId as string) || '';
     await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
-    const report = await defaultOperationalReportsService.getArApAgingSummary(companyId);
+    // تاريخ القطع المشترك: بارامتر واحد بيعدّي من الشاشة للتقرير كله.
+    const asOfDateRaw = (req.query.asOfDate as string) || '';
+    const asOfDate = asOfDateRaw.trim();
+    if (asOfDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) {
+      throw new ValidationError('asOfDate must be in YYYY-MM-DD format');
+    }
+    const report = await defaultOperationalReportsService.getArApAgingSummary(companyId, undefined, asOfDate || undefined);
     return res.status(200).json({ status: 'ok', report });
   })
 );

@@ -53,7 +53,11 @@ async function run() {
   assert(prod['referrer-policy'] === 'no-referrer', 'S10: referrer policy is no-referrer', String(prod['referrer-policy']));
 
   const dev = await headersFor('development');
-  assert(!dev['content-security-policy'], 'S11: development stays without CSP (Vite dev needs it)', String(dev['content-security-policy']));
+  // S11 updated with the security batch: development must still carry NO restrictive CSP (Vite dev needs
+  // its inline scripts), but it must carry frame-ancestors so a non-production build cannot be framed.
+  const devCsp = String(dev['content-security-policy'] || '');
+  assert(devCsp.includes("frame-ancestors 'self' https://aistudio.google.com"), 'S11a: development carries frame-ancestors', devCsp);
+  assert(!devCsp.includes('default-src'), 'S11b: development stays without a restrictive CSP (Vite dev needs it)', devCsp);
 
   console.log('\n[PASS] verifyCspHeaders1 COMPLETE: production CSP 11/11');
 }

@@ -511,3 +511,60 @@ describe('AP/AR — القيود اليدوية المباشرة على حساب
     expect(src.includes('قيود يدوية (بدون مستند)')).toBe(false);
   });
 });
+
+/**
+ * تاريخ القطع: بارامتر واحد مشترك يعدّي من الراوت للسيرفس ويستخدمه كل المستهلكين بنفس المعنى.
+ * من غيره الشاشة بتبعت asOfDate والراوت بيرميها، فالتقرير بيقول «حتى تاريخ» وهو مش محدد بأي تاريخ.
+ */
+describe('AP/AR — تاريخ القطع بارامتر واحد مشترك', () => {
+  const agingSrc = readFileSync(new URL('../operationalReportsService.ts', import.meta.url), 'utf8');
+  const routeSrc = readFileSync(new URL('../../routes/accountingRoutes.ts', import.meta.url), 'utf8');
+  const arAgingSrc = readFileSync(new URL('../../sales/arAgingService.ts', import.meta.url), 'utf8');
+  const apOpenSrc = readFileSync(new URL('../../purchasing/apOpenItemsService.ts', import.meta.url), 'utf8');
+
+  it('السيرفس بيستقبل تاريخ القطع ويبعته لطبقة الأطراف', () => {
+    expect(agingSrc.includes('asOfDate')).toBe(true);
+    expect(agingSrc.includes('getAgingReport(companyId, tx, cutOffDate)')).toBe(true);
+    expect(agingSrc.includes('listOpenItems(companyId, undefined, tx, cutOffDate)')).toBe(true);
+  });
+
+  it('الرد بيرجّع تاريخ القطع صريح والشاشة بتعرضه', () => {
+    expect(agingSrc.includes('cutOffDate,')).toBe(true);
+    expect(agingSrc.includes('cutOffDate: string')).toBe(true);
+    const panel = readFileSync(new URL('../../../components/accounting/ReportsPanel.tsx', import.meta.url), 'utf8');
+    expect(panel.includes('aging-cutoff-line')).toBe(true);
+    expect(panel.includes('asOfDate=')).toBe(true);
+  });
+
+  it('التحكم بيتقيد بنفس تاريخ القطع على تاريخ الترحيل', () => {
+    expect(agingSrc.includes('AND e.entry_date <= $3::date')).toBe(true);
+  });
+
+  it('الراوت بيقرا تاريخ القطع من الطلب ويبعته للسيرفس', () => {
+    expect(routeSrc.includes('asOfDate')).toBe(true);
+  });
+
+  it('طبقة أعمار العملاء والموردين بتقبل تاريخ القطع', () => {
+    expect(arAgingSrc.includes('asOfDate')).toBe(true);
+    expect(apOpenSrc.includes('asOfDate')).toBe(true);
+  });
+});
+
+/**
+ * القسم المعلوماتي: أي مستند تاريخه بعد تاريخ القطع مابيدخلش في الأساس ولا في التحكم،
+ * بيظهر في قسم منفصل باسمه — عشان العميل يشوفه وميتوهش، وميتحسبش مرتين.
+ */
+describe('AP/AR — حركات بتاريخ مستند بعد تاريخ القطع', () => {
+  const agingSrc = readFileSync(new URL('../operationalReportsService.ts', import.meta.url), 'utf8');
+  const panelSrc = readFileSync(new URL('../../../components/accounting/ReportsPanel.tsx', import.meta.url), 'utf8');
+
+  it('السيرفس بيحسب قسم المستندات اللي بعد القطع من نفس تاريخ الترحيل', () => {
+    expect(agingSrc.includes('documentsAfterCutOff')).toBe(true);
+    expect(agingSrc.includes('doc_date > ')).toBe(true);
+  });
+
+  it('الشاشة بتعرض القسم باسمه «حركات بتاريخ مستند بعد تاريخ القطع»', () => {
+    expect(panelSrc.includes('حركات بتاريخ مستند بعد تاريخ القطع')).toBe(true);
+    expect(panelSrc.includes('docs-after-cutoff')).toBe(true);
+  });
+});

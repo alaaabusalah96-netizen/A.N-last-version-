@@ -1,5 +1,5 @@
 import { DbExecutor } from '../db/types.js';
-import { POSTED_PAYMENT_ALLOCATIONS_SQL, creditAppliedNetSql, creditRefundedSql, creditNotedSql } from './paymentAllocationSql.js';
+import { POSTED_PAYMENT_ALLOCATIONS_SQL, postedPaymentAllocationsSql, creditAppliedNetSql, creditRefundedSql, creditNotedSql } from './paymentAllocationSql.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { MONEY_SCALE, fromMinorUnits, toMinorUnits } from '../lib/numeric.js';
 import {
@@ -89,14 +89,15 @@ export function computeApOpenAmounts(
 }
 
 export class ApOpenItemsService {
-  async listOpenItems(companyId: string, supplierId?: string, customExecutor?: DbExecutor): Promise<ApOpenItemRow[]> {
+  async listOpenItems(companyId: string, supplierId?: string, customExecutor?: DbExecutor, asOfDate?: string): Promise<ApOpenItemRow[]> {
     const run = async (executor: DbExecutor) => {
-      const params: any[] = [companyId];
-      let supplierClause = '';
-      if (supplierId) {
-        params.push(supplierId);
-        supplierClause = `AND si.supplier_id = $2`;
-      }
+      // تاريخ القطع المشترك: كل مبلغ بيتقيّد بتاريخ ترحيل قيده (entry_date) — نفس أساس التحكم.
+      // غياب التاريخ = تاريخ الشركة النهاردة، مش «بلا حد».
+      const cutOff = asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(asOfDate)
+        ? asOfDate
+        : await resolveCompanyToday(companyId, executor);
+      const params: any[] = [companyId, supplierId || null, cutOff];
+      const supplierClause = 'AND ($2::uuid IS NULL OR si.supplier_id = $2)';
 
       const sql = `
         SELECT
@@ -110,13 +111,13 @@ export class ApOpenItemsService {
           si.invoice_date::text as "invoiceDate",
           si.due_date::text as "dueDate",
           COALESCE(inv_totals.invoice_total, 0)::text as "invoiceTotal",
-          (COALESCE(ret_totals.credited_total, 0) + ${creditNotedSql('si.id')})::text as "creditedReturnTotal",
+          (COALESCE(ret_totals.credited_total, 0) + ${creditNotedSql('si.id', '$3::date')})::text as "creditedReturnTotal",
           COALESCE(pay_totals.paid_total, 0)::text as "paidPaymentTotal",
-          ${creditAppliedNetSql('si.id')}::text as "creditAppliedNet",
-          ${creditRefundedSql('si.id')}::text as "creditRefundedTotal",
+          ${creditAppliedNetSql('si.id', '$3::date')}::text as "creditAppliedNet",
+          ${creditRefundedSql('si.id', '$3::date')}::text as "creditRefundedTotal",
           GREATEST(
             0,
-            COALESCE(inv_totals.invoice_total, 0) - COALESCE(ret_totals.credited_total, 0) - ${creditNotedSql('si.id')} - COALESCE(pay_totals.paid_total, 0) - ${creditAppliedNetSql('si.id')} + ${creditRefundedSql('si.id')}
+            COALESCE(inv_totals.invoice_total, 0) - COALESCE(ret_totals.credited_total, 0) - ${creditNotedSql('si.id', '$3::date')} - COALESCE(pay_totals.paid_total, 0) - ${creditAppliedNetSql('si.id', '$3::date')} + ${creditRefundedSql('si.id', '$3::date')}
           )::text as "remainingOpenAmount"
         FROM purch_supplier_invoices si
         INNER JOIN purch_suppliers s ON s.id = si.supplier_id AND s.company_id = si.company_id
@@ -130,15 +131,18 @@ export class ApOpenItemsService {
           SELECT pr.invoice_id, SUM(prl.qty * prl.unit_cost) as credited_total
           FROM purch_return_lines prl
           INNER JOIN purch_returns pr ON pr.id = prl.return_id AND pr.company_id = prl.company_id
+          LEFT JOIN journal_entries pre ON pre.id = pr.journal_entry_id AND pre.company_id = pr.company_id
           WHERE pr.company_id = $1 AND pr.status = 'posted' AND pr.invoice_id IS NOT NULL
+            AND (pre.id IS NULL OR pre.entry_date <= $3::date)
           GROUP BY pr.invoice_id
         ) ret_totals ON ret_totals.invoice_id = si.id
         LEFT JOIN (
           SELECT invoice_id, SUM(amount) as paid_total
-          FROM ${POSTED_PAYMENT_ALLOCATIONS_SQL} alloc
+          FROM ${postedPaymentAllocationsSql('$3::date')} alloc
           GROUP BY invoice_id
         ) pay_totals ON pay_totals.invoice_id = si.id
-        WHERE si.company_id = $1 AND si.status = 'posted' ${supplierClause}
+        LEFT JOIN journal_entries sie ON sie.id = si.journal_entry_id AND sie.company_id = si.company_id
+        WHERE si.company_id = $1 AND si.status = 'posted' AND (sie.id IS NULL OR sie.entry_date <= $3::date) ${supplierClause}
         ORDER BY si.invoice_date ASC, si.created_at ASC;
       `;
       const res = await executor.query<any>(sql, params);
