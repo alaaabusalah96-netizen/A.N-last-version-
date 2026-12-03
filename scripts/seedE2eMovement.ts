@@ -29,7 +29,11 @@ async function main() {
   const ap = await a('2120', 'الدائنون', 'liability');
   const clr = await a('2110', 'مشتريات معلقة', 'liability');
   const adj = await a('5100', 'تسويات المخزون', 'expense');
-    await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: inv, inventoryAdjustmentAccountId: adj, purchasesClearingAccountId: clr, accountsPayableAccountId: ap }, actor);
+  // Opening stock is an external-source increase: its credit belongs to opening-balance equity.
+  // The seed posts a receipt with costSource 'opening_count', so this mapping is mandatory now
+  // (the issue/manual-receipt path refuses to guess an account instead of posting to a P&L one).
+  const eqOpen = await a('3120', 'أرصدة أول المدة', 'equity');
+  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: inv, inventoryAdjustmentAccountId: adj, purchasesClearingAccountId: clr, accountsPayableAccountId: ap, openingBalanceEquityAccountId: eqOpen }, actor);
   const now = new Date(); const y = now.getUTCFullYear(); const m = String(now.getUTCMonth() + 1).padStart(2, '0');
   const last = new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate();
   await defaultPeriodService.createPeriod(cid, { code: `${y}-${m}-E2E`, startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${String(last).padStart(2, '0')}` }, actor);
@@ -50,3 +54,4 @@ async function main() {
   process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
+
