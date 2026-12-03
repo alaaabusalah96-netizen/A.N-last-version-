@@ -476,6 +476,15 @@ export class SalesInvoiceService {
         );
         const postedNote = await this.deliveryService.postDelivery(companyId, note.id, actorUserId, tx);
         autoDeliveryId = note.id;
+        // Persist the link on the invoice itself. The guard below, reports, returns and aging all need
+        // to know which delivery this invoice left through; leaving delivery_id null forced every one
+        // of them to rediscover it through cogs_links, and a miss there silently double-posted cost.
+        // New invoices only: rows posted before this change keep their null and are handled by the
+        // fallback lookups.
+        await tx.query(
+          `UPDATE sales_invoices SET delivery_id = $3 WHERE company_id = $1 AND id = $2`,
+          [companyId, id, note.id]
+        );
         // Revenue is recognised when the goods leave, not when the paper is dated: the auto note is
         // stamped with the posting day, so a backdated direct invoice must carry the same date on its
         // journal entry. Without this the ledger said December 1 while the stock left on December 3.

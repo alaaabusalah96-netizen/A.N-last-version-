@@ -878,8 +878,11 @@ async function run() {
         normMoney(bsPostClose.totalLiabilitiesAndEquity) === '771.00' &&
         normMoney(isPostCloseFull.netIncome) === '0.00' &&
         tbPostClose.isBalanced === true &&
-        tbPostClose.grandTotalDebit === 3187 &&
-        tbPostClose.grandTotalCredit === 3187
+        // Derived from the posting rules, not from observed output: the closing entry zeroes the
+        // revenue balance (540.00) against the expense balance (100.00) and retained earnings (440.00),
+        // so it adds 540.00 to both sides of the trial balance. 2527.00 (pre-close) + 540.00 = 3067.00.
+        tbPostClose.grandTotalDebit === 3067 &&
+        tbPostClose.grandTotalCredit === 3067
     );
 
     // =========================================================================

@@ -177,13 +177,30 @@ async function run() {
       // COGS belongs to the day the goods leave, so the auto-delivery books it in its own entry and
       // the invoice entry carries revenue/AR only. Both halves are asserted: revenue on the invoice,
       // cost exactly once on the delivery, and never the same cost in both places.
-      const delCogs = await checkClient.query<{ id: string; cogs_journal_entry_id: string | null }>(
-        `SELECT d.id, d.cogs_journal_entry_id
-           FROM sales_delivery_notes d
-           JOIN sales_invoices i ON i.delivery_id = d.id AND i.company_id = d.company_id
-          WHERE d.company_id = $1 AND i.id = $2`,
+      const invLink = await checkClient.query<{ delivery_id: string | null }>(
+        `SELECT delivery_id FROM sales_invoices WHERE company_id = $1 AND id = $2`,
         [companyId, d1.id]
       );
+      const invoiceDeliveryId = invLink.rows[0]?.delivery_id ?? null;
+      // Fallback for rows posted before the invoice started recording its delivery: work the link out
+      // from the COGS links this invoice wrote. New invoices must not need it.
+      const fallbackLink = invoiceDeliveryId
+        ? { rows: [] as Array<{ delivery_id: string | null }> }
+        : await checkClient.query<{ delivery_id: string | null }>(
+            `SELECT DISTINCT sdl.delivery_id
+               FROM inv_sales_cogs_links l
+               JOIN sales_delivery_lines sdl ON sdl.id = l.delivery_line_id AND sdl.company_id = l.company_id
+              WHERE l.company_id = $1 AND l.invoice_id = $2
+              LIMIT 1`,
+            [companyId, d1.id]
+          );
+      const resolvedDeliveryId = invoiceDeliveryId ?? fallbackLink.rows[0]?.delivery_id ?? null;
+      const delCogs = resolvedDeliveryId
+        ? await checkClient.query<{ cogs_journal_entry_id: string | null }>(
+            `SELECT cogs_journal_entry_id FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
+            [companyId, resolvedDeliveryId]
+          )
+        : { rows: [] as Array<{ cogs_journal_entry_id: string | null }> };
       const cogsEntryId = delCogs.rows[0]?.cogs_journal_entry_id ?? null;
       const cogsLines = cogsEntryId
         ? (
@@ -197,13 +214,14 @@ async function run() {
         : [];
       const cogsCodes = cogsLines.map((r) => r.code).sort();
       await check(
-        'D1: direct invoice posts revenue on its own entry and COGS once on its delivery entry (never both)',
-        ['1200', '4100'].every((c) => codes.includes(c)) &&
+        'D1: direct invoice records its delivery and posts revenue on its own entry and COGS once on that delivery entry (never both)',
+        Boolean(invoiceDeliveryId) &&
+          ['1200', '4100'].every((c) => codes.includes(c)) &&
           !codes.includes('5110') &&
           !codes.includes('1130') &&
           Boolean(cogsEntryId) &&
           ['1130', '5110'].every((c) => cogsCodes.includes(c)),
-        `invoiceCodes=${codes.join(',')} deliveryCogsEntry=${cogsEntryId ?? 'none'} cogsCodes=${cogsCodes.join(',')}`
+        `invoiceCodes=${codes.join(',')} invoiceDeliveryId=${invoiceDeliveryId ?? 'null'} resolvedDelivery=${resolvedDeliveryId ?? 'none'} deliveryCogsEntry=${cogsEntryId ?? 'none'} cogsCodes=${cogsCodes.join(',')}`
       );
       const cogsDebit = cogsLines.find((r) => r.code === '5110')?.debit;
       const inventoryCredit = cogsLines.find((r) => r.code === '1130')?.credit;

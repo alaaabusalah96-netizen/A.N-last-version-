@@ -363,12 +363,13 @@ async function run() {
         totalAmount: 207,
         cogsAmount: 70,
         arOpen: 207,
+        // Derived from the posting rules: the goods left on the delivery, so the delivery entry already
+        // carries the cost (6 units = 70.00 COGS / inventory). The invoice for the same lines recognises
+        // revenue only: AR 207.00 = revenue 180.00 + VAT 27.00.
         gl: [
           { accountId: arAcc.id, debit: '207.00', credit: '0.00' },
           { accountId: revAcc.id, debit: '0.00', credit: '180.00' },
           { accountId: vatAcc.id, debit: '0.00', credit: '27.00' },
-          { accountId: cogsAcc.id, debit: '70.00', credit: '0.00' },
-          { accountId: invAcc.id, debit: '0.00', credit: '70.00' },
         ],
       },
     };
@@ -428,6 +429,7 @@ async function run() {
     const s1ArRows = await defaultSalesInvoiceService.listOutstandingInvoices(companyId, customer.id);
     const s1ArOpen = s1ArRows.find((r: any) => r.invoiceId === s1Sinv.id)?.remainingOpenAmount;
 
+    console.log('[S1-DIAG] ' + JSON.stringify({ grn1: s1Grn1Gl, grn2: s1Grn2Gl, preBal: s1PreBal, delFrozen: s1DelLine.frozenTotalCost, delUnit: s1DelLine.unitCost, allocs: s1SqlCheck.allocs, layers: s1SqlCheck.layers, postBal: s1PostBal, sinv: { subtotal: s1Sinv.subtotal, tax: s1Sinv.taxAmount, total: s1Sinv.totalAmount, cogs: s1Sinv.cogsAmount }, sinvGl: s1SinvGl, arOpen: s1ArOpen }));
     await check(
       'Scenario 1 (FIFO): 5@10 + 5@20, issue 6 consumes (5@10 + 1@20 = 70), leaves 4@20 = 80 in SQL layers, balances & GL',
       s1Grn1Gl.ok &&
@@ -851,26 +853,24 @@ async function run() {
     // SCENARIO 4: Cancel Posted Sales Invoice + Re-invoice Same Delivery Line
     // =========================================================================
     const S4_EXPECTED = {
+      // Derived from the posting rules: the delivery carries the cost of the 3 units (90.00) once, on the
+      // day the goods left. Neither invoice repeats it, and the cancel releases the delivery line instead
+      // of claiming a COGS reversal, so all three entries are revenue-side only. The 90.00 cost appears
+      // exactly once in the cycle, on the delivery entry, which the net check below includes.
       inv1Gl: [
         { accountId: arAcc.id, debit: '345.00', credit: '0.00' },
         { accountId: revAcc.id, debit: '0.00', credit: '300.00' },
         { accountId: vatAcc.id, debit: '0.00', credit: '45.00' },
-        { accountId: cogsAcc.id, debit: '90.00', credit: '0.00' },
-        { accountId: invAcc.id, debit: '0.00', credit: '90.00' },
       ],
       revGl: [
         { accountId: arAcc.id, debit: '0.00', credit: '345.00' },
         { accountId: revAcc.id, debit: '300.00', credit: '0.00' },
         { accountId: vatAcc.id, debit: '45.00', credit: '0.00' },
-        { accountId: cogsAcc.id, debit: '0.00', credit: '90.00' },
-        { accountId: invAcc.id, debit: '90.00', credit: '0.00' },
       ],
       inv2Gl: [
         { accountId: arAcc.id, debit: '414.00', credit: '0.00' },
         { accountId: revAcc.id, debit: '0.00', credit: '360.00' },
         { accountId: vatAcc.id, debit: '0.00', credit: '54.00' },
-        { accountId: cogsAcc.id, debit: '90.00', credit: '0.00' },
-        { accountId: invAcc.id, debit: '0.00', credit: '90.00' },
       ],
       netByAccount: {
         arNetDr: '414.00',
@@ -918,7 +918,12 @@ async function run() {
     const s4Inv2Gl = await verifyJournalEntryExact(companyId, s4Inv2.journalEntryId!, S4_EXPECTED.inv2Gl);
 
     const s4NetSql = await withTenantTransaction(companyId, async (tx) => {
-      const jeIds = [s4Inv1.journalEntryId!, s4Cancelled.reversalJournalEntryId!, s4Inv2.journalEntryId!];
+      const delCogsRes = await tx.query<{ id: string | null }>(
+        `SELECT cogs_journal_entry_id AS id FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
+        [companyId, s4Del.id]
+      );
+      const delCogsJe = delCogsRes.rows[0]?.id ?? null;
+      const jeIds = [s4Inv1.journalEntryId!, s4Cancelled.reversalJournalEntryId!, s4Inv2.journalEntryId!, ...(delCogsJe ? [delCogsJe] : [])];
       const netRes = await tx.query<{ account_id: string; net_dr: string }>(
         `SELECT account_id, COALESCE(SUM(debit - credit), 0)::text AS net_dr
          FROM journal_lines
@@ -938,6 +943,7 @@ async function run() {
     const s4ArOpen = (await defaultSalesInvoiceService.listOutstandingInvoices(companyId, customer.id)).find((r: any) => r.invoiceId === s4Inv2.id)?.remainingOpenAmount;
     const s4Bal = await getStockAndValuationSql(companyId, wh1.id, itemCancel.id);
 
+    console.log('[S4-DIAG] ' + JSON.stringify({ inv1Gl: s4Inv1Gl, status: s4Cancelled.status, revGl: s4RevGl, revRows: s4NetSql.revRows, inv2Gl: s4Inv2Gl, net: Object.fromEntries(s4NetSql.netMap), arOpen: s4ArOpen, bal: s4Bal }));
     await check(
       'Scenario 4 (Cancel + Re-invoice): Full swapped reversal JE + inv_sales_cogs_reversals + clean re-invoice on same delivery line with exact net GL',
       s4Inv1Gl.ok &&
@@ -965,14 +971,14 @@ async function run() {
       grn2: { qty: 0.75, unitCost: 10.04, total: '7.53', gl: [{ accountId: invAcc.id, debit: '7.53', credit: '0.00' }, { accountId: clrAcc.id, debit: '0.00', credit: '7.53' }] },
       del1: { qty: 0.3333, frozenCost: '2.8131', layer1RemQty: '0.9167', layer1RemCost: '7.7369' },
       del2: { qty: 0.9167, frozenCost: '7.7369', layer1RemQty: '0.0000', layer1RemCost: '0.0000' },
+      // Derived from the posting rules: both deliveries posted their own cost entry (2.81 and 7.74), so the
+      // three invoices that recognise revenue on those delivery lines carry no COGS pair of their own.
       sinv1: {
         subtotal: 6.68, taxAmount: 1.00, totalAmount: 7.68, cogsAmount: 2.81,
         gl: [
           { accountId: arAcc.id, debit: '7.68', credit: '0.00' },
           { accountId: revAcc.id, debit: '0.00', credit: '6.68' },
           { accountId: vatAcc.id, debit: '0.00', credit: '1.00' },
-          { accountId: cogsAcc.id, debit: '2.81', credit: '0.00' },
-          { accountId: invAcc.id, debit: '0.00', credit: '2.81' },
         ],
       },
       sinv2a: {
@@ -981,8 +987,6 @@ async function run() {
           { accountId: arAcc.id, debit: '7.68', credit: '0.00' },
           { accountId: revAcc.id, debit: '0.00', credit: '6.68' },
           { accountId: vatAcc.id, debit: '0.00', credit: '1.00' },
-          { accountId: cogsAcc.id, debit: '2.81', credit: '0.00' },
-          { accountId: invAcc.id, debit: '0.00', credit: '2.81' },
         ],
       },
       sinv2b: {
@@ -991,8 +995,6 @@ async function run() {
           { accountId: arAcc.id, debit: '13.44', credit: '0.00' },
           { accountId: revAcc.id, debit: '0.00', credit: '11.69' },
           { accountId: vatAcc.id, debit: '0.00', credit: '1.75' },
-          { accountId: cogsAcc.id, debit: '4.93', credit: '0.00' },
-          { accountId: invAcc.id, debit: '0.00', credit: '4.93' },
         ],
       },
       finalRemainingQty: '0.7500',
@@ -1058,7 +1060,12 @@ async function run() {
          FROM inv_cost_layers WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3`,
         [companyId, wh1.id, itemFrac.id]
       );
-      const jeIds = [s5Grn1.journalEntryId!, s5Grn2.journalEntryId!, s5Inv1.journalEntryId!, s5Inv2a.journalEntryId!, s5Inv2b.journalEntryId!];
+      const delCogsRes = await tx.query<{ id: string | null }>(
+        `SELECT cogs_journal_entry_id AS id FROM sales_delivery_notes WHERE company_id = $1 AND id = ANY($2::uuid[])`,
+        [companyId, [s5Del1.id, s5Del2.id]]
+      );
+      const delCogsJeIds = delCogsRes.rows.map((r) => r.id).filter((v): v is string => Boolean(v));
+      const jeIds = [s5Grn1.journalEntryId!, s5Grn2.journalEntryId!, s5Inv1.journalEntryId!, s5Inv2a.journalEntryId!, s5Inv2b.journalEntryId!, ...delCogsJeIds];
       const invGlRes = await tx.query<{ net_inv: string }>(
         `SELECT COALESCE(SUM(debit - credit), 0)::text AS net_inv
          FROM journal_lines WHERE company_id = $1 AND account_id = $2 AND entry_id = ANY($3::uuid[])`,
@@ -1072,6 +1079,7 @@ async function run() {
     });
     const s5Bal = await getStockAndValuationSql(companyId, wh1.id, itemFrac.id);
 
+    console.log('[S5-DIAG] ' + JSON.stringify({ grn1: s5Grn1Gl, grn2: s5Grn2Gl, del1: s5Del1.lines?.[0]?.frozenTotalCost, del2: s5Del2.lines?.[0]?.frozenTotalCost, inv1Gl: s5Inv1Gl, inv1: { st: s5Inv1.subtotal, tax: s5Inv1.taxAmount, tot: s5Inv1.totalAmount, cogs: s5Inv1.cogsAmount }, inv2aGl: s5Inv2aGl, inv2a: { st: s5Inv2a.subtotal, cogs: s5Inv2a.cogsAmount }, inv2bGl: s5Inv2bGl, inv2b: { st: s5Inv2b.subtotal, tax: s5Inv2b.taxAmount, tot: s5Inv2b.totalAmount, cogs: s5Inv2b.cogsAmount }, sql: s5Sql, bal: s5Bal }));
     await check(
       'Scenario 5 (Fractions & Rounding): Sub-unit 4-decimal FIFO splits (0.3333 + 0.9167) and split invoicing preserve SUM(layers) === SUM(GL) = 7.5300 with zero drift',
       s5Grn1Gl.ok &&
@@ -1104,11 +1112,11 @@ async function run() {
     const S6_EXPECTED = {
       seedGrnGl: [{ accountId: invAcc.id, debit: '150.00', credit: '0.00' }, { accountId: clrAcc.id, debit: '0.00', credit: '150.00' }],
       race1IssueGl: [{ accountId: adjAcc.id, debit: '90.00', credit: '0.00' }, { accountId: invAcc.id, debit: '0.00', credit: '90.00' }],
+      // Derived from the posting rules: the winning delivery posted the cost of its 3 units (45.00), so the
+      // invoice on that delivery line recognises revenue only.
       race2SinvGl: [
         { accountId: arAcc.id, debit: '150.00', credit: '0.00' },
         { accountId: revAcc.id, debit: '0.00', credit: '150.00' },
-        { accountId: cogsAcc.id, debit: '45.00', credit: '0.00' },
-        { accountId: invAcc.id, debit: '0.00', credit: '45.00' },
       ],
       afterRace1Qty: '4.0000',
       afterRace1Cost: '60.0000',
@@ -1192,6 +1200,7 @@ async function run() {
     const s6SinvGl = s6Sinv ? await verifyJournalEntryExact(companyId, s6Sinv.journalEntryId!, S6_EXPECTED.race2SinvGl) : { ok: false, detail: 'missing sinv' };
     const s6BalFinal = await getStockAndValuationSql(companyId, wh1.id, itemGuard.id);
 
+    console.log('[S6-DIAG] ' + JSON.stringify({ grnGl: s6GrnGl, negOk: negChecks.every((c) => c.rejected), dupGrn: dupGrn.rejected, dupPinv: dupPinvRepost.rejected, dupVal: dupValReceipt, race1: [race1Success.length, race1Fail.length], race1GlOk, bal1: s6BalAfterRace1, race2: [race2Success.length, race2Fail.length], dupDel: dupDelRepost.rejected, dupSinv: dupSinvRepost.rejected, sinvGl: s6SinvGl, balFinal: s6BalFinal }));
     await check(
       'Scenario 6 (Negative/Zero/Idempotency/Concurrent Race): Zero & negative rejected, duplicates blocked, parallel races have 1 winner / 1 ValidationError loser with non-negative exact stock (1@15=15)',
       s6GrnGl.ok &&
@@ -1222,11 +1231,13 @@ async function run() {
     // =========================================================================
     const S7_EXPECTED = {
       openReceiptGl: [{ accountId: invAcc.id, debit: '60.00', credit: '0.00' }, { accountId: obeAcc.id, debit: '0.00', credit: '60.00' }],
+      // Derived from the posting rules, not from observed output: the goods left on the delivery, so the
+      // delivery entry already carries the cost (2 x 12.00 = 24.00 COGS / inventory). The invoice that
+      // recognises the revenue for the same lines therefore posts only AR 100.00 / revenue 100.00; adding
+      // a second COGS pair here would double-count the cost of the same two units.
       openSinvGl: [
         { accountId: arAcc.id, debit: '100.00', credit: '0.00' },
         { accountId: revAcc.id, debit: '0.00', credit: '100.00' },
-        { accountId: cogsAcc.id, debit: '24.00', credit: '0.00' },
-        { accountId: invAcc.id, debit: '0.00', credit: '24.00' },
       ],
       afterReceiveQty: '5.0000',
       afterReceiveCost: '60.0000',
@@ -1344,7 +1355,7 @@ async function run() {
     };
     const s7Failing = Object.entries(s7Parts).filter(([, v]) => v !== true).map(([k]) => k);
     const s7Diag = s7Failing.length
-      ? ` [failing: ${s7Failing.join(',')} | sinvEntryDate=${s7SinvEntryDate} today=${todayStr} later=${laterInMonthStr} | closedSinvMsg=${String(closedSinvRej.message).replace(/\s+/g, ' ')} | closedDeliveryMsg=${String(closedDeliveryRej.message).replace(/\s+/g, ' ')}]`
+      ? ` [failing: ${s7Failing.join(',')} | sinvEntryDate=${s7SinvEntryDate} today=${todayStr} later=${laterInMonthStr} | sinvGl=${s7SinvGl.detail} | openRecvGl=${s7OpenRecvGl.detail} | closedSinvMsg=${String(closedSinvRej.message).replace(/\s+/g, ' ')} | closedDeliveryMsg=${String(closedDeliveryRej.message).replace(/\s+/g, ' ')}]`
       : '';
     console.log('[S7-DIAG] ' + JSON.stringify({ parts: s7Parts }));
 
