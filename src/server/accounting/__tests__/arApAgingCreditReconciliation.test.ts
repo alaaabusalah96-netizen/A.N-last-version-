@@ -99,4 +99,46 @@ describe('OperationalReportsService — aging summary reconciles with the contro
 
     expect(aging.netReceivablesMinusPayables).toBe('3428.00');
   });
+
+  it('reads the control figure from the ledger and reports the unallocated difference by memo', async () => {
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (sql.includes('GROUP BY a.code') && sql.includes('2100')) {
+          return Promise.resolve({
+            rows: [
+              { code: '1200', debit: '4468.00', credit: '2280.00' },
+              { code: '2100', debit: '0.00', credit: '0.00' },
+            ],
+          });
+        }
+        if (sql.includes('[عكس]')) {
+          return Promise.resolve({
+            rows: [
+              {
+                code: '1200',
+                entry_date: '2026-12-02',
+                memo: '[عكس] إثبات مديونية عميل فاتورة مبيعات رقم SINV-000025',
+                net: '-1140.00',
+              },
+            ],
+          });
+        }
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    // 1200 = 4468 debit - 2280 credit = 2188. The invoice layer says 4468 - 1140 = 3328,
+    // so 1140 of credit sits in the ledger with no open invoice behind it.
+    expect(aging.ar.controlAccountCode).toBe('1200');
+    expect(aging.ar.controlDebit).toBe('4468.00');
+    expect(aging.ar.controlCredit).toBe('2280.00');
+    expect(aging.ar.controlNet).toBe('2188.00');
+    expect(aging.ar.unallocated).toBe('-1140.00');
+    expect(aging.ar.unallocatedComponents.length).toBe(1);
+    expect(aging.ar.unallocatedComponents[0].label).toContain('SINV-000025');
+    expect(aging.ar.unallocatedComponents[0].amount).toBe('-1140.00');
+  });
 });

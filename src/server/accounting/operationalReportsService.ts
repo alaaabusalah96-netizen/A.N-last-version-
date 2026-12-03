@@ -62,11 +62,20 @@ export interface OpsArApAgingSummary {
     totalOpen: string;
     /** Customer credit balances (advance / over-collection), positive. */
     totalCredit: string;
-    /** totalOpen minus totalCredit: reconciles with the AR control account. */
+    /** totalOpen minus totalCredit: what the invoice layer says is outstanding. */
     totalNet: string;
     bucket0To30: string;
     bucket31To60: string;
     bucket61Plus: string;
+    /** Control account code this section reconciles to (1200). */
+    controlAccountCode: string;
+    controlDebit: string;
+    controlCredit: string;
+    /** Ledger net of the control account (debit minus credit) as of the report date. */
+    controlNet: string;
+    /** controlNet minus totalNet. Non-zero means ledger movement with no open invoice behind it. */
+    unallocated: string;
+    unallocatedComponents: Array<{ label: string; amount: string; entryDate: string | null }>;
     customers: Array<{
       customerId: string;
       customerCode: string;
@@ -86,11 +95,20 @@ export interface OpsArApAgingSummary {
     totalOpen: string;
     /** Supplier credit balances we hold (paid/credited more than invoiced), positive. */
     totalCredit: string;
-    /** totalOpen minus totalCredit: reconciles with the AP control account. */
+    /** totalOpen minus totalCredit: what the invoice layer says is outstanding. */
     totalNet: string;
     bucket0To30: string;
     bucket31To60: string;
     bucket61Plus: string;
+    /** Control account code this section reconciles to (2100). */
+    controlAccountCode: string;
+    controlDebit: string;
+    controlCredit: string;
+    /** Ledger net of the control account (credit minus debit) as of the report date. */
+    controlNet: string;
+    /** controlNet minus totalNet. Non-zero means ledger movement with no open invoice behind it. */
+    unallocated: string;
+    unallocatedComponents: Array<{ label: string; amount: string; entryDate: string | null }>;
     suppliers: OpsApSupplierSummary[];
     /** Goods received and not yet invoiced: the credit balance of the goods-receipt clearing account (GRNI). Not part of totalOpen. */
     receivedNotInvoiced: string;
@@ -324,6 +342,72 @@ export class OperationalReportsService {
         bucket61Plus: fromMinorUnits(s.b61, 2),
       }));
 
+      // Control accounts, read straight from the ledger. journal_lines has NO party column
+      // (company_id, entry_id, account_id, debit, credit, line_memo only), so the ledger can be
+      // read at ACCOUNT level only: the invoice layer (arReport / apItems) is the single source
+      // of per-party distribution, and this block is the single source of the control figure.
+      // Never derive customer or supplier balances from journal_lines.
+      const ctlRes = await tx.query<{ code: string; debit: string; credit: string }>(
+        `SELECT a.code AS code,
+                COALESCE(SUM(l.debit), 0)::text AS debit,
+                COALESCE(SUM(l.credit), 0)::text AS credit
+           FROM accounts a
+           JOIN journal_lines l ON l.account_id = a.id AND l.company_id = a.company_id
+           JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+          WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
+          GROUP BY a.code`,
+        [companyId]
+      );
+      const ctlOf = (code: string) => {
+        const row = ctlRes.rows.find((r) => r.code === code);
+        return {
+          debit: toMinorUnits(row?.debit ?? '0', 2),
+          credit: toMinorUnits(row?.credit ?? '0', 2),
+        };
+      };
+      const arCtl = ctlOf('1200');
+      const apCtl = ctlOf('2100');
+      const arControlUnits = arCtl.debit - arCtl.credit;
+      const apControlUnits = apCtl.credit - apCtl.debit;
+      const apNetUnits = apTotalUnits - apCreditUnits;
+      const arUnallocatedUnits = arControlUnits - arNetUnits;
+      const apUnallocatedUnits = apControlUnits - apNetUnits;
+
+      // Reversal postings on the control accounts are the usual reason for an unallocated
+      // balance: the reversal lands in this period while the document it reverses may not.
+      // Each one is listed with its own memo so the difference can be traced without a new hunt.
+      const revRes = await tx.query<{ code: string; entry_date: string | null; memo: string | null; net: string }>(
+        `SELECT a.code AS code, e.entry_date::text AS entry_date, l.line_memo AS memo,
+                (l.debit - l.credit)::text AS net
+           FROM journal_lines l
+           JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
+           JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
+          WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
+            AND l.line_memo LIKE '[عكس]%'
+          ORDER BY e.entry_date`,
+        [companyId]
+      );
+      const componentsOf = (code: string, sign: number) =>
+        revRes.rows
+          .filter((r) => r.code === code)
+          .map((r) => ({
+            label: (r.memo || '').trim() || (code === '1200' ? 'قيد عكسي على 1200' : 'قيد عكسي على 2100'),
+            amount: fromMinorUnits(toMinorUnits(r.net, 2) * BigInt(sign), 2),
+            entryDate: r.entry_date,
+          }));
+      const arComponents = componentsOf('1200', 1);
+      const apComponents = componentsOf('2100', -1);
+      const sumComponents = (rows: Array<{ amount: string }>) =>
+        rows.reduce((acc, r) => acc + toMinorUnits(r.amount, 2), BigInt(0));
+      const arResidual = arUnallocatedUnits - sumComponents(arComponents);
+      const apResidual = apUnallocatedUnits - sumComponents(apComponents);
+      if (arResidual !== BigInt(0)) {
+        arComponents.push({ label: 'فروق أخرى غير مخصصة على مستوى الحساب', amount: fromMinorUnits(arResidual, 2), entryDate: null });
+      }
+      if (apResidual !== BigInt(0)) {
+        apComponents.push({ label: 'فروق أخرى غير مخصصة على مستوى الحساب', amount: fromMinorUnits(apResidual, 2), entryDate: null });
+      }
+
       return {
         ar: {
           openInvoiceCount: arReport.items.length,
@@ -334,6 +418,12 @@ export class OperationalReportsService {
           bucket0To30: fromMinorUnits(ar030, 2),
           bucket31To60: fromMinorUnits(ar3160, 2),
           bucket61Plus: fromMinorUnits(ar61Plus, 2),
+          controlAccountCode: '1200',
+          controlDebit: fromMinorUnits(arCtl.debit, 2),
+          controlCredit: fromMinorUnits(arCtl.credit, 2),
+          controlNet: fromMinorUnits(arControlUnits, 2),
+          unallocated: fromMinorUnits(arUnallocatedUnits, 2),
+          unallocatedComponents: arComponents,
           customers: arReport.customerSummaries.map((c) => ({
             customerId: c.customerId,
             customerCode: c.customerCode,
@@ -356,6 +446,12 @@ export class OperationalReportsService {
           bucket0To30: fromMinorUnits(ap030, 2),
           bucket31To60: fromMinorUnits(ap3160, 2),
           bucket61Plus: fromMinorUnits(ap61Plus, 2),
+          controlAccountCode: '2100',
+          controlDebit: fromMinorUnits(apCtl.debit, 2),
+          controlCredit: fromMinorUnits(apCtl.credit, 2),
+          controlNet: fromMinorUnits(apControlUnits, 2),
+          unallocated: fromMinorUnits(apUnallocatedUnits, 2),
+          unallocatedComponents: apComponents,
           suppliers,
           receivedNotInvoiced: fromMinorUnits(grniUnits, 2),
           receivedNotInvoicedAccountCode: grniCode,

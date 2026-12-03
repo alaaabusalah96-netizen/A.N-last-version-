@@ -681,16 +681,34 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <div className="font-mono tabular-nums font-bold text-emerald-400 text-sm">{opsAgingData.ar.totalOpen}</div>
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-credit-net-line">
                     أرصدة دائنة للعملاء: <span className="font-mono tabular-nums text-cyan-300">{opsAgingData.ar.totalCredit ?? '0.00'}</span>
-                    {' · '}الصافي المطابق لحساب 1200: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.totalNet ?? opsAgingData.ar.totalOpen}</span>
+                    {' · '}صافي الفواتير: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.totalNet ?? opsAgingData.ar.totalOpen}</span>
                   </div>
+                  <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-control-line">
+                    رصيد 1200 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.controlNet ?? '—'}</span>
+                    {' · '}الفرق: <span className={`font-mono tabular-nums ${Number(opsAgingData.ar.unallocated ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400'}`} data-testid="ar-unallocated-diff">{opsAgingData.ar.unallocated ?? '—'}</span>
+                  </div>
+                  {(opsAgingData.ar.unallocatedComponents || []).map((c: any, i: number) => (
+                    <div key={`ar-unalloc-${i}`} className="text-[10px] text-slate-500 mt-0.5" data-testid="ar-unallocated-component">
+                      غير مخصص: {c.label} <span className="font-mono tabular-nums">{c.amount}</span>
+                    </div>
+                  ))}
                 </div>
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">إجمالي الذمم الدائنة (الموردون - AP)</div>
                   <div className="font-mono tabular-nums font-bold text-rose-400 text-sm">{opsAgingData.ap.totalOpen}</div>
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-credit-net-line">
                     أرصدة دائنة لنا عند الموردين: <span className="font-mono tabular-nums text-cyan-300">{opsAgingData.ap.totalCredit ?? '0.00'}</span>
-                    {' · '}الصافي المطابق لحساب 2100: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.totalNet ?? opsAgingData.ap.totalOpen}</span>
+                    {' · '}صافي الفواتير: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.totalNet ?? opsAgingData.ap.totalOpen}</span>
                   </div>
+                  <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-control-line">
+                    رصيد 2100 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.controlNet ?? '—'}</span>
+                    {' · '}الفرق: <span className={`font-mono tabular-nums ${Number(opsAgingData.ap.unallocated ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400'}`} data-testid="ap-unallocated-diff">{opsAgingData.ap.unallocated ?? '—'}</span>
+                  </div>
+                  {(opsAgingData.ap.unallocatedComponents || []).map((c: any, i: number) => (
+                    <div key={`ap-unalloc-${i}`} className="text-[10px] text-slate-500 mt-0.5" data-testid="ap-unallocated-component">
+                      غير مخصص: {c.label} <span className="font-mono tabular-nums">{c.amount}</span>
+                    </div>
+                  ))}
                 </div>
                 <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
                   <div className="text-slate-400 text-[11px] mb-1">صافي الذمم (AR - AP)</div>
