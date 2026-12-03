@@ -136,6 +136,44 @@ export class CustomerRepository {
     return await withTenantTransaction(companyId, run);
   }
 
+  /**
+   * Finds a customer in the same company that already uses one of the given values. Used to reject a duplicate
+   * tax number, phone or name before the row is written (the table has no unique index on them yet).
+   */
+  async findConflict(
+    companyId: string,
+    probe: { taxNumber?: string | null; phone?: string | null; nameAr?: string | null },
+    excludeId?: string | null,
+    customExecutor?: DbExecutor
+  ): Promise<{ id: string; code: string; nameAr: string } | null> {
+    const run = async (executor: DbExecutor) => {
+      const sql = `
+        SELECT id, code, name_ar
+        FROM sales_customers
+        WHERE company_id = $1
+          AND ($2::uuid IS NULL OR id <> $2::uuid)
+          AND (
+                ($3::text IS NOT NULL AND btrim(tax_number) = $3)
+             OR ($4::text IS NOT NULL AND btrim(phone) = $4)
+             OR ($5::text IS NOT NULL AND lower(btrim(name_ar)) = $5)
+          )
+        LIMIT 1
+      `;
+      const res = await executor.query<any>(sql, [
+        companyId,
+        excludeId || null,
+        probe.taxNumber || null,
+        probe.phone || null,
+        probe.nameAr || null,
+      ]);
+      if (res.rows.length === 0) return null;
+      return { id: res.rows[0].id, code: res.rows[0].code, nameAr: res.rows[0].name_ar };
+    };
+
+    if (customExecutor) return await run(customExecutor);
+    return await withTenantTransaction(companyId, run);
+  }
+
   async delete(companyId: string, id: string, customExecutor?: DbExecutor): Promise<boolean> {
     const run = async (executor: DbExecutor) => {
       const sql = `DELETE FROM sales_customers WHERE company_id = $1 AND id = $2 RETURNING id`;

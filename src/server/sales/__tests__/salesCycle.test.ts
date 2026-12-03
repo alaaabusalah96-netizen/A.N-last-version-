@@ -55,6 +55,8 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
           .fn()
           .mockResolvedValueOnce(null)
           .mockResolvedValueOnce({ id: CUST_ID, code: 'CUST-01' }),
+        // No duplicate tax number / phone / name in this fixture.
+        findConflict: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({
           id: CUST_ID,
           companyId: COMP_ID,

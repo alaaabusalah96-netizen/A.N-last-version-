@@ -10,6 +10,35 @@ export class CustomerService {
     private auditService: AuditService = defaultAuditService
   ) {}
 
+  /** A tax number is either absent or exactly 9 digits; anything else is rejected before it reaches the DB. */
+  private normalizeTaxNumber(value: string | undefined | null): string | null {
+    const raw = (value ?? '').trim();
+    if (!raw) return null;
+    if (!/^\d{9}$/.test(raw)) {
+      throw new ValidationError('الرقم الضريبي يجب أن يكون 9 أرقام بالضبط');
+    }
+    return raw;
+  }
+
+  private normalizePhone(value: string | undefined | null): string | null {
+    const raw = (value ?? '').trim();
+    return raw || null;
+  }
+
+  private assertCreditLimit(value: number | undefined | null): void {
+    if (value === undefined || value === null) return;
+    const limit = Number(value);
+    if (!Number.isFinite(limit) || limit < 0) {
+      throw new ValidationError('الحد الائتماني لا يمكن أن يكون سالباً');
+    }
+  }
+
+  /** Rejects the write with 409 and names the customer that already holds the value, so the user can find it. */
+  private assertNoDuplicate(existing: { code: string; nameAr: string } | null, field: string): void {
+    if (!existing) return;
+    throw new ConflictError(`${field} مسجّل بالفعل للعميل '${existing.nameAr}' (كود ${existing.code})`);
+  }
+
   async listCustomers(companyId: string): Promise<Customer[]> {
     if (!companyId) throw new ValidationError('companyId is required');
     return await this.customerRepo.list(companyId);
@@ -38,9 +67,30 @@ export class CustomerService {
       throw new ConflictError(`كود العميل '${normalizedCode}' مستخدم بالفعل في هذه الشركة`);
     }
 
+    const taxNumber = this.normalizeTaxNumber(input.taxNumber);
+    const phone = this.normalizePhone(input.phone);
+    const nameAr = input.nameAr.trim();
+    this.assertCreditLimit(input.creditLimit);
+
+    this.assertNoDuplicate(
+      taxNumber ? await this.customerRepo.findConflict(companyId, { taxNumber }) : null,
+      'الرقم الضريبي'
+    );
+    this.assertNoDuplicate(
+      phone ? await this.customerRepo.findConflict(companyId, { phone }) : null,
+      'رقم الهاتف'
+    );
+    this.assertNoDuplicate(
+      await this.customerRepo.findConflict(companyId, { nameAr: nameAr.toLowerCase() }),
+      'اسم العميل'
+    );
+
     const customer = await this.customerRepo.create(companyId, {
       ...input,
       code: normalizedCode,
+      nameAr,
+      phone: phone ?? undefined,
+      taxNumber: taxNumber ?? undefined,
     });
 
     await this.auditService.record({
@@ -75,7 +125,9 @@ export class CustomerService {
       if (!nameAr) errors.push(`الصف ${n}: الاسم مطلوب`);
       const limit = r?.creditLimit === undefined || r?.creditLimit === null ? 0 : Number(r.creditLimit);
       if (!Number.isFinite(limit) || limit < 0) errors.push(`الصف ${n}: الحد الائتماني غير صالح`);
-      return { ...r, code, nameAr, creditLimit: limit };
+      const taxNumber = String(r?.taxNumber ?? '').trim();
+      if (taxNumber && !/^\d{9}$/.test(taxNumber)) errors.push(`الصف ${n}: الرقم الضريبي يجب أن يكون 9 أرقام`);
+      return { ...r, code, nameAr, creditLimit: limit, taxNumber: taxNumber || undefined };
     });
     if (errors.length > 0) throw new ValidationError(errors.slice(0, 10).join('، '));
     return await withTenantTransaction(companyId, async (tx) => {
@@ -96,7 +148,26 @@ export class CustomerService {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!id) throw new ValidationError('id is required');
 
-    const updated = await this.customerRepo.update(companyId, id, input);
+    const patch: UpdateCustomerInput = { ...input };
+    if (input.nameAr !== undefined) patch.nameAr = input.nameAr.trim();
+    if (input.phone !== undefined) patch.phone = this.normalizePhone(input.phone) ?? undefined;
+    if (input.taxNumber !== undefined) patch.taxNumber = this.normalizeTaxNumber(input.taxNumber) ?? undefined;
+    this.assertCreditLimit(input.creditLimit);
+
+    this.assertNoDuplicate(
+      patch.taxNumber ? await this.customerRepo.findConflict(companyId, { taxNumber: patch.taxNumber }, id) : null,
+      'الرقم الضريبي'
+    );
+    this.assertNoDuplicate(
+      patch.phone ? await this.customerRepo.findConflict(companyId, { phone: patch.phone }, id) : null,
+      'رقم الهاتف'
+    );
+    this.assertNoDuplicate(
+      patch.nameAr ? await this.customerRepo.findConflict(companyId, { nameAr: patch.nameAr.toLowerCase() }, id) : null,
+      'اسم العميل'
+    );
+
+    const updated = await this.customerRepo.update(companyId, id, patch);
     if (!updated) throw new NotFoundError('العميل غير موجود');
 
     await this.auditService.record({
@@ -115,7 +186,16 @@ export class CustomerService {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!id) throw new ValidationError('id is required');
 
-    const success = await this.customerRepo.delete(companyId, id);
+    let success = false;
+    try {
+      success = await this.customerRepo.delete(companyId, id);
+    } catch (err: any) {
+      // 23503 = the row is still referenced by sales documents; the user needs a sentence, not a Postgres code.
+      if (err?.code === '23503') {
+        throw new ValidationError('لا يمكن حذف العميل لأنه مرتبط بعمليات');
+      }
+      throw err;
+    }
     if (!success) throw new NotFoundError('العميل غير موجود أو مرتبط بعمليات مبيعات');
 
     await this.auditService.record({

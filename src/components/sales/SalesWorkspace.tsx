@@ -379,6 +379,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
     if (!selectedCompanyId) return;
     if (!custCode.trim()) { setModalError('كود العميل مطلوب'); return; }
     if (!custNameAr.trim()) { setModalError('اسم العميل بالعربية مطلوب'); return; }
+    const taxNoRaw = custTaxNo.trim();
+    if (taxNoRaw && !/^\d{9}$/.test(taxNoRaw)) { setModalError('الرقم الضريبي يجب أن يكون 9 أرقام بالضبط'); return; }
+    if (Number(custCreditLimit) < 0) { setModalError('الحد الائتماني لا يمكن أن يكون سالباً'); return; }
     setActionLoading(true);
     setError(null);
     setModalError(null);
@@ -1449,6 +1452,20 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none font-mono"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">الرقم الضريبي (9 أرقام)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={9}
+                  placeholder="123456789"
+                  value={custTaxNo}
+                  onChange={(e) => setCustTaxNo(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none font-mono"
+                  data-testid="customer-tax-number"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">اتركه فارغاً إن لم يكن للعميل رقم ضريبي. لا يقبل النظام تكرار رقم ضريبي أو هاتف أو اسم داخل نفس الشركة.</p>
               </div>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
                 <button
