@@ -41,13 +41,18 @@ async function run() {
   await check('G1: bought-stock receipt with no choice credits the purchases-clearing (GRNI) account, not adjustments', c1.length === 1 && c1[0] === clr);
   const c2 = await creditAcct(await post({ costSource: 'PHYSICAL_COUNT' }));
   await check('G2: a count-result receipt keeps the adjustments account', c2.length === 1 && c2[0] === adj);
-  const c3 = await creditAcct(await post({ expenseAccountId: adj }));
-  await check('G3: an explicit counter-account always wins', c3.length === 1 && c3[0] === adj);
+  // G3 rewritten 2026-12-03: it used to assert "an explicit counter-account always wins", which let a
+  // receipt credit the adjustments EXPENSE account (defect 5210: phantom profit). A profit-and-loss
+  // account is now refused as the contra of an inventory increase.
+  const g3 = await post({ expenseAccountId: adj }).then(() => '').catch((e: any) => String(e?.message || e));
+  await check('G3: choosing the adjustments expense account (5120) as the counter-account is refused with an Arabic reason', g3.includes('أرباح/خسائر'), g3);
   const c4 = await creditAcct(await post({ expenseAccountId: clr }));
   await check('G4: GRNI can be chosen explicitly (it was refused before)', c4.length === 1 && c4[0] === clr);
   await defaultCompanySettingsRepository.upsert(cid, { purchasesClearingAccountId: null }, user.id);
-  const c5 = await creditAcct(await post({}));
-  await check('G5: with no GRNI account configured the default stays the adjustments account', c5.length === 1 && c5[0] === adj);
+  // G5 rewritten 2026-12-03: it used to assert a silent fallback onto the adjustments account when no
+  // GRNI account was configured - that fallback is exactly the 2100/5210 defect class. It is refused.
+  const g5 = await post({}).then(() => '').catch((e: any) => String(e?.message || e));
+  await check('G5: with neither GRNI nor opening-balance equity configured the receipt is refused with an Arabic reason naming the missing mapping', g5.includes('بضاعة مستلمة بدون فاتورة') && g5.includes('أرصدة أول المدة'), g5);
   void cash; void glBal; void qty;
 
   const { exitCode } = summary();

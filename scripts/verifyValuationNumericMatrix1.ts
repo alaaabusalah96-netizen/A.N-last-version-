@@ -250,10 +250,13 @@ async function run() {
     const revAcc = await defaultAccountService.createAccount(companyId, { code: '4100', nameAr: 'إيراد المبيعات', accountType: 'revenue', isPostable: true }, user.id);
     const cogsAcc = await defaultAccountService.createAccount(companyId, { code: '5110', nameAr: 'تكلفة البضاعة المباعة', accountType: 'expense', isPostable: true }, user.id);
     const adjAcc = await defaultAccountService.createAccount(companyId, { code: '5120', nameAr: 'فروق وتسويات المخزون', accountType: 'expense', isPostable: true }, user.id);
+    // Added 2026-12-03: an inventory increase may not credit a profit-and-loss account (defect 5210),
+    // so opening/receipt postings credit opening-balance equity 3120 instead of the adjustments 5120.
+    const obeAcc = await defaultAccountService.createAccount(companyId, { code: '3120', nameAr: 'أرصدة أول المدة', accountType: 'equity', isPostable: true }, user.id);
 
     await defaultCompanySettingsRepository.upsert(
       companyId,
-      { inventoryAccountId: invAcc.id, purchasesClearingAccountId: clrAcc.id },
+      { inventoryAccountId: invAcc.id, purchasesClearingAccountId: clrAcc.id, openingBalanceEquityAccountId: obeAcc.id },
       user.id
     );
 
@@ -1218,7 +1221,7 @@ async function run() {
     // SCENARIO 7: Closed Accounting Period Rejection + Open Period Acceptance
     // =========================================================================
     const S7_EXPECTED = {
-      openReceiptGl: [{ accountId: invAcc.id, debit: '60.00', credit: '0.00' }, { accountId: adjAcc.id, debit: '0.00', credit: '60.00' }],
+      openReceiptGl: [{ accountId: invAcc.id, debit: '60.00', credit: '0.00' }, { accountId: obeAcc.id, debit: '0.00', credit: '60.00' }],
       openSinvGl: [
         { accountId: arAcc.id, debit: '100.00', credit: '0.00' },
         { accountId: revAcc.id, debit: '0.00', credit: '100.00' },
@@ -1256,7 +1259,7 @@ async function run() {
     // Open period stock receive accepted
     const s7OpenRecv = await defaultStockService.receiveStock(
       companyId,
-      { warehouseId: wh1.id, itemId: itemPeriod.id, qty: 5, unitCost: 12, costSource: 'APPROVED_COST', reason: 'استلام في فترة مفتوحة', entryDate: todayStr, expenseAccountId: adjAcc.id },
+      { warehouseId: wh1.id, itemId: itemPeriod.id, qty: 5, unitCost: 12, costSource: 'APPROVED_COST', reason: 'استلام في فترة مفتوحة', entryDate: todayStr, expenseAccountId: obeAcc.id },
       user.id
     );
     const s7OpenRecvGl = await verifyJournalEntryExact(companyId, s7OpenRecv.journalEntryId as string, S7_EXPECTED.openReceiptGl);

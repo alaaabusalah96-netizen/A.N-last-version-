@@ -76,13 +76,17 @@ async function run() {
     const inv = await defaultAccountService.createAccount(companyId, { code: '1400', nameAr: 'المخزون', accountType: 'asset', isPostable: true }, user.id);
     const ga = await defaultAccountService.createAccount(companyId, { code: '5100', nameAr: 'مصروفات عمومية', accountType: 'expense', isPostable: true }, user.id);
     const adj = await defaultAccountService.createAccount(companyId, { code: '5120', nameAr: 'فروق وتسويات المخزون', accountType: 'expense', isPostable: true }, user.id);
+    // Old behaviour removed 2026-12-03: an inventory increase used to credit the adjustments expense
+    // account (5120), which posted a phantom profit (defect 5210). Opening stock now credits
+    // opening-balance equity 3120, and a purchase receipt credits the clearing (GRNI) liability.
+    const obe = await defaultAccountService.createAccount(companyId, { code: '3120', nameAr: 'أرصدة أول المدة', accountType: 'equity', isPostable: true }, user.id);
 
     const tryErr = async (fn: () => Promise<unknown>) => { try { await fn(); return ''; } catch (e: any) { return String(e?.message || e); } };
     const m1 = await tryErr(() => defaultCompanySettingsService.upsertSettings(user.id, companyId, { inventoryAccountId: cash.id }));
     await check('SG-1 saving the cash account (1100) as the inventory account is rejected with a clear Arabic reason', m1.includes('نقدية') && m1.includes('1100'), m1);
     const m2 = await tryErr(() => defaultCompanySettingsService.upsertSettings(user.id, companyId, { inventoryAccountId: recv.id }));
     await check('SG-2 saving the customers account (1200) as the inventory account is rejected', m2.includes('1200') && m2.includes('العملاء'), m2);
-    const ok = await defaultCompanySettingsService.upsertSettings(user.id, companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id });
+    const ok = await defaultCompanySettingsService.upsertSettings(user.id, companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id, openingBalanceEquityAccountId: obe.id });
     await check('SG-3 the real inventory account (1400) and an adjustment account are accepted', (ok as any).inventoryAccountId === inv.id);
 
     const now = new Date(); const y = now.getUTCFullYear(); const mo = String(now.getUTCMonth() + 1).padStart(2, '0');
@@ -99,8 +103,8 @@ async function run() {
     const r = await doc(3);
     const lines = (await withTenantTransaction(companyId, (tx) => tx.query<any>(
       `SELECT a.code, sum(l.debit)::numeric AS d, sum(l.credit)::numeric AS c FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.company_id = $1 AND l.entry_id = $2 GROUP BY a.code ORDER BY a.code`, [companyId, r.lines[0].journalEntryId]))).rows;
-    const dr1400 = lines.find((x: any) => x.code === '1400'); const cr5120 = lines.find((x: any) => x.code === '5120');
-    await check('SG-4 a valid receipt debits 1400 inventory and credits 5120, never cash (3 x 10 = 30)', Number(dr1400?.d) === 30 && Number(cr5120?.c) === 30 && !lines.some((x: any) => x.code === '1100'), JSON.stringify(lines));
+    const dr1400 = lines.find((x: any) => x.code === '1400'); const cr3120 = lines.find((x: any) => x.code === '3120');
+    await check('SG-4 a valid opening receipt debits 1400 inventory and credits 3120 opening-balance equity - never 5120 expense, never cash (3 x 10 = 30)', Number(dr1400?.d) === 30 && Number(cr3120?.c) === 30 && !lines.some((x: any) => x.code === '5120') && !lines.some((x: any) => x.code === '1100'), JSON.stringify(lines));
 
     // Old bad settings written around the check (as in the tester's company): the receipt must refuse, not post to cash.
     await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: cash.id, inventoryAdjustmentAccountId: ga.id }, user.id);
@@ -111,11 +115,14 @@ async function run() {
     await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: cash.id }, user.id);
     const m7 = await tryErr(() => doc(1));
     await check('SG-7 cash as the opposite account of a stock posting is also refused', m7.includes('نقدية'), m7);
-    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id }, user.id);
+    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id, openingBalanceEquityAccountId: obe.id }, user.id);
     const r8 = await doc(2);
     await check('SG-8 after fixing the settings the receipt posts again', r8.lineCount === 2 && (await qty()) === 5);
 
-    // SG-9: one source of truth. A published goods-receipt mapping wins over the company settings for EVERY stock posting.
+    // SG-9 (rewritten 2026-12-03): the old assertion here said "a published goods-receipt mapping wins
+    // over the company settings for EVERY stock posting". That behaviour was removed on purpose: the
+    // published version is never read at posting time, because it posted stock on a different account
+    // than the invoice and the GRN (the 2100 defect class). The company settings are the only source.
     const inv2 = await defaultAccountService.createAccount(companyId, { code: '1410', nameAr: 'مخزون إضافي', accountType: 'asset', isPostable: true }, user.id);
     const clr = await defaultAccountService.createAccount(companyId, { code: '2105', nameAr: 'مشتريات معلقة', accountType: 'liability', isPostable: true }, user.id);
     await defaultConfigService.saveDraft(companyId, 'accounting.grn_mapping', { content: { inventory_account_id: inv2.id, purchases_clearing_account_id: clr.id } }, user.id);
@@ -123,13 +130,15 @@ async function run() {
     const r9 = await doc(2);
     const lines9 = (await withTenantTransaction(companyId, (tx) => tx.query<any>(
       `SELECT a.code, sum(l.debit)::numeric AS d FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.company_id = $1 AND l.entry_id = $2 GROUP BY a.code ORDER BY a.code`, [companyId, r9.lines[0].journalEntryId]))).rows;
-    await check('SG-9 with the published goods-receipt mapping (1410) and settings (1400), the manual receipt debits 1410, the same account as a goods receipt', Number(lines9.find((x: any) => x.code === '1410')?.d) === 20 && !lines9.some((x: any) => x.code === '1400' && Number(x.d) > 0), JSON.stringify(lines9));
+    await check('SG-9 with a published goods-receipt mapping (1410) and settings (1400), the receipt still debits the SETTINGS account 1400 and never 1410 - the published version is not read at posting time', Number(lines9.find((x: any) => x.code === '1400')?.d) === 20 && !lines9.some((x: any) => x.code === '1410' && Number(x.d) > 0), JSON.stringify(lines9));
 
     // SG-10: GRNI (received, not invoiced) is its own AP report line, not folded into the invoiced total (Main decision, option 1).
-    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: clr.id }, user.id);
-    await doc(2);
+    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id, openingBalanceEquityAccountId: obe.id, purchasesClearingAccountId: clr.id }, user.id);
+    // A purchase receipt (received, not invoiced) is what credits the clearing account; an opening
+    // receipt credits equity, so this step must use MANUAL_RECEIPT.
+    await defaultStockDocumentService.postDocument(companyId, { docType: 'receipt', warehouseId: wh.id, reason: 'استلام مشتريات', costSource: 'MANUAL_RECEIPT', lines: Array.from({ length: 2 }, () => ({ itemId: item.id, qty: 1, unitCost: 10 })) }, user.id);
     const apRep = await defaultOperationalReportsService.getArApAgingSummary(companyId);
-    await check('SG-10 AP report: invoiced open total stays 0.00 and the received-not-invoiced line shows the clearing account credits (one 2-line receipt worth 20 credited to the published clearing account 2105, same 20 as SG-9 debits)', apRep.ap.totalOpen === '0.00' && apRep.ap.receivedNotInvoiced === '20.00' && apRep.ap.receivedNotInvoicedAccountCode === '2105', JSON.stringify(apRep.ap));
+    await check('SG-10 AP report: invoiced open total stays 0.00 and the received-not-invoiced line shows the clearing account credits (one 2-line receipt worth 20 credited to the settings clearing account 2105, same 20 as SG-9 debits)', apRep.ap.totalOpen === '0.00' && apRep.ap.receivedNotInvoiced === '20.00' && apRep.ap.receivedNotInvoicedAccountCode === '2105', JSON.stringify(apRep.ap));
 
     // SG-11: the goods-receipt mapping form could publish 1100 (cash) as the inventory account (tester finding).
     const m11 = await tryErr(() => defaultConfigService.saveDraft(companyId, 'accounting.grn_mapping', { content: { inventory_account_id: cash.id, purchases_clearing_account_id: clr.id } }, user.id));

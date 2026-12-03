@@ -23,8 +23,11 @@ async function run() {
 
   // Static checks
   const grnServiceSrc = read('src/server/purchasing/grnService.ts');
-  check('S1', grnServiceSrc.includes('resolveGlMapping'), 'grnService.ts contains resolveGlMapping');
-  check('S2', grnServiceSrc.includes('accounting.grn_mapping'), 'grnService.ts contains accounting.grn_mapping');
+  // S1/S2 rewritten 2026-12-03: they used to require that grnService read the PUBLISHED goods-receipt
+  // mapping (accounting.grn_mapping). That read was removed on purpose - posting must use the company
+  // settings only (the published version posted GRNI on a different account: the 2100 defect).
+  check('S1', !grnServiceSrc.includes("glMappingService.resolve(companyId, 'accounting.grn_mapping')"), 'grnService.ts no longer resolves the published goods-receipt mapping at posting time');
+  check('S2', !/resolve\(companyId,\s*'accounting\.grn_mapping'\)/.test(grnServiceSrc), 'grnService.ts never reads the published accounting.grn_mapping version when posting');
   check('S3', grnServiceSrc.includes('glSource'), 'grnService.ts contains glSource in audit metadata');
 
   const postGrnIdx = grnServiceSrc.indexOf('async postGrn');

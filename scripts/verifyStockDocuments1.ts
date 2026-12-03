@@ -81,7 +81,8 @@ async function run() {
 
     const invAcc = await defaultAccountService.createAccount(companyId, { code: '1130', nameAr: 'المخزون', accountType: 'asset', isPostable: true }, user.id);
     const adjAcc = await defaultAccountService.createAccount(companyId, { code: '5120', nameAr: 'فروق وتسويات المخزون', accountType: 'expense', isPostable: true }, user.id);
-    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: invAcc.id, inventoryAdjustmentAccountId: adjAcc.id }, user.id);
+    const eqAcc = await defaultAccountService.createAccount(companyId, { code: '3120', nameAr: 'أرصدة أول المدة', accountType: 'equity', isPostable: true }, user.id);
+    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: invAcc.id, inventoryAdjustmentAccountId: adjAcc.id, openingBalanceEquityAccountId: eqAcc.id }, user.id);
 
     const now = new Date();
     const y = now.getUTCFullYear();

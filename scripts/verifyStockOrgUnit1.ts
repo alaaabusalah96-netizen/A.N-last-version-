@@ -24,8 +24,8 @@ async function run() {
   const user = await new UserRepository().createUser({ username: `t_sou_${sfx}`, passwordHash: 'dummy_hash_sou', role: 'platform_admin' });
   const cid = (await new CompanyRepository().create({ code: `SOU-${sfx}`.slice(0, 20), nameAr: `شركة فروع مخزون ${sfx}`, createdBy: user.id })).id;
   const acc = (c: string, n: string, t: any) => defaultAccountService.createAccount(cid, { code: c, nameAr: n, accountType: t, isPostable: true }, user.id).then((x) => x.id);
-  const inv = await acc('1130', 'المخزون', 'asset'); const adj = await acc('5120', 'تسويات المخزون', 'expense');
-  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: inv, inventoryAdjustmentAccountId: adj }, user.id);
+  const inv = await acc('1130', 'المخزون', 'asset'); const adj = await acc('5120', 'تسويات المخزون', 'expense'); const cap = await acc('3120', 'أرصدة أول المدة', 'equity');
+  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: inv, inventoryAdjustmentAccountId: adj, openingBalanceEquityAccountId: cap }, user.id);
   const now = new Date(); const y = now.getUTCFullYear(); const m = String(now.getUTCMonth() + 1).padStart(2, '0');
   const last = new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate();
   await defaultPeriodService.createPeriod(cid, { code: `${y}-${m}-SOU-${sfx}`, startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${String(last).padStart(2, '0')}` }, user.id);

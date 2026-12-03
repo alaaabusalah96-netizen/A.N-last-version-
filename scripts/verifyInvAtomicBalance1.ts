@@ -869,13 +869,20 @@ async function runVerification() {
       "INSERT INTO accounts (company_id, code, name_ar, account_type, is_postable, is_active) VALUES ($1, '5200', 'تسويات المخزون', 'expense', true, true) RETURNING id;",
       [compId]
     );
+    // Opening-balance equity is mandatory now: an inventory increase may not credit a profit-and-loss
+    // account (defect 5210). Added 2026-12-03 together with the receipt guard.
+    const obeAccRes = await appClient1.query<{ id: string }>(
+      "INSERT INTO accounts (company_id, code, name_ar, account_type, is_postable, is_active) VALUES ($1, '3120', 'أرصدة أول المدة', 'equity', true, true) RETURNING id;",
+      [compId]
+    );
     await appClient1.query(
-      `INSERT INTO company_settings (company_id, inventory_account_id, inventory_adjustment_account_id)
-       VALUES ($1, $2, $3)
+      `INSERT INTO company_settings (company_id, inventory_account_id, inventory_adjustment_account_id, opening_balance_equity_account_id)
+       VALUES ($1, $2, $3, $4)
        ON CONFLICT (company_id) DO UPDATE SET
          inventory_account_id = EXCLUDED.inventory_account_id,
-         inventory_adjustment_account_id = EXCLUDED.inventory_adjustment_account_id;`,
-      [compId, invAccRes.rows[0].id, adjAccRes.rows[0].id]
+         inventory_adjustment_account_id = EXCLUDED.inventory_adjustment_account_id,
+         opening_balance_equity_account_id = EXCLUDED.opening_balance_equity_account_id;`,
+      [compId, invAccRes.rows[0].id, adjAccRes.rows[0].id, obeAccRes.rows[0].id]
     );
     const nowY = new Date().getUTCFullYear();
     await appClient1.query(

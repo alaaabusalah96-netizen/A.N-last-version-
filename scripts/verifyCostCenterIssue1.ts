@@ -35,7 +35,8 @@ async function main() {
   const invAcc = await defaultAccountService.createAccount(cid, { code: '1130', nameAr: 'المخزون', accountType: 'asset', isPostable: true }, actorId);
   const adjAcc = await defaultAccountService.createAccount(cid, { code: '5120', nameAr: 'تسويات المخزون', accountType: 'expense', isPostable: true }, actorId);
   await defaultPeriodService.createPeriod(cid, { code: `FY-${year}`, startDate: `${year}-01-01`, endDate: `${year}-12-31` }, actorId);
-  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: invAcc.id, inventoryAdjustmentAccountId: adjAcc.id }, actorId);
+  const clrAcc = await defaultAccountService.createAccount(cid, { code: '2110', nameAr: 'مشتريات معلقة', accountType: 'liability', isPostable: true }, actorId);
+  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: invAcc.id, inventoryAdjustmentAccountId: adjAcc.id, purchasesClearingAccountId: clrAcc.id }, actorId);
   const orgSvc = new OrgUnitService();
   const cc1 = await orgSvc.createUnit(cid, { code: `CC1-${suffix}`, nameAr: 'مركز 1', unitType: 'cost_center' }, actorId);
   const cc2 = await orgSvc.createUnit(cid, { code: `CC2-${suffix}`, nameAr: 'مركز 2', unitType: 'cost_center' }, actorId);

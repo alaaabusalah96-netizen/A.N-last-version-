@@ -35,7 +35,8 @@ async function main() {
   const invAcc = await defaultAccountService.createAccount(cid, { code: '1130', nameAr: 'المخزون', accountType: 'asset', isPostable: true }, actorId);
   const adjAcc = await defaultAccountService.createAccount(cid, { code: '5120', nameAr: 'تسويات المخزون', accountType: 'expense', isPostable: true }, actorId);
   await defaultPeriodService.createPeriod(cid, { code: `FY-${year}`, startDate: `${year}-01-01`, endDate: `${year}-12-31` }, actorId);
-  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: invAcc.id, inventoryAdjustmentAccountId: adjAcc.id }, actorId);
+  const clrAcc = await defaultAccountService.createAccount(cid, { code: '2110', nameAr: 'مشتريات معلقة', accountType: 'liability', isPostable: true }, actorId);
+  await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: invAcc.id, inventoryAdjustmentAccountId: adjAcc.id, purchasesClearingAccountId: clrAcc.id }, actorId);
   const wh = await defaultWarehouseService.createWarehouse(cid, { code: `W-${suffix}`, nameAr: 'مخزن', nameEn: 'wh' }, actorId);
   const mk = async (c: string) => (await defaultItemService.createItem(cid, { code: `${c}-${suffix}`, nameAr: c, nameEn: c, uom: 'pc' }, actorId)).id;
   const [a, b, c] = [await mk('A'), await mk('B'), await mk('C')];
