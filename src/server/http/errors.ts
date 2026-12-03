@@ -66,9 +66,14 @@ export class ForbiddenError extends AppError {
   }
 }
 
-/** Separation of duties refusal. Uses 409 (not 403) so the Arabic reason reaches the user instead of a generic forbidden page from the hosting layer. */
-export class SeparationOfDutiesError extends AppError {
+/**
+ * Separation of duties refusal: a forbidden action (403) with its own stable code, so every screen can
+ * show the Arabic reason and a test can tell it apart from a plain permission refusal. It stays a
+ * ForbiddenError so existing callers and specs that catch ForbiddenError keep working.
+ */
+export class SeparationOfDutiesError extends ForbiddenError {
   constructor(message = 'فصل المهام: لا يمكن تنفيذ هذا الإجراء على مستند أنشأته بنفسك') {
-    super(409, message, 'SEPARATION_OF_DUTIES');
+    super(message);
+    this.code = 'SEPARATION_OF_DUTIES';
   }
 }

@@ -876,13 +876,14 @@ async function runVerification() {
       [compId]
     );
     await appClient1.query(
-      `INSERT INTO company_settings (company_id, inventory_account_id, inventory_adjustment_account_id, opening_balance_equity_account_id)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO company_settings (company_id, inventory_account_id, inventory_adjustment_account_id, opening_balance_equity_account_id, operating_expense_account_id)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (company_id) DO UPDATE SET
          inventory_account_id = EXCLUDED.inventory_account_id,
          inventory_adjustment_account_id = EXCLUDED.inventory_adjustment_account_id,
-         opening_balance_equity_account_id = EXCLUDED.opening_balance_equity_account_id;`,
-      [compId, invAccRes.rows[0].id, adjAccRes.rows[0].id, obeAccRes.rows[0].id]
+         opening_balance_equity_account_id = EXCLUDED.opening_balance_equity_account_id,
+         operating_expense_account_id = EXCLUDED.operating_expense_account_id;`,
+      [compId, invAccRes.rows[0].id, adjAccRes.rows[0].id, obeAccRes.rows[0].id, adjAccRes.rows[0].id]
     );
     const nowY = new Date().getUTCFullYear();
     await appClient1.query(

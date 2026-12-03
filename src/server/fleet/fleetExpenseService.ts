@@ -4,7 +4,7 @@ import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { defaultOrgUnitRepository, OrgUnitRepository } from '../org/orgUnitRepository.js';
 import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
 import { defaultJournalService, JournalService } from '../accounting/journalService.js';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../http/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, SeparationOfDutiesError } from '../http/errors.js';
 import { defaultCustodyVoucherService } from '../cash/custodyVoucherService.js';
 import { isUuid } from '../http/validators.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
@@ -258,7 +258,7 @@ export class FleetExpenseService {
     return await withTenantTransaction(companyId, async (tx) => {
       const e = await this.lock(companyId, id, tx);
       this.move(e, 'approved');
-      if (e.createdBy === actorId) throw new ForbiddenError('منشئ المصروف لا يمكنه اعتماده بنفسه');
+      if (e.createdBy === actorId) throw new SeparationOfDutiesError('فصل المهام: منشئ المصروف لا يمكنه اعتماده بنفسه');
       await tx.query(`UPDATE fleet_expenses SET status='approved', approved_by=$3, approved_at=now(), updated_at=now() WHERE company_id=$1 AND id=$2`, [companyId, id, actorId]);
       await this.audit(companyId, actorId, 'FLEET_EXPENSE_APPROVED', 'fleet_expenses', id, { expenseNo: e.expenseNo, amount: Number(e.amount) }, tx);
       return await this.reload(companyId, id, tx);

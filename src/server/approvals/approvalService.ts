@@ -1,7 +1,7 @@
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
-import { ForbiddenError, NotFoundError, ValidationError } from '../http/errors.js';
+import { ForbiddenError, NotFoundError, ValidationError, SeparationOfDutiesError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 
@@ -181,7 +181,7 @@ export class ApprovalService {
       const req = await this.loadRequest(companyId, requestId, tx);
       if (!req) throw new NotFoundError('طلب الموافقة غير موجود');
       if (req.status !== 'pending' || !req.nextStep) throw new ValidationError('طلب الموافقة مغلق ولا يقبل قرارات جديدة');
-      if (req.requestedBy === actorId) throw new ForbiddenError('لا يجوز لمقدّم الطلب أن يوافق على طلبه');
+      if (req.requestedBy === actorId) throw new SeparationOfDutiesError('فصل المهام: لا يجوز لمقدّم الطلب أن يوافق على طلبه');
       if (req.decisions.some((d) => d.decidedBy === actorId)) {
         throw new ForbiddenError('لا يجوز لنفس الشخص أن يقرر أكثر من خطوة في الطلب نفسه');
       }

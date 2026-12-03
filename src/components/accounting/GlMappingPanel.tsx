@@ -10,6 +10,7 @@ import {
   Lock,
   Info,
 } from 'lucide-react';
+import { publishBlockReason, CHANGE_SUMMARY_REQUIRED } from './glMappingPublishGuard.js';
 import { apiFetch } from '../../lib/apiClient.js';
 import { CoreMappingCard } from './CoreMappingCard.js';
 import { AccountOption, usableAccounts, isUsable } from '../../lib/accountRules.js';
@@ -281,7 +282,13 @@ export function GlMappingPanel({ companyId, userRole }: GlMappingPanelProps) {
 
   // Save draft + Publish via shared POST /api/companies/:companyId/config/publish
   const handlePublish = async () => {
-    if (!companyId || !activeEvent || !canWrite || !changeSummary.trim()) return;
+    if (!companyId || !activeEvent || !canWrite) return;
+    if (!changeSummary.trim()) {
+      // الزر شغّال من غير ملخص عن قصد: الضغط بيقول السبب بدل ما الزر يفضل معطّل بلا تفسير.
+      setError(CHANGE_SUMMARY_REQUIRED);
+      setSuccess(null);
+      return;
+    }
     setPublishing(true);
     setError(null);
     setSuccess(null);
@@ -556,13 +563,20 @@ export function GlMappingPanel({ companyId, userRole }: GlMappingPanelProps) {
                   />
                   <button
                     onClick={handlePublish}
-                    disabled={!canWrite || publishing || savingDraft || !changeSummary.trim()}
+                    disabled={publishBlockReason({ canWrite, publishing, savingDraft }) !== null}
                     className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-indigo-600/20 cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{publishing ? 'جاري النشر...' : 'نشر'}</span>
                   </button>
                 </div>
+                {/* سبب التعطيل مكتوب دايماً بالعربي — ممنوع زر معطّل بلا تفسير (2026-12-03) */}
+                {publishBlockReason({ canWrite, publishing, savingDraft }) && (
+                  <p className="text-[11px] text-amber-400">{publishBlockReason({ canWrite, publishing, savingDraft })}</p>
+                )}
+                {!changeSummary.trim() && publishBlockReason({ canWrite, publishing, savingDraft }) === null && (
+                  <p className="text-[11px] text-slate-400">النشر مسموح، لكن لازم تكتب ملخص التغيير في الخانة فوق قبل الضغط.</p>
+                )}
               </div>
             </>
           )}

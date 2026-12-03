@@ -158,11 +158,20 @@ async function run() {
   );
 
   await withCtx(C, async () => {
+    // T0a (separation of duties): the author cannot publish their own draft. The other state — a
+    // second user publishing the same draft successfully — is T6 below, which now publishes as 'u2'.
+    await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'inv-ok', purchases_clearing_account_id: 'clr-ok' }, 'draft', 'u1');
+    {
+      let sodMsg = '';
+      try { await svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'self publish' }, 'u1'); } catch (err: any) { sodMsg = String(err?.message ?? err); }
+      check('T0a', /فصل المهام/.test(sodMsg), `من كتب المسودة لا ينشرها بنفسه (${sodMsg})`);
+    }
+
     // T1: publishDraft with header inventory account
     await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'inv-head', purchases_clearing_account_id: 'clr-ok' }, 'draft', 'u1');
     await expectReject(
       'T1',
-      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T1' }, 'u1'),
+      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T1' }, 'u2'),
       /قابلاً للترحيل/,
       'رفض حساب المخزون الرئيسي غير القابل للترحيل'
     );
@@ -171,7 +180,7 @@ async function run() {
     await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'inv-rev', purchases_clearing_account_id: 'clr-ok' }, 'draft', 'u1');
     await expectReject(
       'T2',
-      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T2' }, 'u1'),
+      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T2' }, 'u2'),
       /لازم يكون من نوع/,
       'رفض حساب المخزون من نوع إيرادات'
     );
@@ -180,7 +189,7 @@ async function run() {
     await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'inv-ok', purchases_clearing_account_id: 'clr-head' }, 'draft', 'u1');
     await expectReject(
       'T3',
-      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T3' }, 'u1'),
+      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T3' }, 'u2'),
       /قابلاً للترحيل/,
       'رفض حساب المشتريات المعلقة الرئيسي'
     );
@@ -189,7 +198,7 @@ async function run() {
     await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'inv-ok', purchases_clearing_account_id: 'clr-off' }, 'draft', 'u1');
     await expectReject(
       'T4',
-      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T4' }, 'u1'),
+      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T4' }, 'u2'),
       /غير نشط/,
       'رفض حساب المشتريات المعلقة غير النشط'
     );
@@ -198,14 +207,14 @@ async function run() {
     await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'ghost', purchases_clearing_account_id: 'clr-ok' }, 'draft', 'u1');
     await expectReject(
       'T5',
-      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T5' }, 'u1'),
+      () => svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'pub T5' }, 'u2'),
       /غير موجود/,
       'رفض حساب غير موجود'
     );
 
     // T6: publishDraft with valid accounts
     await fake.upsertDraft(C, 'def-1', { inventory_account_id: 'inv-ok', purchases_clearing_account_id: 'clr-ok' }, 'draft', 'u1');
-    const pub1 = await svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'v1 initial' }, 'u1');
+    const pub1 = await svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'v1 initial' }, 'u2');
     check('T6', pub1.versionNo === 1 && pub1.isActive === true, 'نشر إصدار 1 بنجاح بحسابات صحيحة');
 
     // T7: resolveConfig after T6
@@ -218,7 +227,7 @@ async function run() {
 
     // T8: Save draft v2 then publish
     await svc.saveDraft(C, GRN_MAPPING_KEY, { content: { inventory_account_id: 'inv-ok', purchases_clearing_account_id: 'clr-ok' } }, 'u1');
-    const pub2 = await svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'v2 update' }, 'u1');
+    const pub2 = await svc.publishDraft(C, GRN_MAPPING_KEY, { changeSummary: 'v2 update' }, 'u2');
     const res2 = await svc.resolveConfig(C, GRN_MAPPING_KEY);
     check('T8', pub2.versionNo === 2 && res2.versionNo === 2, 'نشر إصدار 2 بنجاح وحل v2');
 

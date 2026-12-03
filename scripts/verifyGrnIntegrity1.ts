@@ -233,8 +233,11 @@ async function run() {
       fakes.journalRepo as any, fakes.settingsRepo as any, fakes.configService as any
     );
     const gl = await (svc as any).resolveGlMapping(C);
-    check('T5', gl.source === 'config_platform' && gl.inventoryAccountId === 'cfg-inv',
-      'resolveGlMapping uses config_platform mapping when available');
+    // Rewritten 2026-12-03: the published goods-receipt mapping is never read at posting time (it
+    // posted stock on a different account than the invoice and the GRN — the 2100 defect class).
+    // Company settings are the single source; the platform mapping must not win.
+    check('T5', gl.source === 'company_settings' && gl.inventoryAccountId === 'inv-acc' && gl.inventoryAccountId !== 'cfg-inv',
+      'resolveGlMapping reads company_settings and never the published config_platform mapping');
   }
 
   // T6: resolveGlMapping falls back to company_settings when configService throws

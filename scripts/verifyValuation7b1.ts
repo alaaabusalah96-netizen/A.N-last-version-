@@ -195,7 +195,7 @@ async function run() {
 
     await defaultCompanySettingsRepository.upsert(
       companyId,
-      { inventoryAccountId: invAcc.id, purchasesClearingAccountId: clrAcc.id },
+      { inventoryAccountId: invAcc.id, purchasesClearingAccountId: clrAcc.id, operatingExpenseAccountId: adjAcc.id },
       user.id
     );
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { ConfigValidationService, JsonSchemaNode } from '../configValidationService.js';
 import { ConfigService } from '../configService.js';
-import { ValidationError, NotFoundError, ConflictError } from '../../http/errors.js';
+import { ValidationError, NotFoundError, ConflictError, SeparationOfDutiesError } from '../../http/errors.js';
 import * as transactionManager from '../../db/transactionManager.js';
 
 // Mock only the DB boundary: run the service callback against a throwaway executor.
@@ -248,7 +248,7 @@ describe('ConfigService (A2/A3) — Draft → Publish → Rollback lifecycle', (
     const svc = makeService(fake);
     await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'ghost', purchases_clearing_account_id: 'b' } }, 'user-1');
     await expect(
-      svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'bad ref' }, 'user-1')
+      svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'bad ref' }, 'user-2')
     ).rejects.toThrow(ValidationError);
   });
 
@@ -258,21 +258,23 @@ describe('ConfigService (A2/A3) — Draft → Publish → Rollback lifecycle', (
     const svc = makeService(fake);
 
     // v1
+    // 2026-12-03: publishDraft now enforces separation of duties (draft author ≠ publisher),
+    // so every publish/rollback below is performed by user-2 while user-1 writes the drafts.
     await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'acc-1', purchases_clearing_account_id: 'acc-2' } }, 'user-1');
-    const v1 = await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'initial mapping' }, 'user-1');
+    const v1 = await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'initial mapping' }, 'user-2');
     expect(v1.versionNo).toBe(1);
     expect(v1.isActive).toBe(true);
     expect(await fake.findDraft(C, 'def-1')).toBeNull();
 
     // v2
     await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'acc-9', purchases_clearing_account_id: 'acc-2' } }, 'user-1');
-    const v2 = await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'switch inventory account' }, 'user-1');
+    const v2 = await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'switch inventory account' }, 'user-2');
     expect(v2.versionNo).toBe(2);
     expect(v1.isActive).toBe(false);
     expect(v2.isActive).toBe(true);
 
     // rollback to v1 → creates v3 (never un-publish)
-    const v3 = await svc.rollback(C, 'accounting.grn_mapping', { targetVersionNo: 1, changeSummary: 'revert' }, 'user-1');
+    const v3 = await svc.rollback(C, 'accounting.grn_mapping', { targetVersionNo: 1, changeSummary: 'revert' }, 'user-3');
     expect(v3.versionNo).toBe(3);
     expect(v3.content).toEqual(v1.content);
     expect(v3.changeSummary).toContain('rollback to v1');
@@ -290,10 +292,51 @@ describe('ConfigService (A2/A3) — Draft → Publish → Rollback lifecycle', (
     seed(fake);
     const svc = makeService(fake);
     await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'a', purchases_clearing_account_id: 'b' } }, 'user-1');
-    await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'v1' }, 'user-1');
+    await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'v1' }, 'user-2');
     await expect(
-      svc.rollback(C, 'accounting.grn_mapping', { targetVersionNo: 1, changeSummary: 'noop' }, 'user-1')
+      svc.rollback(C, 'accounting.grn_mapping', { targetVersionNo: 1, changeSummary: 'noop' }, 'user-3')
     ).rejects.toThrow(ConflictError);
+  });
+
+  // فصل المهام (2026-12-03): كاتب المسودة لا ينشرها، ولا يعمل rollback لإصدار نشره هو.
+  it('publishDraft by the draft author → SeparationOfDuties (403, Arabic)', async () => {
+    const fake = makeFakeRepo();
+    seed(fake);
+    const svc = makeService(fake);
+    await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'acc-1', purchases_clearing_account_id: 'acc-2' } }, 'user-1');
+    const err = await svc
+      .publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'self publish' }, 'user-1')
+      .catch((e: any) => e);
+    expect(err).toBeInstanceOf(SeparationOfDutiesError);
+    expect(err.statusCode).toBe(403);
+    expect(err.code).toBe('SEPARATION_OF_DUTIES');
+    expect(/[\u0600-\u06FF]/.test(err.message)).toBe(true);
+    // والمقال ما اتنشرش: المسودة لسه موجودة ومفيش نسخة منشورة
+    expect(await fake.findDraft(C, 'def-1')).not.toBeNull();
+    expect(await fake.findActive(C, 'def-1')).toBeNull();
+  });
+
+  it('publishDraft by another user → publishes normally (guard does not block the normal path)', async () => {
+    const fake = makeFakeRepo();
+    seed(fake);
+    const svc = makeService(fake);
+    await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'acc-1', purchases_clearing_account_id: 'acc-2' } }, 'user-1');
+    const v1 = await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'reviewed by another user' }, 'user-2');
+    expect(v1.versionNo).toBe(1);
+    expect(v1.publishedBy).toBe('user-2');
+  });
+
+  it('rollback by the publisher of the target version → SeparationOfDuties', async () => {
+    const fake = makeFakeRepo();
+    seed(fake);
+    const svc = makeService(fake);
+    await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'acc-1', purchases_clearing_account_id: 'acc-2' } }, 'user-1');
+    await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'v1' }, 'user-2');
+    await svc.saveDraft(C, 'accounting.grn_mapping', { content: { inventory_account_id: 'acc-9', purchases_clearing_account_id: 'acc-2' } }, 'user-1');
+    await svc.publishDraft(C, 'accounting.grn_mapping', { changeSummary: 'v2' }, 'user-3');
+    await expect(
+      svc.rollback(C, 'accounting.grn_mapping', { targetVersionNo: 1, changeSummary: 'self rollback' }, 'user-2')
+    ).rejects.toThrow(SeparationOfDutiesError);
   });
 
   it('resolveConfig falls back to platform default when nothing published', async () => {

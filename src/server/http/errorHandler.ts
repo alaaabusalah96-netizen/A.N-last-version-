@@ -137,9 +137,17 @@ export async function errorHandler(
   if (err instanceof AppError) {
     const isServerError = err.statusCode >= 500;
     const clientMessage = isServerError ? 'Service Unavailable' : err.message;
+    // One shape for every refusal: a stable code and the human message under BOTH keys the screens
+    // read (`message` and the legacy `error`). The request id travels in a header, never in the body:
+    // a refusal body must stay byte-identical between requests (an audit-store failure must not
+    // change what a denial looks like), and a per-request field would break that.
+    if (requestId) {
+      try { res.setHeader('x-request-id', String(requestId)); } catch { /* headers already sent */ }
+    }
     res.status(err.statusCode).json({
-      error: clientMessage,
       code: err.code,
+      message: clientMessage,
+      error: clientMessage,
     });
     return;
   }

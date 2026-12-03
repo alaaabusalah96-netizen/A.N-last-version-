@@ -68,6 +68,10 @@ async function run() {
     const userRepo = new UserRepository();
     const user = await userRepo.createUser({ username: `sg_usr_${unique}`, passwordHash: 'dummy_hash_sg_1', role: 'platform_admin' });
     userIds.push(user.id);
+    // Separation of duties: a config draft cannot be published by the user who wrote it, so the
+    // publish steps below run as a second, independent user.
+    const publisher = await userRepo.createUser({ username: `sg_pub_${unique}`, passwordHash: 'dummy_hash_sg_2', role: 'platform_admin' });
+    userIds.push(publisher.id);
     const comp = await companyRepo.create({ code: `SG1-${unique}`.slice(0, 20), nameAr: `شركة حارس المخزون ${unique}`, createdBy: user.id });
     companyIds.push(comp.id);
     const companyId = comp.id;
@@ -112,7 +116,9 @@ async function run() {
     const m5 = await tryErr(() => doc(3));
     await check('SG-5 with inventory mapped to cash in old settings, the receipt is refused with an Arabic reason', m5.includes('نقدية') && m5.includes('المخزون'), m5);
     await check('SG-6 the refused receipt posted no journal and changed no stock', (await jeCount()) === je0 && (await qty()) === q0);
-    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: cash.id }, user.id);
+    // The opposite account of an opening receipt is opening-balance equity (not the adjustments
+    // account any more), so that is the field that must refuse a cash account.
+    await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id, openingBalanceEquityAccountId: cash.id }, user.id);
     const m7 = await tryErr(() => doc(1));
     await check('SG-7 cash as the opposite account of a stock posting is also refused', m7.includes('نقدية'), m7);
     await defaultCompanySettingsRepository.upsert(companyId, { inventoryAccountId: inv.id, inventoryAdjustmentAccountId: adj.id, openingBalanceEquityAccountId: obe.id }, user.id);
@@ -126,7 +132,7 @@ async function run() {
     const inv2 = await defaultAccountService.createAccount(companyId, { code: '1410', nameAr: 'مخزون إضافي', accountType: 'asset', isPostable: true }, user.id);
     const clr = await defaultAccountService.createAccount(companyId, { code: '2105', nameAr: 'مشتريات معلقة', accountType: 'liability', isPostable: true }, user.id);
     await defaultConfigService.saveDraft(companyId, 'accounting.grn_mapping', { content: { inventory_account_id: inv2.id, purchases_clearing_account_id: clr.id } }, user.id);
-    await defaultConfigService.publishDraft(companyId, 'accounting.grn_mapping', { changeSummary: 'test one source of truth' }, user.id);
+    await defaultConfigService.publishDraft(companyId, 'accounting.grn_mapping', { changeSummary: 'test one source of truth' }, publisher.id);
     const r9 = await doc(2);
     const lines9 = (await withTenantTransaction(companyId, (tx) => tx.query<any>(
       `SELECT a.code, sum(l.debit)::numeric AS d FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.company_id = $1 AND l.entry_id = $2 GROUP BY a.code ORDER BY a.code`, [companyId, r9.lines[0].journalEntryId]))).rows;
@@ -143,7 +149,7 @@ async function run() {
     // SG-11: the goods-receipt mapping form could publish 1100 (cash) as the inventory account (tester finding).
     const m11 = await tryErr(() => defaultConfigService.saveDraft(companyId, 'accounting.grn_mapping', { content: { inventory_account_id: cash.id, purchases_clearing_account_id: clr.id } }, user.id));
     await check('SG-11 saving a goods-receipt mapping draft with cash 1100 as the inventory account is refused with the Arabic reason and no raw field path, so no bad draft is left behind', m11.includes('نقدية') && m11.includes('1100') && !m11.includes('content.inventory_account_id'), m11);
-    const m11b = await tryErr(() => defaultConfigService.publishDraft(companyId, 'accounting.grn_mapping', { changeSummary: 'no draft expected' }, user.id));
+    const m11b = await tryErr(() => defaultConfigService.publishDraft(companyId, 'accounting.grn_mapping', { changeSummary: 'no draft expected' }, publisher.id));
     await check('SG-11b after the refused save there is no draft to publish (nothing invalid can reach the registry)', m11b !== '', m11b);
     const picker = fs.readFileSync(path.join(process.cwd(), 'src/lib/accountRules.ts'), 'utf8');
     await check('SG-12 the picker applies the role exclusions to catalog rule objects too', picker.includes('DEFAULT_FIELD_RULES[base.field]'));

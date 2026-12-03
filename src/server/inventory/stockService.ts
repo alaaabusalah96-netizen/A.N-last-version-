@@ -303,7 +303,11 @@ export class StockService {
 
       // Systemic guard, not a special case: no inventory increase may credit a profit-and-loss
       // account (expense or revenue). A P&L contra turns a stock increase into revenue or expense.
-      if (!isPhysicalCount) {
+      // Scope: a reversal of an issue is not a new increase — it returns exactly the expense that
+      // issue posted, so its contra is legitimately the same P&L account. The only producer of
+      // costSource 'REVERSAL' is StockDocumentService.reverseDocument.
+      const isReversal = costSource === 'REVERSAL';
+      if (!isPhysicalCount && !isReversal) {
         const contraAcc = await this.accountRepo.findById(companyId, gl.contraAccountId, tx);
         if (contraAcc && (contraAcc.accountType === 'expense' || contraAcc.accountType === 'revenue')) {
           throw new ValidationError(

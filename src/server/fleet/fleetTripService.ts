@@ -2,7 +2,7 @@ import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { defaultOrgUnitRepository, OrgUnitRepository } from '../org/orgUnitRepository.js';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../http/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, SeparationOfDutiesError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { vehicleAssignable, driverAssignable } from './fleetService.js';
 
@@ -152,7 +152,7 @@ export class FleetTripService {
     return await withTenantTransaction(companyId, async (tx) => {
       const t = await this.lockTrip(companyId, id, tx);
       this.move(t, 'approved');
-      if (t.requestedBy === actorId) throw new ForbiddenError('لا يجوز اعتماد رحلة أنشأها نفس المستخدم');
+      if (t.requestedBy === actorId) throw new SeparationOfDutiesError('فصل المهام: لا يمكنك اعتماد رحلة أنشأتها بنفسك — لازم يعتمدها مستخدم آخر');
       await this.assertResourcesFree(companyId, { id, vehicleId: t.vehicleId, driverId: t.driverId, plannedStart: iso(t.plannedStart)!, plannedEnd: iso(t.plannedEnd)! }, tx);
       await tx.query(`UPDATE fleet_trips SET status='approved', approved_by=$3, approved_at=now(), updated_at=now() WHERE company_id=$1 AND id=$2`, [companyId, id, actorId]);
       await this.audit(companyId, actorId, 'FLEET_TRIP_APPROVED', id, { tripNo: t.tripNo }, tx);

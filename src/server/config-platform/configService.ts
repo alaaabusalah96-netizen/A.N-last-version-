@@ -2,7 +2,7 @@ import { ConfigRepository, defaultConfigRepository } from './configRepository.js
 import { defaultConfigValidationService, ConfigValidationService, ReferentialChecker } from './configValidationService.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
-import { ValidationError, NotFoundError, ConflictError } from '../http/errors.js';
+import { ValidationError, NotFoundError, ConflictError, SeparationOfDutiesError } from '../http/errors.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
 import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { findRoleRule, createAccountRoleChecker, validateCrossField } from './configAccountRoles.js';
@@ -316,6 +316,14 @@ export class ConfigService {
         throw new NotFoundError('لا توجد مسودة لهذا الإعداد — عدّل المسودة أولاً قبل النشر');
       }
 
+      // فصل المهام (2026-12-03): من كتب المسودة لا ينشرها. 409 + كود ثابت بدل 403 HTML،
+      // عشان الرسالة العربية توصل للمستخدم بدل صفحة محجوبة من طبقة الاستضافة.
+      if (draft.updatedBy && draft.updatedBy === actorId) {
+        throw new SeparationOfDutiesError(
+          'فصل المهام: مينفعش تنشر مسودة كتبتها بنفسك — لازم ينشرها مستخدم آخر'
+        );
+      }
+
       await this.runValidationGates(companyId, key, draft.content, definition, tx);
 
       const versionNo = await this.repo.nextVersionNo(companyId, definition.id, tx);
@@ -354,6 +362,13 @@ export class ConfigService {
       const target = await this.repo.findVersionByNo(companyId, definition.id, input.targetVersionNo, tx);
       if (!target) {
         throw new NotFoundError(`الإصدار المستهدف غير موجود (v${input.targetVersionNo})`);
+      }
+
+      // فصل المهام (2026-12-03): نفس حارس النشر — اللي نشر الإصدار المستهدف مينفعش يرجّعه بنفسه.
+      if (target.publishedBy && target.publishedBy === actorId) {
+        throw new SeparationOfDutiesError(
+          'فصل المهام: مينفعش تعمل rollback لإصدار نشرته بنفسك — لازم مستخدم آخر يراجعه ويرجّعه'
+        );
       }
       const active = await this.repo.findActive(companyId, definition.id, tx);
       if (active && active.versionNo === input.targetVersionNo) {

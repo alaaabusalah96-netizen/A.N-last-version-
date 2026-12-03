@@ -89,7 +89,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
       </div>
 
       {error && (
-        <div className="mb-5 p-3.5 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs flex items-center gap-2">
+        <div role="alert" className="mb-5 p-3.5 bg-red-950/40 border border-red-800/60 rounded-xl text-red-300 text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
           <span>{error}</span>
         </div>
@@ -97,12 +97,15 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1.5">اسم المستخدم</label>
+          <label htmlFor="login-username" className="block text-xs font-semibold text-slate-300 mb-1.5">اسم المستخدم</label>
           <div className="relative">
             <span className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-400">
               <UserIcon className="w-4 h-4" />
             </span>
             <input
+              id="login-username"
+              name="username"
+              autoComplete="username"
               type="text"
               required
               disabled={initializingCsrf}
@@ -115,12 +118,15 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-300 mb-1.5">كلمة المرور</label>
+          <label htmlFor="login-password" className="block text-xs font-semibold text-slate-300 mb-1.5">كلمة المرور</label>
           <div className="relative">
             <span className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-slate-400">
               <Lock className="w-4 h-4" />
             </span>
             <input
+              id="login-password"
+              name="password"
+              autoComplete="current-password"
               type={showPassword ? 'text' : 'password'}
               required
               disabled={initializingCsrf}
@@ -131,6 +137,7 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
             />
             <button
               type="button"
+              aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
               onClick={() => setShowPassword(!showPassword)}
               className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 hover:text-slate-200 cursor-pointer"
             >
