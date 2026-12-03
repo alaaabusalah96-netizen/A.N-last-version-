@@ -342,14 +342,45 @@ async function run() {
   } finally {
     const cleanupUrl = process.env.MIGRATION_DATABASE_URL || dbUrl;
     if (cleanupUrl && companyIds.length > 0) {
+      // The cleanup deletes audit rows and posted journal lines, so it has to lift four immutability
+      // triggers first. Every one of them is restored to the state it had BEFORE this run, and the
+      // run fails if even one of them is left disabled: a trigger silently switched off here would
+      // remove the rule from the database for every later test and for production traffic.
+      const immutabilityTriggers: Array<{ table: string; trigger: string }> = [
+        { table: 'audit_logs', trigger: 'audit_logs_immutable' },
+        { table: 'journal_entries', trigger: 'trg_journal_entries_immutability' },
+        { table: 'journal_lines', trigger: 'trg_journal_lines_immutability' },
+        { table: 'adjustment_notes', trigger: 'trg_adjustment_notes_posted_guard' },
+      ];
+      const readTriggerState = async (client: pg.Client): Promise<Map<string, string>> => {
+        const states = new Map<string, string>();
+        for (const t of immutabilityTriggers) {
+          const r = await client.query<{ tgenabled: string }>(
+            `SELECT t.tgenabled
+               FROM pg_trigger t
+               JOIN pg_class c ON c.oid = t.tgrelid
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relname = $1 AND t.tgname = $2 AND NOT t.tgisinternal`,
+            [t.table, t.trigger]
+          );
+          states.set(`${t.table}.${t.trigger}`, r.rows[0]?.tgenabled ?? 'missing');
+        }
+        return states;
+      };
+      const restoreTrigger = async (client: pg.Client, table: string, trigger: string, state: string) => {
+        if (state === 'D') return; // it was already disabled before this run: leave it exactly as found
+        const mode = state === 'A' ? 'ENABLE ALWAYS' : state === 'R' ? 'ENABLE REPLICA' : 'ENABLE';
+        await client.query(`ALTER TABLE ${table} ${mode} TRIGGER ${trigger}`);
+      };
       const client = new pg.Client(buildPgConfig(cleanupUrl));
       try {
         await client.connect();
+        const originalTriggerState = await readTriggerState(client);
         await client.query('BEGIN');
-        await client.query('ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_immutable');
-        await client.query('ALTER TABLE journal_entries DISABLE TRIGGER trg_journal_entries_immutability');
-        await client.query('ALTER TABLE journal_lines DISABLE TRIGGER trg_journal_lines_immutability');
-        await client.query('ALTER TABLE adjustment_notes DISABLE TRIGGER trg_adjustment_notes_posted_guard');
+        for (const t of immutabilityTriggers) {
+          if (originalTriggerState.get(`${t.table}.${t.trigger}`) === 'missing') continue;
+          await client.query(`ALTER TABLE ${t.table} DISABLE TRIGGER ${t.trigger}`);
+        }
 
         await client.query('DELETE FROM adjustment_notes WHERE company_id = ANY($1::uuid[])', [companyIds]);
         await client.query('DELETE FROM journal_lines WHERE company_id = ANY($1::uuid[])', [companyIds]);
@@ -372,10 +403,31 @@ async function run() {
           await client.query('DELETE FROM audit_logs WHERE actor_user_id = ANY($1::uuid[])', [userIds]);
           await client.query('DELETE FROM platform_users WHERE id = ANY($1::uuid[])', [userIds]);
         }
-        // The posted-note guard was disabled only to purge the rows; leaving it disabled would
-        // silently remove the immutability rule from the database for every later run.
-        await client.query('ALTER TABLE adjustment_notes ENABLE TRIGGER trg_adjustment_notes_posted_guard');
+        // Restore ALL four triggers that the purge disabled, each to the state it had before the run.
+        for (const t of immutabilityTriggers) {
+          await restoreTrigger(client, t.table, t.trigger, originalTriggerState.get(`${t.table}.${t.trigger}`) ?? 'O');
+        }
         await client.query('COMMIT');
+        // Prove it instead of trusting the ENABLE statements: read the catalog back and fail the run
+        // if any trigger that was enabled before is still disabled.
+        const afterTriggerState = await readTriggerState(client);
+        const stillDisabled = immutabilityTriggers
+          .map((t) => `${t.table}.${t.trigger}`)
+          .filter((key) => {
+            const before = originalTriggerState.get(key) ?? 'missing';
+            const after = afterTriggerState.get(key) ?? 'missing';
+            if (before === 'missing') return after !== 'missing';
+            if (before === 'D') return after !== 'D';
+            return after !== before;
+          });
+        const restoredAllTriggers = stillDisabled.length === 0;
+        if (!restoredAllTriggers) cleanupFailed = true;
+        await check(
+          `cleanup restores all four immutability triggers to their original state${
+            restoredAllTriggers ? '' : ` — still wrong: ${stillDisabled.join(', ')}`
+          }`,
+          restoredAllTriggers
+        );
         console.log('[cleanup] adjustment-note HTTP test data purged cleanly.');
       } catch (cleanupErr) {
         cleanupFailed = true;

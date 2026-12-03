@@ -684,9 +684,14 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     {' · '}صافي الفواتير: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.totalNet ?? opsAgingData.ar.totalOpen}</span>
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-control-line">
-                    رصيد 1200 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.controlNet ?? '—'}</span>
+                    رصيد {opsAgingData.ar.controlAccountCode ?? '1200'} من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.controlNet ?? '—'}</span>
                     {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.equation?.partyNet ?? opsAgingData.ar.totalNet ?? '—'}</span>
                   </div>
+                  {opsAgingData.ar.controlAccountWarning && (
+                    <div className="text-[10px] mt-1 px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-800 text-amber-300" data-testid="ar-control-warning">
+                      {opsAgingData.ar.controlAccountWarning}
+                    </div>
+                  )}
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-reversed-line">
                     فواتير معكوسة مستبعدة من المفتوح: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.reversedInvoiceCount ?? 0}</span>
                     {' · '}المبلغ: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.reversedOpenAmount ?? '0.00'}</span>
@@ -715,9 +720,14 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     {' · '}صافي الفواتير: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.totalNet ?? opsAgingData.ap.totalOpen}</span>
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-control-line">
-                    رصيد 2100 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.controlNet ?? '—'}</span>
+                    رصيد {opsAgingData.ap.controlAccountCode ?? '2100'} من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.controlNet ?? '—'}</span>
                     {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.equation?.partyNet ?? opsAgingData.ap.totalNet ?? '—'}</span>
                   </div>
+                  {opsAgingData.ap.controlAccountWarning && (
+                    <div className="text-[10px] mt-1 px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-800 text-amber-300" data-testid="ap-control-warning">
+                      {opsAgingData.ap.controlAccountWarning}
+                    </div>
+                  )}
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-reversed-line">
                     مستندات معكوسة مستبعدة من المفتوح: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.reversedInvoiceCount ?? 0}</span>
                     {' · '}المبلغ: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.reversedOpenAmount ?? '0.00'}</span>

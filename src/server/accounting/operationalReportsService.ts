@@ -90,8 +90,12 @@ export interface OpsArApAgingSummary {
     bucket0To30: string;
     bucket31To60: string;
     bucket61Plus: string;
-    /** Control account code this section reconciles to (1200). */
+    /** Control account code this section reconciles to (from the company settings, not hardcoded). */
     controlAccountCode: string;
+    /** Where that account came from: the GL mapping, the company settings, or the legacy default. */
+    controlAccountSource: 'gl_mapping' | 'settings' | 'default';
+    /** Arabic warning when the company has no account configured and the report fell back to a default. */
+    controlAccountWarning: string | null;
     controlDebit: string;
     controlCredit: string;
     /** Ledger net of the control account (debit minus credit) as of the report date. */
@@ -135,8 +139,12 @@ export interface OpsArApAgingSummary {
     bucket0To30: string;
     bucket31To60: string;
     bucket61Plus: string;
-    /** Control account code this section reconciles to (2100). */
+    /** Control account code this section reconciles to (from the company settings, not hardcoded). */
     controlAccountCode: string;
+    /** Where that account came from: the GL mapping, the company settings, or the legacy default. */
+    controlAccountSource: 'gl_mapping' | 'settings' | 'default';
+    /** Arabic warning when the company has no account configured and the report fell back to a default. */
+    controlAccountWarning: string | null;
     controlDebit: string;
     controlCredit: string;
     /** Ledger net of the control account (credit minus debit) as of the report date. */
@@ -405,6 +413,69 @@ export class OperationalReportsService {
       //
       // The union is built from the tables that actually exist in this database: a deployment can lag
       // behind the migration set, and a missing optional table must not take the whole report down.
+      // The control accounts come from the company's own configuration, never from a hardcoded code.
+      // Order: the GL mapping of the posting path (AP is wired), then the company settings columns,
+      // then the legacy 1200/2100 default - and a fallback is always declared in the response so the
+      // screen can warn instead of quietly reporting against an account the company does not use.
+      type ControlAccount = { accountId: string; code: string; source: 'gl_mapping' | 'settings' | 'default'; warning: string | null };
+      const readSettingsAccounts = async (): Promise<{ ar: string; ap: string }> => {
+        try {
+          const r = await tx.query<{ ar: string | null; ap: string | null }>(
+            `SELECT accounts_receivable_account_id::text AS ar, accounts_payable_account_id::text AS ap
+               FROM company_settings WHERE company_id = $1`,
+            [companyId]
+          );
+          return { ar: (r.rows[0]?.ar || '').trim(), ap: (r.rows[0]?.ap || '').trim() };
+        } catch {
+          return { ar: '', ap: '' };
+        }
+      };
+      const settingsAccounts = await readSettingsAccounts();
+      let arConfigured = settingsAccounts.ar;
+      let apConfigured = settingsAccounts.ap;
+      let arSource: ControlAccount['source'] = arConfigured ? 'settings' : 'default';
+      let apSource: ControlAccount['source'] = apConfigured ? 'settings' : 'default';
+      if (!apConfigured) {
+        try {
+          const mapped = await defaultGlMappingService.resolve(companyId, 'accounting.purchase_invoice_mapping');
+          const v = (mapped.accounts.accounts_payable_account_id || '').trim();
+          if (v !== '') {
+            apConfigured = v;
+            apSource = 'gl_mapping';
+          }
+        } catch {
+          /* the mapping event may not be wired in this deployment: the settings and the default still apply */
+        }
+      }
+      const codeRows = await tx.query<{ id: string; code: string }>(
+        `SELECT id::text AS id, code FROM accounts WHERE company_id = $1 AND code = ANY($2::text[])`,
+        [companyId, ['1200', '2100']]
+      );
+      const idOfCode = (code: string) => codeRows.rows.find((r) => r.code === code)?.id || '';
+      const arAccountId = arConfigured !== '' ? arConfigured : idOfCode('1200');
+      const apAccountId = apConfigured !== '' ? apConfigured : idOfCode('2100');
+      const configuredRows = await tx.query<{ id: string; code: string }>(
+        `SELECT id::text AS id, code FROM accounts WHERE company_id = $1 AND id = ANY($2::uuid[])`,
+        [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
+      );
+      const codeOfId = (id: string, fallback: string) => configuredRows.rows.find((r) => r.id === id)?.code || fallback;
+      const controlAccount = (kind: 'ar' | 'ap'): ControlAccount => {
+        const accountId = kind === 'ar' ? arAccountId : apAccountId;
+        const fallbackCode = kind === 'ar' ? '1200' : '2100';
+        const configured = kind === 'ar' ? arConfigured : apConfigured;
+        const source = kind === 'ar' ? arSource : apSource;
+        const code = codeOfId(accountId, fallbackCode);
+        const warning =
+          configured !== ''
+            ? null
+            : `حساب ${kind === 'ar' ? 'الذمم المدينة (العملاء)' : 'الذمم الدائنة (الموردون)'} غير مضبوط في إعدادات الشركة — `
+              + `التقرير استخدم الحساب الافتراضي ${fallbackCode}${accountId === '' ? ' وهو غير موجود في دليل الحسابات' : ''}. `
+              + 'اضبط الحساب من إعدادات الشركة حتى لا تُقارن الأرصدة بحساب غير مستخدم.';
+        return { accountId, code, source, warning };
+      };
+      const arControlAccount = controlAccount('ar');
+      const apControlAccount = controlAccount('ap');
+
       const docSources: Array<{
         table: string;
         type: string;
@@ -480,6 +551,7 @@ export class OperationalReportsService {
         .join('\n           UNION ALL\n           ');
 
       const typeRes = await tx.query<{
+        account_id: string;
         code: string;
         type: string;
         entry_count: number;
@@ -501,6 +573,7 @@ export class OperationalReportsService {
                   d.type AS doc_type,
                   d.ref AS ref,
                   COALESCE(d.has_party, FALSE) AS has_party,
+                  a.id::text AS account_id,
                   EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal,
                   GREATEST(e.entry_date, COALESCE(d.doc_date, e.entry_date), COALESCE(orig.entry_date, e.entry_date)) AS eff_date
              FROM journal_lines l
@@ -508,43 +581,44 @@ export class OperationalReportsService {
              JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
              LEFT JOIN doc_one d ON d.je_id = l.entry_id
              LEFT JOIN journal_entries orig ON orig.reversed_by_entry_id = e.id AND orig.company_id = e.company_id
-            WHERE a.company_id = $1 AND a.code IN ('1200', '2100')
+            WHERE a.company_id = $1 AND a.id = ANY($2::uuid[])
          ), ctl_lines AS (
-           SELECT code, entry_id, debit, credit, doc_type, ref, has_party, is_reversal
+           SELECT account_id, code, entry_id, debit, credit, doc_type, ref, has_party, is_reversal
              FROM ctl_all
             WHERE eff_date <= CURRENT_DATE
          )
-         SELECT code,
+         SELECT account_id,
+                code,
                 COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
                 COUNT(DISTINCT entry_id)::int AS entry_count,
                 COALESCE(SUM(debit - credit), 0)::text AS net,
                 (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
                 COALESCE(BOOL_OR(has_party), FALSE) AS has_party,
-                COALESCE(SUM(SUM(debit)) OVER (PARTITION BY code), 0)::text AS code_debit,
-                COALESCE(SUM(SUM(credit)) OVER (PARTITION BY code), 0)::text AS code_credit
+                COALESCE(SUM(SUM(debit)) OVER (PARTITION BY account_id), 0)::text AS code_debit,
+                COALESCE(SUM(SUM(credit)) OVER (PARTITION BY account_id), 0)::text AS code_credit
            FROM ctl_lines
-          GROUP BY code, doc_type, is_reversal
+          GROUP BY account_id, code, doc_type, is_reversal
           ORDER BY code, type`,
-        [companyId]
+        [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
       );
 
       // The same filtered lines feed both the type breakdown and the account totals, so the control
       // figure can never disagree with the sum of the types it is built from.
       const codeTotals = new Map<string, { debit: bigint; credit: bigint }>();
       for (const r of typeRes.rows) {
-        if (codeTotals.has(r.code)) continue;
-        codeTotals.set(r.code, {
+        if (codeTotals.has(r.account_id)) continue;
+        codeTotals.set(r.account_id, {
           debit: toMinorUnits(r.code_debit ?? '0', 2),
           credit: toMinorUnits(r.code_credit ?? '0', 2),
         });
       }
       const zeroCtl = { debit: BigInt(0), credit: BigInt(0) };
-      const arCtl = codeTotals.get('1200') ?? zeroCtl;
-      const apCtl = codeTotals.get('2100') ?? zeroCtl;
+      const arCtl = codeTotals.get(arControlAccount.accountId) ?? zeroCtl;
+      const apCtl = codeTotals.get(apControlAccount.accountId) ?? zeroCtl;
 
-      const typesOf = (code: string, sign: number): OpsControlLedgerType[] =>
+      const typesOf = (accountId: string, sign: number): OpsControlLedgerType[] =>
         typeRes.rows
-          .filter((r) => r.code === code)
+          .filter((r) => r.account_id === accountId)
           .map((r) => ({
             label: r.type,
             entryCount: Number(r.entry_count),
@@ -560,8 +634,8 @@ export class OperationalReportsService {
       // The party layer is the invoice/supplier layer. Components are the ledger types with no party
       // document behind them, each named. `unexplained` is whatever is still missing after that; it is
       // never written into a component and never rounded away, so a non-zero value shows up as FAIL.
-      const buildControl = (code: string, sign: number, partyUnits: bigint) => {
-        const ledgerTypes = typesOf(code, sign);
+      const buildControl = (accountId: string, sign: number, partyUnits: bigint) => {
+        const ledgerTypes = typesOf(accountId, sign);
         const partyLedgerUnits = sumTypes(ledgerTypes.filter((t) => t.hasParty));
         const components = ledgerTypes.filter((t) => !t.hasParty);
         const componentsUnits = sumTypes(components);
@@ -592,7 +666,7 @@ export class OperationalReportsService {
       // Both sides are removed together - the invoice leaves the open items and the reversal leaves
       // the components - so a reversed document cannot show up as an unexplained gap. A reversal with
       // no invoice behind it stays as its own named component instead of vanishing.
-      const reversalRows = async (docTable: string, invoiceNoCol: string, code: string) =>
+      const reversalRows = async (docTable: string, invoiceNoCol: string, accountId: string) =>
         (
           await tx.query<{ reversal_entry_id: string; net: string; invoice_id: string | null; invoice_no: string | null }>(
             `SELECT r.id::text AS reversal_entry_id,
@@ -606,11 +680,11 @@ export class OperationalReportsService {
                  SELECT SUM(l.debit - l.credit) AS net
                    FROM journal_lines l
                    JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
-                  WHERE l.entry_id = r.id AND l.company_id = $1 AND a.code = $2
+                  WHERE l.entry_id = r.id AND l.company_id = $1 AND a.id = $2
                ) rl ON TRUE
               WHERE r.company_id = $1 AND r.status = 'posted' AND rl.net IS NOT NULL AND o.id IS NOT NULL
                 AND r.entry_date <= CURRENT_DATE AND o.entry_date <= CURRENT_DATE`,
-            [companyId, code]
+            [companyId, accountId]
           )
         ).rows;
 
@@ -671,10 +745,10 @@ export class OperationalReportsService {
         };
       };
 
-      const arControl = buildControl('1200', 1, arNetUnits);
-      const apControl = buildControl('2100', -1, apNetUnits);
-      const arReversals = await reversalRows('sales_invoices', 'invoice_no', '1200');
-      const apReversals = await reversalRows('purch_supplier_invoices', 'invoice_no', '2100');
+      const arControl = buildControl(arControlAccount.accountId, 1, arNetUnits);
+      const apControl = buildControl(apControlAccount.accountId, -1, apNetUnits);
+      const arReversals = await reversalRows('sales_invoices', 'invoice_no', arControlAccount.accountId);
+      const apReversals = await reversalRows('purch_supplier_invoices', 'invoice_no', apControlAccount.accountId);
       const arAdjusted = applyReversals(arControl, arReversals, arReport.items, arNetUnits, 1);
       const apAdjusted = applyReversals(apControl, apReversals, apOpenOnly, apNetUnits, -1);
       const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -717,7 +791,9 @@ export class OperationalReportsService {
           bucket0To30: fromMinorUnits(ar030, 2),
           bucket31To60: fromMinorUnits(ar3160, 2),
           bucket61Plus: fromMinorUnits(ar61Plus, 2),
-          controlAccountCode: '1200',
+          controlAccountCode: arControlAccount.code,
+          controlAccountSource: arControlAccount.source,
+          controlAccountWarning: arControlAccount.warning,
           controlDebit: fromMinorUnits(arCtl.debit, 2),
           controlCredit: fromMinorUnits(arCtl.credit, 2),
           controlNet: arAdjusted.equation.controlNet,
@@ -744,7 +820,9 @@ export class OperationalReportsService {
           bucket0To30: fromMinorUnits(ap030, 2),
           bucket31To60: fromMinorUnits(ap3160, 2),
           bucket61Plus: fromMinorUnits(ap61Plus, 2),
-          controlAccountCode: '2100',
+          controlAccountCode: apControlAccount.code,
+          controlAccountSource: apControlAccount.source,
+          controlAccountWarning: apControlAccount.warning,
           controlDebit: fromMinorUnits(apCtl.debit, 2),
           controlCredit: fromMinorUnits(apCtl.credit, 2),
           controlNet: apAdjusted.equation.controlNet,

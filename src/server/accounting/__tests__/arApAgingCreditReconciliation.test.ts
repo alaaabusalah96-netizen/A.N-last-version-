@@ -1,7 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { OperationalReportsService } from '../operationalReportsService.js';
 
+vi.mock('../glMappingService.js', () => ({
+  defaultGlMappingService: {
+    resolve: vi.fn().mockResolvedValue({ eventKey: 'accounting.purchase_invoice_mapping', accounts: {}, source: 'none', versionNo: null }),
+  },
+}));
+
 const COMP_ID = '11111111-1111-4111-8111-111111111111';
+const ACCOUNTS = [
+  { id: 'acc-ar', code: '1200' },
+  { id: 'acc-ap', code: '2100' },
+];
 
 /**
  * QA-M3-01: the AR/AP aging summary is what users compare against the 1200 / 2100 control
@@ -107,29 +117,30 @@ describe('OperationalReportsService — aging summary reconciles with the contro
    * a plug row: when it is not zero the report has to say FAIL.
    */
   const ledgerTx = (
-    control: { code: string; debit: string; credit: string }[],
-    types: Array<{ code: string; type: string; entry_count: number; net: string; refs: string[] | null; has_party: boolean }>
+    control: { account_id?: string; code: string; debit: string; credit: string }[],
+    types: Array<{ account_id?: string; code: string; type: string; entry_count: number; net: string; refs: string[] | null; has_party: boolean }>
   ) =>
     ({
       query: vi.fn().mockImplementation((sql: string) => {
         if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: types });
         if (sql.includes('GROUP BY a.code') && sql.includes('2100')) return Promise.resolve({ rows: control });
+        if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
         return Promise.resolve({ rows: [] });
       }),
     } as any);
 
   const bigHoldTypes = [
-    { code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
-    { code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-68004.00', refs: ['COL-000001'], has_party: true },
-    { code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
-    { code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: true },
+    { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+    { account_id: 'acc-ar', code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-68004.00', refs: ['COL-000001'], has_party: true },
+    { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
+    { account_id: 'acc-ar', code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: true },
   ];
 
   it('breaks the control account down by operation type and closes the equation with BIG-HOLD01 numbers', async () => {
     const tx = ledgerTx(
       [
-        { code: '1200', debit: '76622.37', credit: '75662.14' },
-        { code: '2100', debit: '0.00', credit: '0.00' },
+        { account_id: 'acc-ar', code: '1200', debit: '76622.37', credit: '75662.14' },
+        { account_id: 'acc-ap', code: '2100', debit: '0.00', credit: '0.00' },
       ],
       bigHoldTypes
     );
@@ -171,13 +182,13 @@ describe('OperationalReportsService — aging summary reconciles with the contro
   it('reports a zero unexplained figure and a passing equation when the party layer ties to the ledger', async () => {
     const tx = ledgerTx(
       [
-        { code: '1200', debit: '76622.37', credit: '75662.14' },
-        { code: '2100', debit: '4656.55', credit: '4602.00' },
+        { account_id: 'acc-ar', code: '1200', debit: '76622.37', credit: '75662.14' },
+        { account_id: 'acc-ap', code: '2100', debit: '4656.55', credit: '4602.00' },
       ],
       [
         ...bigHoldTypes,
-        { code: '2100', type: 'فواتير موردين', entry_count: 3, net: '-4602.00', refs: ['PINV-000001'], has_party: true },
-        { code: '2100', type: 'مدفوعات موردين', entry_count: 1, net: '4656.55', refs: ['PPAY-000001'], has_party: true },
+        { account_id: 'acc-ap', code: '2100', type: 'فواتير موردين', entry_count: 3, net: '-4602.00', refs: ['PINV-000001'], has_party: true },
+        { account_id: 'acc-ap', code: '2100', type: 'مدفوعات موردين', entry_count: 1, net: '4656.55', refs: ['PPAY-000001'], has_party: true },
       ]
     );
     const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
@@ -207,19 +218,20 @@ describe('OperationalReportsService — aging summary reconciles with the contro
         if (sql.includes('WITH doc AS'))
           return Promise.resolve({
             rows: [
-              { code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
-              { code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-66864.00', refs: ['COL-000001'], has_party: true },
-              { code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
-              { code: '1200', type: 'عكوس', entry_count: 2, net: '-1917.77', refs: [], has_party: false },
+              { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+              { account_id: 'acc-ar', code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-66864.00', refs: ['COL-000001'], has_party: true },
+              { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
+              { account_id: 'acc-ar', code: '1200', type: 'عكوس', entry_count: 2, net: '-1917.77', refs: [], has_party: false },
             ],
           });
         if (sql.includes('reversed_by_entry_id'))
           return Promise.resolve({ rows: sql.includes('sales_invoices') ? reversalRows : [] });
+        if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
         if (sql.includes('GROUP BY a.code') && sql.includes('2100'))
           return Promise.resolve({
             rows: [
-              { code: '1200', debit: '76622.37', credit: '75662.14' },
-              { code: '2100', debit: '0.00', credit: '0.00' },
+              { account_id: 'acc-ar', code: '1200', debit: '76622.37', credit: '75662.14' },
+              { account_id: 'acc-ap', code: '2100', debit: '0.00', credit: '0.00' },
             ],
           });
         return Promise.resolve({ rows: [] });
@@ -266,11 +278,11 @@ describe('OperationalReportsService — aging summary reconciles with the contro
    */
   it('leaves the whole chain of a future-dated document out of the control so the residual closes', async () => {
     const futureChainTypes = [
-      { code: '1200', type: 'فواتير مبيعات', entry_count: 25, net: '76622.37', refs: ['SINV-000003'], has_party: true },
-      { code: '1200', type: 'تحصيلات من العملاء', entry_count: 4, net: '-6600.00', refs: ['COL-000004'], has_party: true },
-      { code: '1200', type: 'مرتجعات مبيعات', entry_count: 15, net: '-5740.37', refs: ['SRTN-000016'], has_party: true },
-      { code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: false },
-      { code: '1200', type: 'عكوس', entry_count: 4, net: '-60264.00', refs: [], has_party: false },
+      { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 25, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+      { account_id: 'acc-ar', code: '1200', type: 'تحصيلات من العملاء', entry_count: 4, net: '-6600.00', refs: ['COL-000004'], has_party: true },
+      { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 15, net: '-5740.37', refs: ['SRTN-000016'], has_party: true },
+      { account_id: 'acc-ar', code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: false },
+      { account_id: 'acc-ar', code: '1200', type: 'عكوس', entry_count: 4, net: '-60264.00', refs: [], has_party: false },
     ];
     const matchedReversals = [
       { reversal_entry_id: 'rev-3', net: '-60000.00', invoice_id: 'inv-3', invoice_no: 'SINV-000003' },
@@ -283,6 +295,7 @@ describe('OperationalReportsService — aging summary reconciles with the contro
         if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: futureChainTypes });
         if (sql.includes('reversed_by_entry_id'))
           return Promise.resolve({ rows: sql.includes('sales_invoices') ? matchedReversals : [] });
+        if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
         return Promise.resolve({ rows: [] });
       }),
     } as any;
@@ -340,6 +353,7 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     const tx = {
       query: vi.fn().mockImplementation((sql: string) => {
         seen.push(sql);
+        if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
         if (sql.includes('information_schema.tables'))
           return Promise.resolve({
             rows: [{ table_name: 'sales_invoices' }, { table_name: 'sales_returns' }, { table_name: 'sales_collections' }],
@@ -361,17 +375,73 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(control).toContain('GREATEST(t.collection_date, inv.invoice_date)');
   });
 
+  /**
+   * Item 5 of the external review: the control account must come from the company's own settings, not
+   * from a hardcoded 1200/2100. A company that books receivables on a different account has to be
+   * reported against that account, and a company with nothing configured has to be warned about the
+   * declared fallback instead of being silently compared to 1200.
+   */
+  it('reports against the receivable account configured on the company instead of a hardcoded 1200', async () => {
+    const seen: string[] = [];
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string, params?: unknown[]) => {
+        seen.push(sql);
+        if (sql.includes('WITH doc AS'))
+          return Promise.resolve({
+            rows: [
+              { account_id: 'acc-ar-custom', code: '1205', type: 'فواتير مبيعات', entry_count: 1, net: '100.00', refs: ['SINV-000001'], has_party: true },
+            ],
+          });
+        if (sql.includes('accounts_receivable_account_id'))
+          return Promise.resolve({ rows: [{ ar: 'acc-ar-custom', ap: 'acc-ap-custom' }] });
+        if (sql.includes('id = ANY($2::uuid[])'))
+          return Promise.resolve({ rows: [{ id: 'acc-ar-custom', code: '1205' }, { id: 'acc-ap-custom', code: '2105' }] });
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    expect(aging.ar.controlAccountCode).toBe('1205');
+    expect(aging.ar.controlAccountSource).toBe('settings');
+    expect(aging.ar.controlAccountWarning).toBeNull();
+    expect(aging.ar.controlNet).toBe('100.00');
+    // the control query is parameterised by the configured account ids, never by a literal code
+    const control = seen.find((q) => q.includes('WITH doc AS')) || '';
+    expect(control).toContain('a.id = ANY($2::uuid[])');
+    expect(control).not.toContain("a.code IN ('1200', '2100')");
+  });
+
+  it('declares the 1200/2100 fallback and warns when the company has no control account configured', async () => {
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
+        if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: [] });
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    expect(aging.ar.controlAccountSource).toBe('default');
+    expect(aging.ar.controlAccountCode).toBe('1200');
+    expect(aging.ar.controlAccountWarning).toContain('غير مضبوط');
+    expect(aging.ar.controlAccountWarning).toContain('1200');
+    expect(aging.ap.controlAccountSource).toBe('default');
+    expect(aging.ap.controlAccountWarning).toContain('2100');
+  });
+
   it('keeps a movement with no party document as a named component instead of a plug', async () => {
     const tx = ledgerTx(
       [
-        { code: '1200', debit: '76622.37', credit: '75662.14' },
-        { code: '2100', debit: '0.00', credit: '0.00' },
+        { account_id: 'acc-ar', code: '1200', debit: '76622.37', credit: '75662.14' },
+        { account_id: 'acc-ap', code: '2100', debit: '0.00', credit: '0.00' },
       ],
       [
-        { code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
-        { code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-68004.00', refs: ['COL-000001'], has_party: true },
-        { code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
-        { code: '1200', type: 'عكوس', entry_count: 1, net: '-777.77', refs: [], has_party: false },
+        { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+        { account_id: 'acc-ar', code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-68004.00', refs: ['COL-000001'], has_party: true },
+        { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
+        { account_id: 'acc-ar', code: '1200', type: 'عكوس', entry_count: 1, net: '-777.77', refs: [], has_party: false },
       ]
     );
     const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
