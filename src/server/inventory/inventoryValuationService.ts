@@ -41,6 +41,11 @@ export function getCostingStrategy(method: string | null | undefined): CostingSt
   return found;
 }
 
+/** Removes a registration. Used by tests that prove a path refuses an unimplemented method. */
+export function unregisterCostingStrategy(method: string): void {
+  costingStrategies.delete(method);
+}
+
 export function listRegisteredCostingMethods(): string[] {
   return Array.from(costingStrategies.keys());
 }
@@ -979,6 +984,16 @@ export class InventoryValuationService {
       }
 
       const { method } = await this.getItemCostingMethod(companyId, input.itemId, client);
+      // Phase 0: the issue path resolves its behaviour through the registry, so a
+      // method that is registered but not implemented here is refused loudly
+      // instead of falling through both branches and posting at zero cost.
+      const issueStrategy = getCostingStrategy(method);
+      const unsupportedIssueMethod = issueStrategy.method as string;
+      if (unsupportedIssueMethod !== 'FIFO' && unsupportedIssueMethod !== 'PERPETUAL_MOVING_AVERAGE') {
+        throw new ValidationError(
+          `طريقة التكلفة (${unsupportedIssueMethod}) غير مدعومة في مسار الصرف. المدعوم: FIFO، PERPETUAL_MOVING_AVERAGE.`
+        );
+      }
 
       let totalIssuedCostUnits = 0n;
       const internalAllocations: Array<{
@@ -996,7 +1011,7 @@ export class InventoryValuationService {
         effectiveDate?: string | null;
       }> = [];
 
-      if (method === 'FIFO') {
+      if (issueStrategy.method === 'FIFO') {
         const layers = await this.valuationRepo.listActiveCostLayersForUpdate(
           companyId,
           input.warehouseId,
@@ -1137,7 +1152,7 @@ export class InventoryValuationService {
         grnLineId: string | null;
       }> = [];
 
-      if (method === 'PERPETUAL_MOVING_AVERAGE') {
+      if (issueStrategy.method === 'PERPETUAL_MOVING_AVERAGE') {
         const maBalancesAll = await this.valuationRepo.listMaSourceBalancesForUpdate(
           companyId,
           input.warehouseId,

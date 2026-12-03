@@ -4,6 +4,7 @@ import {
   getCostingStrategy,
   listRegisteredCostingMethods,
   registerCostingStrategy,
+  unregisterCostingStrategy,
 } from '../inventoryValuationService.js';
 import {
   CostingMethod,
@@ -443,5 +444,45 @@ describe('Costing method registry — an unregistered method is refused on every
         fakeTx
       )
     ).rejects.toThrow(/غير مسجّلة/);
+  });
+});
+
+describe('Costing strategy — the issue path dispatches through the registry', () => {
+  it('refuses a method the registry knows but the issue path does not implement, instead of issuing at zero cost', async () => {
+    // A third method that is registered (so the assignment guard passes) but has
+    // no issue implementation. Before the dispatch, the issue path fell through
+    // both branches and posted the movement at zero cost.
+    registerCostingStrategy({ method: 'STANDARD_COST' as any, labelAr: 'التكلفة المعيارية' });
+    try {
+      const stores = createInMemoryStores();
+      stores.profiles.set('prof-std', { id: 'prof-std', name: 'STD', costingMethod: 'STANDARD_COST' as any, isActive: true });
+      stores.assignments.set('comp-1::item-std', { profileId: 'prof-std', costingMethod: 'STANDARD_COST' as any });
+      stores.stockBalances.set('comp-1::wh-1::item-std', { companyId: 'comp-1', warehouseId: 'wh-1', itemId: 'item-std', qty: 5 });
+      stores.valBalances.set('comp-1::wh-1::item-std', {
+        companyId: 'comp-1',
+        warehouseId: 'wh-1',
+        itemId: 'item-std',
+        quantity: 5,
+        totalCost: 250,
+        unitCost: 50,
+        updatedAt: new Date().toISOString(),
+      });
+      const warehouseRepo: any = { findById: vi.fn(async (_c: string, id: string) => ({ id, code: id, nameAr: id, isActive: true })) };
+      const itemRepo: any = { findById: vi.fn(async (_c: string, id: string) => ({ id, code: id, nameAr: id, uom: 'unit', isActive: true })) };
+      const auditService: any = { record: vi.fn(async () => {}) };
+      const fakeTx: any = { query: vi.fn(async () => ({ rows: [] })) };
+      const service = new InventoryValuationService(stores.valuationRepo, warehouseRepo, itemRepo, auditService, stores.stockRepo);
+
+      await expect(
+        service.processIssue(
+          'comp-1',
+          { warehouseId: 'wh-1', itemId: 'item-std', qty: 1, sourceType: 'SALES_DELIVERY', sourceId: 'd-std' },
+          'u1',
+          fakeTx
+        )
+      ).rejects.toThrow(/غير مدعومة في مسار الصرف/);
+    } finally {
+      unregisterCostingStrategy('STANDARD_COST');
+    }
   });
 });
