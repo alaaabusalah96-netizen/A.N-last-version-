@@ -523,6 +523,24 @@ async function run() {
       { customerId: customer.id, warehouseId: warehouse.id, lines: [{ itemId: item.id, qty: 4, unitPrice: 150, unitCost: 60 }] },
       user.id
     );
+    // L0: a delivery that carries cost now books its COGS on the day the goods leave, so it must refuse
+    // to post while cogs_account_id / inventory are unset — the same fail-closed rule as receivables.
+    let deliveryFailClosed = false;
+    try {
+      await defaultSalesDeliveryService.postDelivery(companyId, del.id, user.id);
+    } catch (err) {
+      if (err instanceof ValidationError) deliveryFailClosed = true;
+    }
+    await check('L0: Live delivery post refuses to book COGS before cogs_account_id is configured', deliveryFailClosed);
+
+    const cogsMapClient = new pg.Client(buildPgConfig(adminPoolUrl, process.env));
+    await cogsMapClient.connect();
+    try {
+      await cogsMapClient.query(`UPDATE company_settings SET cogs_account_id = $2 WHERE company_id = $1`, [companyId, cogsAcc.id]);
+    } finally {
+      await cogsMapClient.end();
+    }
+
     const postedDel = await defaultSalesDeliveryService.postDelivery(companyId, del.id, user.id);
     const delLineId = postedDel.lines![0].id;
 
