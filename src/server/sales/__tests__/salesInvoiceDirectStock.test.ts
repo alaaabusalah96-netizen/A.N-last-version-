@@ -255,4 +255,13 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     expect(err?.message ?? '').not.toMatch(/قبل تاريخ إذن التسليم/);
     expect(journalService.postEntry).toHaveBeenCalled();
   });
+
+  it('recognises the revenue on the delivery date, not the invoice date', async () => {
+    const { service, journalService } = buildWithDeliveryDate('2026-12-02', '2026-12-05');
+    await service.postInvoice(COMP_ID, INV_ID, 'actor-1').catch(() => undefined);
+    const draftArgs: any[] = (journalService.createDraftEntry as any).mock.calls;
+    expect(draftArgs.length).toBeGreaterThan(0);
+    const header = draftArgs[0][1];
+    expect(header.entryDate).toBe('2026-12-02');
+  });
 });

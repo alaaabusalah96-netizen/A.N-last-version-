@@ -438,6 +438,7 @@ export class SalesInvoiceService {
       // Revenue cut-off: the invoice date must agree with the delivery note it is linked to.
       // Before this guard the two dates were never compared, so an invoice could recognise
       // revenue on a date unrelated to when the goods actually left.
+      let revenueRecognitionDate: string | null = null;
       if (invoice.deliveryId && isValidCalendarDate(invoice.invoiceDate)) {
         const deliveryDateRes = await tx.query<any>(
           `SELECT delivery_date FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
@@ -449,6 +450,7 @@ export class SalesInvoiceService {
             ? rawDeliveryDate.toISOString().slice(0, 10)
             : String(rawDeliveryDate).slice(0, 10)
           : null;
+        revenueRecognitionDate = deliveryDate;
         if (deliveryDate && invoice.invoiceDate < deliveryDate) {
           throw new ValidationError(
             `تاريخ الفاتورة (${invoice.invoiceDate}) قبل تاريخ إذن التسليم (${deliveryDate}). لا يمكن الاعتراف بالإيراد قبل التسليم.`
@@ -704,9 +706,12 @@ export class SalesInvoiceService {
       }
 
       const invoiceNo = await this.journalRepo.allocateSequenceNumber(companyId, 'sales_invoice', 'SINV', tx);
-      const entryDate = isValidCalendarDate(invoice.invoiceDate)
-        ? invoice.invoiceDate
-        : await resolveCompanyToday(companyId, tx);
+      // Revenue is recognised on the delivery date, not the invoice date.
+      const entryDate =
+        revenueRecognitionDate ??
+        (isValidCalendarDate(invoice.invoiceDate)
+          ? invoice.invoiceDate
+          : await resolveCompanyToday(companyId, tx));
 
       const grossAmount = toMoney(fromMinorUnits(grossUnits, MONEY_SCALE));
       const netAmount = toMoney(fromMinorUnits(netUnits, MONEY_SCALE));
