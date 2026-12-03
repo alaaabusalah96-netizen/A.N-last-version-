@@ -28,7 +28,7 @@ export class ArAgingService {
              ORDER BY code ASC LIMIT 1)
           ) AS id
         ), ledger AS (
-          SELECT si.id AS invoice_id, SUM(l.debit - l.credit) AS net, MIN(e1.entry_date) AS orig_entry_date
+          SELECT si.id AS invoice_id, SUM(l.debit - l.credit) AS net
             FROM sales_invoices si
             JOIN journal_entries e1 ON e1.id = si.journal_entry_id AND e1.company_id = si.company_id
             JOIN journal_entries e2 ON e2.company_id = si.company_id AND e2.status = 'posted'
@@ -37,7 +37,7 @@ export class ArAgingService {
                    OR e2.reversed_by_entry_id = e1.id)
             JOIN journal_lines l ON l.entry_id = e2.id AND l.company_id = e2.company_id
             JOIN ar_acct a ON a.id = l.account_id
-           WHERE si.company_id = $1 AND (e2.entry_date IS NULL OR e2.entry_date <= $2::date)
+           WHERE si.company_id = $1 AND e2.entry_date <= $2::date
            GROUP BY si.id
         )
         SELECT 
@@ -51,7 +51,7 @@ export class ArAgingService {
           i.total_amount as "invoiceTotal",
           COALESCE(col.total, 0) as "collectedAmount",
           COALESCE(ret.total, 0) as "returnedAmount",
-          ROUND((COALESCE(led.net, i.total_amount) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
+          ROUND((led.net - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
           GREATEST(0, ($2::date - COALESCE(i.due_date, i.invoice_date)))::int as "agingDays"
         FROM sales_invoices i
         INNER JOIN sales_customers c ON c.id = i.customer_id AND c.company_id = i.company_id
@@ -73,8 +73,8 @@ export class ArAgingService {
           GROUP BY sr.invoice_id
         ) ret ON ret.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted'
-          AND led.orig_entry_date IS NOT NULL AND led.orig_entry_date <= $2::date
-          AND ROUND((COALESCE(led.net, i.total_amount) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
+          AND led.net IS NOT NULL
+          AND ROUND((led.net - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
         ORDER BY "agingDays" DESC, i.invoice_date ASC
       `;
 

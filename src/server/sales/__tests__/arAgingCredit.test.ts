@@ -23,7 +23,11 @@ describe('ArAgingService — the party layer follows the ledger posting date, no
     const sql = seen.join('\n');
     expect(sql).toContain('ledger AS (');
     expect(sql).toContain('e2.id = e1.reversed_by_entry_id');
-    expect(sql).toContain('COALESCE(led.net, i.total_amount)');
+    // م2: the row amount comes from the AR lines of the invoice chain only. The old fallback to
+    // i.total_amount is what kept a future-dated document at full value when its entry was outside
+    // the cut-off, so the row is now decided by its net (led.net IS NOT NULL) instead.
+    expect(sql).not.toContain('COALESCE(led.net, i.total_amount)');
+    expect(sql).toContain('led.net IS NOT NULL');
   });
 });
 

@@ -603,15 +603,32 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
     return captured[captured.length - 1];
   };
 
+  it('applies the cut-off to the invoice ledger itself, with no NULL-entry escape (RED before the fix)', async () => {
+    const sql = await sqlOf('2026-11-30');
+    expect(sql).not.toMatch(/e2\.entry_date IS NULL/);
+    expect(sql).toMatch(/WHERE si\.company_id = \$1 AND e2\.entry_date <= \$2::date/);
+  });
+
   it('binds exactly the parameters the statement uses (RED: a dropped $2 left the array longer than the SQL)', async () => {
     const params = await paramsOf('2026-11-30');
     expect(params).toEqual([COMP_ID, '2026-11-30']);
   });
 
-  it('filters the invoice row by its own posting date (RED before م1)', async () => {
+  it('applies the cut-off to the AR lines of the invoice chain (م2 replaces the per-document date filter)', async () => {
     const sql = await sqlOf('2026-11-30');
-    expect(sql).toMatch(/MIN\(e1\.entry_date\) AS orig_entry_date/i);
-    expect(sql).toMatch(/led\.orig_entry_date IS NOT NULL AND led\.orig_entry_date <= \$2::date/i);
+    expect(sql).toMatch(/WHERE si\.company_id = \$1 AND e2\.entry_date <= \$2::date/);
+    expect(sql).not.toMatch(/orig_entry_date/);
+  });
+
+  it('takes the row amount from the AR lines, never from the invoice total (RED before م2)', async () => {
+    const sql = await sqlOf('2026-12-03');
+    expect(sql).not.toMatch(/COALESCE\(led\.net, i\.total_amount\)/i);
+    expect(sql).toMatch(/AND led\.net IS NOT NULL/i);
+  });
+
+  it('decides the row by its net at the cut-off, not by the invoice entry date (RED before م2)', async () => {
+    const sql = await sqlOf('2026-12-03');
+    expect(sql).not.toMatch(/orig_entry_date/);
   });
 
   it('drops the NULL-entry branch for collections and returns (RED before م1)', async () => {
