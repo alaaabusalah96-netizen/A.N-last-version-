@@ -876,3 +876,73 @@ describe('Phase 2–6 Integrated Inventory Valuation Workflows', () => {
     }
   });
 });
+
+/**
+ * Defect 5210: a manual valued receipt credited the inventory-adjustments account, which the
+ * company maps to an expense (5210). Every manual receipt therefore booked a phantom profit
+ * instead of a liability. A receipt of bought stock is "received, not yet invoiced": it must
+ * credit the purchases-clearing (GRNI) account, or opening-balance equity when GRNI is unset,
+ * and it must never credit a profit-and-loss account.
+ */
+describe('Defect 5210 — a manual receipt must not credit a profit-and-loss account', () => {
+  const receiptInput = (extra: Record<string, unknown> = {}) => ({
+    warehouseId: 'wh-1',
+    itemId: 'item-fifo',
+    qty: 10,
+    unitCost: 25,
+    costSource: 'APPROVED_VALUATION',
+    reason: 'استلام يدوي',
+    ...extra,
+  });
+
+  it('credits opening-balance equity, not the adjustments expense, when GRNI is not configured', async () => {
+    const h = buildStatefulErpHarness();
+    const settings = await h.settingsRepo.getByCompanyId('comp-1');
+    delete (settings as any).purchasesClearingAccountId;
+    postedJournals.length = 0;
+
+    const rcv = await h.stockService.receiveStock('comp-1', receiptInput(), 'u1');
+
+    const je = postedJournals.find((j) => j.id === rcv.journalEntryId);
+    expect(je).toBeTruthy();
+    const equityLine = je!.lines.find((l) => l.accountId === 'acct-open-eq');
+    expect(equityLine?.credit).toBe(250);
+    expect(je!.lines.find((l) => l.accountId === 'acct-adj')).toBeUndefined();
+  });
+
+  it('refuses the receipt when neither GRNI nor opening-balance equity is configured', async () => {
+    const h = buildStatefulErpHarness();
+    const settings = await h.settingsRepo.getByCompanyId('comp-1');
+    delete (settings as any).purchasesClearingAccountId;
+    delete (settings as any).openingBalanceEquityAccountId;
+
+    await expect(h.stockService.receiveStock('comp-1', receiptInput(), 'u1')).rejects.toThrow(
+      /بضاعة مستلمة بدون فاتورة/
+    );
+  });
+
+  it('opening stock is an external-source increase: it credits opening-balance equity, not GRNI', async () => {
+    const h = buildStatefulErpHarness();
+    postedJournals.length = 0;
+
+    const rcv = await h.stockService.receiveStock(
+      'comp-1',
+      receiptInput({ costSource: 'opening_count', reason: 'رصيد افتتاحي' }),
+      'u1'
+    );
+
+    const je = postedJournals.find((j) => j.id === rcv.journalEntryId);
+    expect(je).toBeTruthy();
+    expect(je!.lines.find((l) => l.accountId === 'acct-open-eq')?.credit).toBe(250);
+    expect(je!.lines.find((l) => l.accountId === 'acct-clr')).toBeUndefined();
+    expect(je!.lines.find((l) => l.accountId === 'acct-adj')).toBeUndefined();
+  });
+
+  it('refuses an explicitly chosen expense account as the contra of an inventory increase', async () => {
+    const h = buildStatefulErpHarness();
+
+    await expect(
+      h.stockService.receiveStock('comp-1', receiptInput({ expenseAccountId: 'acct-adj' }), 'u1')
+    ).rejects.toThrow(/أرباح\/خسائر/);
+  });
+});

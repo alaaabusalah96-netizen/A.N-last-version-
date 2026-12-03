@@ -1,4 +1,5 @@
 import { defaultGrnRepository, GrnRepository } from './grnRepository.js';
+import { assertNoConflictingRoleAccounts } from '../accounting/reservedRoleAccounts.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultSupplierRepository, SupplierRepository } from './supplierRepository.js';
 import { defaultWarehouseRepository, WarehouseRepository } from '../inventory/warehouseRepository.js';
@@ -251,6 +252,14 @@ export class GrnService {
         'لا يمكن ترحيل سند الاستلام محاسبياً قبل ضبط "حساب المخزون" و"حساب المشتريات المعلّقة" في إعدادات الشركة (الإعدادات ← الحسابات المحاسبية).'
       );
     }
+    // Semantic guard: a role pointing at a plausible but wrong account (both liabilities) would
+    // post silently. Refuse when two roles of the same cycle share one account.
+    assertNoConflictingRoleAccounts({
+      inventoryAccountId: settings.inventoryAccountId,
+      purchasesClearingAccountId: settings.purchasesClearingAccountId,
+      accountsPayableAccountId: settings.accountsPayableAccountId,
+      cogsAccountId: settings.cogsAccountId,
+    });
     return {
       inventoryAccountId: settings.inventoryAccountId,
       purchasesClearingAccountId: settings.purchasesClearingAccountId,
@@ -265,24 +274,10 @@ export class GrnService {
     source: 'config_platform' | 'company_settings';
     versionNo: number | null;
   }> {
-    try {
-      const resolved = await this.glMappingService.resolve(companyId, 'accounting.grn_mapping');
-      const inv = (resolved.accounts.inventory_account_id || '').trim();
-      const clr = (resolved.accounts.purchases_clearing_account_id || '').trim();
-      if (inv !== '' && clr !== '') {
-        return {
-          inventoryAccountId: inv,
-          purchasesClearingAccountId: clr,
-          source: 'config_platform',
-          versionNo: resolved.versionNo,
-        };
-      }
-    } catch (err) {
-      if (!(err instanceof NotFoundError) && !(err instanceof Error && /not found|غير موجود/i.test(err.message))) {
-        throw err;
-      }
-    }
-
+    // Single source for posting (Main, 2026-12-03): company settings, always. The published
+    // mapping version is history for display only and is never read while posting: reading it let
+    // the same company post with two different accounts depending on which version was published
+    // (GRN-000001 credited 2100 from a published v1 while the invoice read 2150 from settings).
     const settings = await this.settingsRepo.getByCompanyId(companyId);
     const gl = this.requireGlAccounts(settings);
     return { ...gl, source: 'company_settings', versionNo: null };

@@ -1,6 +1,7 @@
 import { defaultInvoiceRepository, InvoiceRepository } from './invoiceRepository.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultSupplierRepository, SupplierRepository } from './supplierRepository.js';
+import { assertNoConflictingRoleAccounts } from '../accounting/reservedRoleAccounts.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
 import { defaultJournalRepository, JournalRepository } from '../accounting/journalRepository.js';
 import { defaultJournalService, JournalService } from '../accounting/journalService.js';
@@ -223,6 +224,12 @@ export class InvoiceService {
         'لا يمكن ترحيل فاتورة المورد محاسبياً قبل ضبط "حساب المشتريات المعلقة" و"حساب الدائنين (الموردون)" في إعدادات الشركة.'
       );
     }
+    assertNoConflictingRoleAccounts({
+      purchasesClearingAccountId: settings.purchasesClearingAccountId,
+      accountsPayableAccountId: settings.accountsPayableAccountId,
+      inventoryAccountId: settings.inventoryAccountId,
+      cogsAccountId: settings.cogsAccountId,
+    });
     return {
       purchasesClearingAccountId: settings.purchasesClearingAccountId,
       accountsPayableAccountId: settings.accountsPayableAccountId,
@@ -237,24 +244,9 @@ export class InvoiceService {
     source: 'config_platform' | 'company_settings';
     versionNo: number | null;
   }> {
-    try {
-      const resolved = await this.glMappingService.resolve(companyId, 'accounting.purchase_invoice_mapping');
-      const clr = (resolved.accounts.purchases_clearing_account_id || '').trim();
-      const ap = (resolved.accounts.accounts_payable_account_id || '').trim();
-      if (clr !== '' && ap !== '') {
-        return {
-          purchasesClearingAccountId: clr,
-          accountsPayableAccountId: ap,
-          source: 'config_platform',
-          versionNo: resolved.versionNo,
-        };
-      }
-    } catch (err) {
-      if (!(err instanceof NotFoundError) && !(err instanceof Error && /not found|غير موجود/i.test(err.message))) {
-        throw err;
-      }
-    }
-
+    // Single source for posting (Main, 2026-12-03): company settings, always. A published mapping
+    // version is history for display only; reading it here let the receipt and the invoice post the
+    // same purchase against two different accounts.
     const settings = await this.settingsRepo.getByCompanyId(companyId);
     const gl = this.requireGlAccounts(settings);
     return { ...gl, source: 'company_settings', versionNo: null };

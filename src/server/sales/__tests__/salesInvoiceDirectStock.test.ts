@@ -9,7 +9,10 @@ vi.mock('../../db/transactionManager.js', () => ({
 
 import { SalesInvoiceService } from '../salesInvoiceService.js';
 import { SalesDeliveryService } from '../salesDeliveryService.js';
-import { defaultPeriodRepository } from '../../accounting/periodRepository.js';
+import { JournalService } from '../../accounting/journalService.js';
+import { PeriodRepository } from '../../accounting/periodRepository.js';
+import { defaultInventoryValuationService } from '../../inventory/inventoryValuationService.js';
+import { ValidationError } from '../../http/errors.js';
 
 
 const COMP_ID = '11111111-1111-4111-8111-111111111111';
@@ -459,20 +462,121 @@ describe('SalesDeliveryService — a delivery inside a closed period is refused'
   });
 
   it('rejects with the closed period code and never decrements the balance', async () => {
-    vi.spyOn(defaultPeriodRepository, 'findCoveringDateForUpdate').mockResolvedValue({
-      id: 'p-1',
-      companyId: S7_COMP_ID,
-      code: '2026-12-NMX',
-      startDate: '2026-12-01',
-      endDate: '2026-12-31',
-      isClosed: true,
-    } as any);
-
-    hoisted.tx.query.mockImplementation(async () => ({ rows: [{ id: S7_WH_ID, is_active: true }] }));
+    hoisted.tx.query.mockImplementation(async (sql: string) => {
+      if (/accounting_periods/.test(sql)) return { rows: [{ code: '2026-12-NMX', isClosed: true }] };
+      return { rows: [{ id: S7_WH_ID, is_active: true }] };
+    });
     const service = new SalesDeliveryService(deliveryRepo, {} as any, stockRepo, journalRepo, auditService);
 
     await expect(service.postDelivery(S7_COMP_ID, S7_NOTE_ID)).rejects.toThrow(/مغلقة/);
     expect(stockRepo.decrementBalance).not.toHaveBeenCalled();
     expect(deliveryRepo.markPosted).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Race between the stock guard and the posting: the guard is a plain read on purpose (it must not
+ * take a row lock), so a period can close in the instant between that read and the entry being
+ * posted. The posting itself must then refuse: JournalService.postEntry re-reads the covering
+ * period FOR UPDATE and rejects a closed one, which aborts the whole delivery transaction.
+ */
+describe('closed period closing between the stock guard and the posting', () => {
+  it('re-reads the covering period FOR UPDATE at posting time and refuses a closed one', async () => {
+    const draftEntry = {
+      id: 'je-race',
+      companyId: S7_COMP_ID,
+      entryDate: '2026-12-03',
+      status: 'draft',
+      orgUnitId: null,
+      lines: [
+        { debit: 100, credit: 0 },
+        { debit: 0, credit: 100 },
+      ],
+    };
+    const journalRepo: any = {
+      findByIdForUpdate: vi.fn(async () => ({ ...draftEntry })),
+      findById: vi.fn(async () => ({ ...draftEntry, status: 'posted' })),
+      updateStatusToPosted: vi.fn(async () => ({ id: 'je-race' })),
+      allocateSequenceNumber: vi.fn(async () => 'JE-999999'),
+    };
+    const sqlSeen: string[] = [];
+    const tx: any = {
+      query: vi.fn(async (sql: string) => {
+        sqlSeen.push(sql);
+        if (/accounting_periods/.test(sql)) {
+          return {
+            rows: [
+              {
+                id: 'p-1',
+                code: '2026-12-NMX',
+                startDate: '2026-12-01',
+                endDate: '2026-12-31',
+                isClosed: true,
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    };
+
+    const service = new JournalService(journalRepo, {} as any, new PeriodRepository());
+
+    // actorId '' skips the org-unit scope check, which is not what is under test here.
+    await expect(service.postEntry(S7_COMP_ID, 'je-race', '', false, tx)).rejects.toThrow(/مغلقة/);
+
+    const periodSql = sqlSeen.find((s) => /accounting_periods/.test(s)) || '';
+    // The re-read must be a locking read: a plain read here would leave the race open.
+    expect(periodSql).toMatch(/FOR UPDATE/);
+    expect(journalRepo.updateStatusToPosted).not.toHaveBeenCalled();
+  });
+
+  it('refuses the delivery when the posting layer reports the period closed, and posts nothing', async () => {
+    const raceNote = {
+      id: S7_NOTE_ID,
+      companyId: S7_COMP_ID,
+      status: 'draft',
+      warehouseId: S7_WH_ID,
+      deliveryDate: '2026-12-03',
+      lines: [{ id: 'line-1', itemId: 'item-1', qty: 2, itemNameAr: 'منتج' }],
+    };
+    const deliveryRepo: any = {
+      findByIdForUpdate: vi.fn(async () => ({ ...raceNote })),
+      findById: vi.fn(async () => ({ ...raceNote })),
+      markPosted: vi.fn(async () => undefined),
+    };
+    const stockRepo: any = {
+      getBalanceForUpdate: vi.fn(async () => ({ qty: '10.0000' })),
+      decrementBalance: vi.fn(async () => true),
+      createMovement: vi.fn(async () => ({ id: 'mv-1' })),
+    };
+    const journalRepo: any = { allocateSequenceNumber: vi.fn(async () => 'DLV-000001') };
+    const auditService: any = { record: vi.fn(async () => undefined) };
+    let periodReads = 0;
+    hoisted.tx.query.mockImplementation(async (sql: string) => {
+      if (/accounting_periods/.test(sql)) {
+        periodReads += 1;
+        // The guard's read sees an open period: the delivery is allowed to go on.
+        return { rows: [{ code: '2026-12-NMX', isClosed: false }] };
+      }
+      return { rows: [{ id: S7_WH_ID, is_active: true }] };
+    });
+    const processIssue = vi
+      .spyOn(defaultInventoryValuationService, 'processIssue')
+      .mockRejectedValue(
+        new ValidationError(
+          'الفترة المحاسبية (2026-12-NMX) مغلقة. لا يمكن ترحيل قيود محاسبية إلى فترة مالية مغلقة.'
+        )
+      );
+    try {
+      const service = new SalesDeliveryService(deliveryRepo, {} as any, stockRepo, journalRepo, auditService);
+      await expect(service.postDelivery(S7_COMP_ID, S7_NOTE_ID)).rejects.toThrow(/مغلقة/);
+      expect(periodReads).toBe(1);
+      expect(processIssue).toHaveBeenCalledTimes(1);
+      // The note is never marked posted: the tenant transaction rolls the stock decrement back.
+      expect(deliveryRepo.markPosted).not.toHaveBeenCalled();
+    } finally {
+      processIssue.mockRestore();
+    }
   });
 });

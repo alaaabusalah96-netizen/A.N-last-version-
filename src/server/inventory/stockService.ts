@@ -277,12 +277,40 @@ export class StockService {
       // A108: a manual receipt that is bought stock (not a count result) is "received, not yet invoiced":
       // when the company has a purchases-clearing (GRNI) account, that is the default counter-account.
       // Counts and opening stock keep the adjustments account. An explicit choice always wins.
+      // Guard scope (decision أ, Main 2026-12-03): the rule protects increases that bring value in
+      // from OUTSIDE — a manual receipt, a purchase receipt, and opening stock. A physical count is
+      // not an external-source increase: its difference closes to the inventory-adjustments
+      // (profit-and-loss) account as standard practice, so the count path is excluded on purpose.
+      const isPhysicalCount = costSource === 'PHYSICAL_COUNT';
+      const isOpeningStock = costSource === 'opening_count' || costSource === 'OPENING_BALANCE';
       let receiptContraId = input.expenseAccountId;
-      if (!receiptContraId && !['PHYSICAL_COUNT', 'opening_count'].includes(costSource)) {
+      if (!receiptContraId && !isPhysicalCount) {
         const st = await this.settingsRepo.getByCompanyId(companyId, tx);
-        receiptContraId = st?.purchasesClearingAccountId || undefined;
+        // A manual receipt of bought stock is "received, not yet invoiced": the credit belongs to
+        // the purchases-clearing (GRNI) liability, or failing that to opening-balance equity.
+        // The inventory-adjustments account is a profit-and-loss account: crediting it here posted
+        // a phantom profit (defect 5210) instead of a liability.
+        receiptContraId = isOpeningStock
+          ? st?.openingBalanceEquityAccountId || undefined
+          : st?.purchasesClearingAccountId || st?.openingBalanceEquityAccountId || undefined;
+        if (!receiptContraId) {
+          throw new ValidationError(
+            'لا يمكن ترحيل استلام مخزني يدوي قبل ضبط حساب «بضاعة مستلمة بدون فاتورة» أو «أرصدة أول المدة» في إعدادات الشركة. حساب تسويات المخزون حساب مصروف ولا يصلح طرفاً مقابلًا لزيادة مخزون.'
+          );
+        }
       }
       const gl = await this.resolveInventoryAccountingAccounts(companyId, receiptContraId, tx);
+
+      // Systemic guard, not a special case: no inventory increase may credit a profit-and-loss
+      // account (expense or revenue). A P&L contra turns a stock increase into revenue or expense.
+      if (!isPhysicalCount) {
+        const contraAcc = await this.accountRepo.findById(companyId, gl.contraAccountId, tx);
+        if (contraAcc && (contraAcc.accountType === 'expense' || contraAcc.accountType === 'revenue')) {
+          throw new ValidationError(
+            `الحساب المقابل (${contraAcc.code} ${contraAcc.nameAr}) حساب أرباح/خسائر ولا يصلح طرفاً دائنًا في قيد زيادة مخزون. اختر حساب التزام أو حقوق ملكية.`
+          );
+        }
+      }
 
       const preStock = await this.stockRepo.getBalanceForUpdate(companyId, input.warehouseId, input.itemId, tx);
 

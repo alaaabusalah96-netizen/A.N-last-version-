@@ -200,11 +200,20 @@ export const defaultPeriodService = new PeriodService();
 export async function assertOpenPeriodForDate(
   companyId: string,
   entryDate: string | null | undefined,
-  tx: DbExecutor,
-  periodRepo: PeriodRepository = defaultPeriodRepository
+  tx: DbExecutor
 ): Promise<void> {
   if (!entryDate) return;
-  const period = await periodRepo.findCoveringDateForUpdate(companyId, entryDate, tx);
+  // Read-only on purpose: this guard must not take a row lock. The journal entry posting keeps
+  // its own FOR UPDATE lock, so adding a second lock here would only create contention.
+  const res = await tx.query<{ code: string; isClosed: boolean }>(
+    `SELECT code, is_closed as "isClosed"
+       FROM accounting_periods
+      WHERE company_id = $1 AND start_date <= $2::date AND end_date >= $2::date
+      ORDER BY is_closed ASC, created_at DESC
+      LIMIT 1`,
+    [companyId, entryDate]
+  );
+  const period = res.rows[0];
   if (period && period.isClosed) {
     throw new ValidationError(
       `الفترة المحاسبية (${period.code}) مغلقة. لا يمكن ترحيل حركة مخزون أو تقييم بتاريخ ${entryDate} إلى فترة مالية مغلقة.`

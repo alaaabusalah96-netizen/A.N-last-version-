@@ -1,4 +1,37 @@
 import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
+import { ValidationError } from '../http/errors.js';
+
+/**
+ * Role pairs that must never resolve to the same account.
+ *
+ * Sharing one account silently merges two different balances. Defect 2100 is the proof: the
+ * "goods received not invoiced" role pointed at the payables account, the type check passed
+ * because both are liabilities, and every receipt posted straight to the supplier account.
+ * A wrong-but-plausible account is more dangerous than a missing one, so posting refuses.
+ */
+const CONFLICTING_ROLE_PAIRS: Array<[string, string, string]> = [
+  [
+    'purchasesClearingAccountId',
+    'accountsPayableAccountId',
+    'حساب «بضاعة مستلمة بدون فاتورة» لا يمكن أن يكون نفس حساب الموردين/الذمم الدائنة: الاستلام والفاتورة هيقفلوا على نفس الحساب وتبقى الذمة مضاعفة',
+  ],
+  [
+    'inventoryAccountId',
+    'cogsAccountId',
+    'حساب المخزون لا يمكن أن يكون نفس حساب تكلفة البضاعة المباعة',
+  ],
+];
+
+/** Refuses posting when two roles of the same cycle resolve to one account. */
+export function assertNoConflictingRoleAccounts(roles: Record<string, string | null | undefined>): void {
+  for (const [first, second, message] of CONFLICTING_ROLE_PAIRS) {
+    const a = (roles[first] || '').trim();
+    const b = (roles[second] || '').trim();
+    if (a !== '' && b !== '' && a === b) {
+      throw new ValidationError(`${message}. راجع «الربط المحاسبي» في إعدادات الشركة.`);
+    }
+  }
+}
 
 /**
  * Accounts that the system uses for a specific role (receivables, custody, inventory, suppliers, VAT...).
