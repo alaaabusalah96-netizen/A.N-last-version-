@@ -9,6 +9,7 @@ import { ValidationError, NotFoundError } from '../http/errors.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import { defaultInventoryValuationService } from '../inventory/inventoryValuationService.js';
+import { assertOpenPeriodForDate } from '../accounting/periodService.js';
 import { toDecimal } from '../lib/numeric.js';
 import {
   assertOptionalCalendarDate,
@@ -139,6 +140,9 @@ export class SalesDeliveryService {
       if (whRes.rows.length === 0 || !whRes.rows[0].is_active) {
         throw new ValidationError('المستودع المحدد غير موجود أو غير نشط');
       }
+
+      // A delivery dated inside a closed period could never be invoiced afterwards.
+      await assertOpenPeriodForDate(companyId, note.deliveryDate, tx);
 
       const deliveryNo = await this.journalRepo.allocateSequenceNumber(companyId, 'sales_delivery', 'DLV', tx);
 

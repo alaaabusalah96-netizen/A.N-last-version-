@@ -4,6 +4,7 @@ import { withTenantTransaction } from '../db/transactionManager.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
 import { assertValidCalendarDate } from '../lib/calendarDate.js';
 import { AccountingPeriod, CreatePeriodInput } from './periodTypes.js';
+import { DbExecutor } from '../db/types.js';
 
 export class PeriodService {
   constructor(
@@ -187,3 +188,26 @@ export class PeriodService {
 }
 
 export const defaultPeriodService = new PeriodService();
+
+/**
+ * Refuses a stock or valuation movement dated inside a closed accounting period.
+ *
+ * A movement that leaves a closed period can never be invoiced afterwards (the invoice entry
+ * would land in that same closed period and be refused), which would strand the stock
+ * permanently. Every path that moves stock or valuation calls this first. When no period covers
+ * the date nothing is refused: the period rules are then enforced by the journal entry itself.
+ */
+export async function assertOpenPeriodForDate(
+  companyId: string,
+  entryDate: string | null | undefined,
+  tx: DbExecutor,
+  periodRepo: PeriodRepository = defaultPeriodRepository
+): Promise<void> {
+  if (!entryDate) return;
+  const period = await periodRepo.findCoveringDateForUpdate(companyId, entryDate, tx);
+  if (period && period.isClosed) {
+    throw new ValidationError(
+      `الفترة المحاسبية (${period.code}) مغلقة. لا يمكن ترحيل حركة مخزون أو تقييم بتاريخ ${entryDate} إلى فترة مالية مغلقة.`
+    );
+  }
+}

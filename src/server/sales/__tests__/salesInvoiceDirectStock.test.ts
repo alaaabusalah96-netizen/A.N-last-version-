@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The service opens its own tenant transaction; in a unit test the callback just receives the
 // mocked executor so the transaction boundary itself is not what is under test here.
@@ -8,6 +8,9 @@ vi.mock('../../db/transactionManager.js', () => ({
 }));
 
 import { SalesInvoiceService } from '../salesInvoiceService.js';
+import { SalesDeliveryService } from '../salesDeliveryService.js';
+import { defaultPeriodRepository } from '../../accounting/periodRepository.js';
+
 
 const COMP_ID = '11111111-1111-4111-8111-111111111111';
 const CUST_ID = '22222222-2222-4222-8222-222222222222';
@@ -411,5 +414,65 @@ describe('SalesInvoiceService — revenue recognition basis setting', () => {
       /أساس الاعتراف بالإيراد \(INVOICE_DATE\) غير مدعوم/
     );
     expect(journalService.postEntry).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Scenario 7 (closed period): a delivery dated inside a closed accounting period used to post
+ * its stock decrement and valuation issue with no accounting entry at all, so the goods could
+ * never be invoiced afterwards (the invoice entry would be refused by the closed period) and the
+ * stock was stranded. Posting such a delivery must be refused with an Arabic message naming the
+ * closed period, and must leave the balance untouched.
+ */
+const S7_COMP_ID = '11111111-1111-4111-8111-111111111111';
+const S7_NOTE_ID = '22222222-2222-4222-8222-222222222222';
+const S7_WH_ID = '44444444-4444-4444-8444-444444444444';
+
+describe('SalesDeliveryService — a delivery inside a closed period is refused', () => {
+  const note = {
+    id: S7_NOTE_ID,
+    companyId: S7_COMP_ID,
+    status: 'draft',
+    warehouseId: S7_WH_ID,
+    deliveryDate: '2026-12-03',
+    lines: [{ id: 'line-1', itemId: 'item-1', qty: 2, itemNameAr: 'منتج' }],
+  };
+
+  let deliveryRepo: any;
+  let stockRepo: any;
+  let journalRepo: any;
+  let auditService: any;
+
+  beforeEach(() => {
+    deliveryRepo = {
+      findByIdForUpdate: vi.fn(async () => ({ ...note })),
+      findById: vi.fn(async () => ({ ...note })),
+      markPosted: vi.fn(async () => undefined),
+    };
+    stockRepo = {
+      getBalanceForUpdate: vi.fn(async () => ({ qty: '10.0000' })),
+      decrementBalance: vi.fn(async () => true),
+      createMovement: vi.fn(async () => ({ id: 'mv-1' })),
+    };
+    journalRepo = { allocateSequenceNumber: vi.fn(async () => 'DLV-000001') };
+    auditService = { record: vi.fn(async () => undefined) };
+  });
+
+  it('rejects with the closed period code and never decrements the balance', async () => {
+    vi.spyOn(defaultPeriodRepository, 'findCoveringDateForUpdate').mockResolvedValue({
+      id: 'p-1',
+      companyId: S7_COMP_ID,
+      code: '2026-12-NMX',
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      isClosed: true,
+    } as any);
+
+    hoisted.tx.query.mockImplementation(async () => ({ rows: [{ id: S7_WH_ID, is_active: true }] }));
+    const service = new SalesDeliveryService(deliveryRepo, {} as any, stockRepo, journalRepo, auditService);
+
+    await expect(service.postDelivery(S7_COMP_ID, S7_NOTE_ID)).rejects.toThrow(/مغلقة/);
+    expect(stockRepo.decrementBalance).not.toHaveBeenCalled();
+    expect(deliveryRepo.markPosted).not.toHaveBeenCalled();
   });
 });

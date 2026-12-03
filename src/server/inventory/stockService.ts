@@ -1,4 +1,5 @@
 import { defaultStockRepository, StockRepository } from './stockRepository.js';
+import { assertOpenPeriodForDate } from '../accounting/periodService.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
 import { stockAccountProblem } from '../accounting/reservedRoleAccounts.js';
 import { defaultWarehouseRepository, WarehouseRepository } from './warehouseRepository.js';
@@ -262,6 +263,7 @@ export class StockService {
 
     return await withTenantTransaction(companyId, async (tx) => {
       const entryDate = requestedEntryDate ?? (await memoPerTx(tx, `today:${companyId}`, () => resolveCompanyToday(companyId, tx)));
+      await assertOpenPeriodForDate(companyId, entryDate, tx);
       const warehouse = await this.warehouseRepo.findById(companyId, input.warehouseId, tx);
       if (!warehouse) throw new NotFoundError('المستودع المحدد غير موجود');
       if (!warehouse.isActive) throw new ValidationError('المستودع المحدد غير نشط');
@@ -411,6 +413,7 @@ export class StockService {
 
     return await withTenantTransaction(companyId, async (tx) => {
       const entryDate = requestedEntryDate ?? (await memoPerTx(tx, `today:${companyId}`, () => resolveCompanyToday(companyId, tx)));
+      await assertOpenPeriodForDate(companyId, entryDate, tx);
       const warehouse = await this.warehouseRepo.findById(companyId, input.warehouseId, tx);
       if (!warehouse) throw new NotFoundError('المستودع المحدد غير موجود');
       if (!warehouse.isActive) throw new ValidationError('المستودع المحدد غير نشط');
@@ -620,6 +623,7 @@ export class StockService {
 
     return await withTenantTransaction(companyId, async (tx) => {
       const entryDate = requestedEntryDate ?? (await memoPerTx(tx, `today:${companyId}`, () => resolveCompanyToday(companyId, tx)));
+      await assertOpenPeriodForDate(companyId, entryDate, tx);
       const warehouse = await this.warehouseRepo.findById(companyId, input.warehouseId, tx);
       if (!warehouse) throw new NotFoundError('المستودع المحدد غير موجود');
       if (!warehouse.isActive) throw new ValidationError('المستودع المحدد غير نشط');
@@ -879,6 +883,11 @@ export class StockService {
       if (!item.isActive) throw new ValidationError('الصنف المحدد غير نشط');
 
       await this.valuationService.getItemCostingMethod(companyId, input.itemId, tx);
+      await assertOpenPeriodForDate(
+        companyId,
+        await memoPerTx(tx, `today:${companyId}`, () => resolveCompanyToday(companyId, tx)),
+        tx
+      );
 
       // Safely ensure balance rows exist for both warehouses before acquiring row locks
       await this.stockRepo.ensureBalanceRow(companyId, input.sourceWarehouseId, input.itemId, tx);
