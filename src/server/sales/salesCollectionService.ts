@@ -11,6 +11,7 @@ import { JournalService, defaultJournalService } from '../accounting/journalServ
 import { AuditService, defaultAuditService } from '../audit/auditService.js';
 import { SalesCollection, CreateSalesCollectionInput } from './salesTypes.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
+import { resolveArAccountId } from '../accounting/arAccountResolver.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import {
@@ -146,31 +147,9 @@ export class SalesCollectionService {
   }
 
   private async resolveArAccount(companyId: string, executor: DbExecutor): Promise<string> {
-    const settingsRes = await executor.query<any>(
-      `SELECT accounts_receivable_account_id as "arAccountId" FROM company_settings WHERE company_id = $1`,
-      [companyId]
-    );
-    if (settingsRes.rows[0]?.arAccountId) {
-      return settingsRes.rows[0].arAccountId;
-    }
-
-    const sql = `
-      SELECT id FROM accounts
-      WHERE company_id = $1 AND is_active = true AND is_postable = true
-        AND (code = '1200' OR (account_type = 'asset' AND (name_ar LIKE '%عملاء%' OR name_ar LIKE '%مدين%')))
-      ORDER BY code ASC
-      LIMIT 1
-    `;
-    const res = await executor.query<any>(sql, [companyId]);
-    if (res.rows.length > 0) return res.rows[0].id;
-
-    const anyAsset = await executor.query<any>(
-      `SELECT id FROM accounts WHERE company_id = $1 AND is_active = true AND is_postable = true AND account_type = 'asset' ORDER BY code ASC LIMIT 1`,
-      [companyId]
-    );
-    if (anyAsset.rows.length > 0) return anyAsset.rows[0].id;
-
-    throw new ValidationError('يرجى ضبط حساب العملاء / الذمم المدينة (AR) في إعدادات الشركة قبل ترحيل التحصيلات');
+    // One resolver for every sales posting path: the configured account, then the conventional
+    // 1200 / عملاء account, then refuse. It never picks an arbitrary asset account.
+    return resolveArAccountId(companyId, executor, 'التحصيلات');
   }
 
   async postCollection(companyId: string, id: string, actorUserId?: string): Promise<SalesCollection> {

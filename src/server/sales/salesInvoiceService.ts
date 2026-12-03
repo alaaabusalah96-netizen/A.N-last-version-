@@ -5,6 +5,7 @@ import {
 } from './salesInvoiceRepository.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
+import { resolveArAccountId } from '../accounting/arAccountResolver.js';
 import { resolveCogsAndInventoryAccounts } from '../accounting/cogsAccounts.js';
 import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
@@ -247,35 +248,9 @@ export class SalesInvoiceService {
   }
 
   private async resolveArAccount(companyId: string, executor: DbExecutor): Promise<string> {
-    const settingsRes = await executor.query<any>(
-      `SELECT accounts_receivable_account_id as "arAccountId" FROM company_settings WHERE company_id = $1`,
-      [companyId]
-    );
-    if (settingsRes.rows[0]?.arAccountId) {
-      return settingsRes.rows[0].arAccountId;
-    }
-
-    // Fallback: look for postable AR account (code 1200 or asset account named عملاء / مدينون)
-    const sql = `
-      SELECT id FROM accounts
-      WHERE company_id = $1 AND is_active = true AND is_postable = true
-        AND (code = '1200' OR (account_type = 'asset' AND (name_ar LIKE '%عملاء%' OR name_ar LIKE '%مدين%')))
-      ORDER BY code ASC
-      LIMIT 1
-    `;
-    const res = await executor.query<any>(sql, [companyId]);
-    if (res.rows.length > 0) {
-      return res.rows[0].id;
-    }
-
-    // General fallback: first active postable asset account
-    const anyAsset = await executor.query<any>(
-      `SELECT id FROM accounts WHERE company_id = $1 AND is_active = true AND is_postable = true AND account_type = 'asset' ORDER BY code ASC LIMIT 1`,
-      [companyId]
-    );
-    if (anyAsset.rows.length > 0) return anyAsset.rows[0].id;
-
-    throw new ValidationError('يرجى ضبط حساب العملاء / الذمم المدينة (AR) في إعدادات الشركة قبل ترحيل الفواتير');
+    // One resolver for every sales posting path: the configured account, then the conventional
+    // 1200 / عملاء account, then refuse. It never picks an arbitrary asset account.
+    return resolveArAccountId(companyId, executor, 'الفواتير');
   }
 
   private async resolveRevenueAccount(companyId: string, executor: DbExecutor): Promise<string> {
@@ -462,6 +437,9 @@ export class SalesInvoiceService {
       // no COGS. Every item in this schema is a stock item, so a direct invoice must leave through a
       // delivery note: create and post it inside this transaction, then link the invoice lines to it.
       // The COGS block below then runs unchanged.
+      // The delivery this invoice actually leaves through: the one it was created with, or the one
+      // created below inside this transaction. One variable, so the COGS guard cannot miss it.
+      let autoDeliveryId: string | null = null;
       const directLines = invoice.lines.filter((l: any) => !l.deliveryLineId);
       if (directLines.length > 0) {
         let warehouseId = (invoice as any).warehouseId || '';
@@ -497,6 +475,7 @@ export class SalesInvoiceService {
           tx
         );
         const postedNote = await this.deliveryService.postDelivery(companyId, note.id, actorUserId, tx);
+        autoDeliveryId = note.id;
         // Revenue is recognised when the goods leave, not when the paper is dated: the auto note is
         // stamped with the posting day, so a backdated direct invoice must carry the same date on its
         // journal entry. Without this the ledger said December 1 while the stock left on December 3.
@@ -669,11 +648,12 @@ export class SalesInvoiceService {
       // A delivery now books its own COGS on the day the goods leave. When it has done so the
       // invoice must not book the same cost again; a delivery posted before migration 130 has no
       // entry yet, so the invoice still books it here exactly once and stamps the delivery.
+      const effectiveDeliveryId: string | null = invoice.deliveryId ?? autoDeliveryId;
       let deliveryCogsEntryId: string | null = null;
-      if (invoice.deliveryId) {
+      if (effectiveDeliveryId) {
         const dRes = await tx.query<{ cogsJournalEntryId: string | null }>(
           `SELECT cogs_journal_entry_id as "cogsJournalEntryId" FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
-          [companyId, invoice.deliveryId]
+          [companyId, effectiveDeliveryId]
         );
         deliveryCogsEntryId = dRes.rows[0]?.cogsJournalEntryId ?? null;
       }
@@ -781,7 +761,9 @@ export class SalesInvoiceService {
               alloc.valuationMovementId,
               alloc.qty,
               alloc.cogsCostStr,
-              postedJe.id,
+              // The entry that actually carries this link's cost: the delivery's COGS entry when the
+              // delivery booked it, otherwise this invoice's entry.
+              deliveryCogsEntryId ?? postedJe.id,
             ]
           );
         }
@@ -815,10 +797,10 @@ export class SalesInvoiceService {
         { executor: tx }
       );
 
-      if (totalCogsUnits > 0n && cogsAccounts && invoice.deliveryId && !deliveryCogsEntryId) {
+      if (totalCogsUnits > 0n && cogsAccounts && effectiveDeliveryId && !deliveryCogsEntryId) {
         await tx.query(
           `UPDATE sales_delivery_notes SET cogs_journal_entry_id = $1 WHERE company_id = $2 AND id = $3`,
-          [postedJe.id, companyId, invoice.deliveryId]
+          [postedJe.id, companyId, effectiveDeliveryId]
         );
       }
 
@@ -886,7 +868,7 @@ export class SalesInvoiceService {
       );
 
       const linksRes = await tx.query<any>(
-        `SELECT id, invoice_id, invoice_line_id, delivery_line_id, invoiced_qty, cogs_amount
+        `SELECT id, invoice_id, invoice_line_id, delivery_line_id, invoiced_qty, cogs_amount, journal_entry_id
          FROM inv_sales_cogs_links
          WHERE company_id = $1 AND invoice_id = $2
          FOR UPDATE`,
@@ -894,6 +876,14 @@ export class SalesInvoiceService {
       );
 
       for (const link of linksRes.rows) {
+        // Cancelling an invoice reverses revenue and AR only. The goods left the warehouse, so the
+        // delivery note keeps its cost: COGS reverses when the goods come back, not when the paper
+        // is cancelled. A reversal row is therefore written only for a link whose cost sits in the
+        // very entry being reversed here; writing one for delivery-side cost would claim a reversal
+        // that never happened, which is worse than writing nothing.
+        const cogsEntryId: string | null = link.journal_entry_id ?? null;
+        if (!cogsEntryId || cogsEntryId !== invoice.journalEntryId) continue;
+
         const existingRev = await tx.query<any>(
           `SELECT id FROM inv_sales_cogs_reversals WHERE company_id = $1 AND original_cogs_link_id = $2`,
           [companyId, link.id]

@@ -504,7 +504,11 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
   describe('ArAgingService', () => {
     it('classifies open invoices into 0-30, 31-60, and 61+ buckets and aggregates customer totals', async () => {
       const executor = {
-        query: vi.fn().mockResolvedValue({
+        query: vi.fn().mockImplementation((sql: string) => {
+          if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+            return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+          }
+          return Promise.resolve({
           rows: [
             {
               invoiceId: 'inv-1',
@@ -546,6 +550,7 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
               agingDays: 90,
             },
           ],
+          });
         }),
       } as any;
 

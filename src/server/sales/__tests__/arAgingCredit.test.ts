@@ -16,6 +16,9 @@ describe('ArAgingService — the party layer follows the ledger posting date, no
     const executor = {
       query: vi.fn().mockImplementation((sql: string) => {
         seen.push(sql);
+        if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+          return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+        }
         return Promise.resolve({ rows: [] });
       }),
     } as any;
@@ -34,7 +37,11 @@ describe('ArAgingService — the party layer follows the ledger posting date, no
 describe('ArAgingService — credit balances reconcile with the AR control account', () => {
   it('shows credit-only customers as negative and nets them into the grand total', async () => {
     const executor = {
-      query: vi.fn().mockResolvedValue({
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+          return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+        }
+        return Promise.resolve({
         rows: [
           {
             invoiceId: 'inv-1',
@@ -63,6 +70,7 @@ describe('ArAgingService — credit balances reconcile with the AR control accou
             agingDays: 20,
           },
         ],
+        });
       }),
     } as any;
 
@@ -93,7 +101,11 @@ describe('ArAgingService — credit balances reconcile with the AR control accou
 
   it('keeps the customer credit inside the aging buckets when the invoice still has an open part', async () => {
     const executor = {
-      query: vi.fn().mockResolvedValue({
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+          return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+        }
+        return Promise.resolve({
         rows: [
           {
             invoiceId: 'inv-3',
@@ -122,6 +134,7 @@ describe('ArAgingService — credit balances reconcile with the AR control accou
             agingDays: 31,
           },
         ],
+        });
       }),
     } as any;
 
@@ -152,6 +165,9 @@ describe('ArAgingService — the ledger chain is read through separate indexed j
     const executor = {
       query: vi.fn().mockImplementation((sql: string) => {
         seen.push(sql);
+        if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+          return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+        }
         return Promise.resolve({ rows: [] });
       }),
     } as any;

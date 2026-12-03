@@ -52,11 +52,20 @@ async function main() {
   const after = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT status, total_amount::text AS total FROM sales_invoices WHERE company_id = $1 AND id = $2', [cid, draft.id])).rows[0]);
   await check('P2: the invoice ends up posted once', after.status === 'posted', `status=${after.status}`);
 
+  // Derived: the delivery note books the cost (2 x 60 = 120) on the day the goods leave, so the
+  // invoice entry carries only AR debit = total and revenue credit = total, i.e. 2 lines.
   const ledger = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT COALESCE(SUM(l.debit),0)::text AS debit, count(*)::int AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE l.company_id = $1 AND l.entry_id = (SELECT journal_entry_id FROM sales_invoices WHERE company_id = $1 AND id = $2)', [cid, draft.id])).rows[0]);
-  await check('P3: the ledger holds exactly one set of invoice-entry lines (AR=total + COGS 2x60, 4 lines)', Number(ledger.debit) === Number(after.total) + 120 && ledger.n === 4, `debit=${ledger.debit} total=${after.total} lines=${ledger.n}`);
+  await check('P3: the invoice entry holds AR=total and revenue=total only (2 lines), cost lives on the delivery', Number(ledger.debit) === Number(after.total) && ledger.n === 2, `debit=${ledger.debit} total=${after.total} lines=${ledger.n}`);
 
   const entries = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT count(*)::int AS n FROM journal_entries WHERE company_id = $1', [cid])).rows[0].n);
-  await check('P4: only one journal entry document exists for the posting', Number(entries) === 2, `(1 GRN + 1 invoice posting) entries=${entries}`);
+  // Derived: three documents carry the movement - the GRN, the delivery note that books COGS for the
+  // 2 units, and the invoice. Before item 4 the invoice carried the cost, so this was 2.
+  await check('P4: exactly three journal entries exist for the posting', Number(entries) === 3, `(1 GRN + 1 delivery COGS + 1 invoice) entries=${entries}`);
+
+  // Derived invariant for the bug this pins: 2 units at cost 60 must reach COGS exactly once (120),
+  // not twice. Summed over the whole company so a second posting anywhere is caught.
+  const cogs = await withTenantTransaction(cid, async (tx) => (await tx.query<any>('SELECT COALESCE(SUM(l.debit),0)::text AS debit, COALESCE(SUM(l.credit),0)::text AS credit FROM journal_lines l JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id WHERE l.company_id = $1 AND a.code = $2', [cid, '5000'])).rows[0]);
+  await check('P5: cost of goods sold is posted exactly once (120 debit, 0 credit) for the direct invoice', Number(cogs.debit) === 120 && Number(cogs.credit) === 0, `cogs debit=${cogs.debit} credit=${cogs.credit}`);
 
   console.log('[verify:double-posting] done');
   await closeAllExecutors();

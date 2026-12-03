@@ -606,3 +606,121 @@ describe('closed period closing between the stock guard and the posting', () => 
   });
 
 });
+
+/**
+ * Item 4 moved the cost of goods sold onto the delivery note. A direct invoice creates and posts
+ * its own delivery inside the same transaction, and that delivery books COGS. The invoice must not
+ * book the same cost a second time, so the guard has to look at the delivery it just created and
+ * not only at the one it received on input.
+ */
+describe('a direct invoice whose auto delivery already booked COGS must not book it again', () => {
+  const ACCTS = [
+    { id: 'acc-ar', code: '1200', nameAr: 'عملاء', accountType: 'asset', isActive: true, isPostable: true },
+    { id: 'acc-rev', code: '4000', nameAr: 'إيراد', accountType: 'revenue', isActive: true, isPostable: true },
+    { id: 'acc-vat', code: '2200', nameAr: 'ضريبة', accountType: 'liability', isActive: true, isPostable: true },
+    { id: 'acc-cogs', code: '5100', nameAr: 'تكلفة', accountType: 'expense', isActive: true, isPostable: true },
+    { id: 'acc-inv', code: '1300', nameAr: 'مخزون', accountType: 'asset', isActive: true, isPostable: true },
+  ];
+
+  function buildDirectWithDeliveryCogs() {
+    const invoice = {
+      id: INV_ID,
+      companyId: COMP_ID,
+      customerId: CUST_ID,
+      customerNameAr: 'عميل',
+      status: 'draft',
+      invoiceDate: '2026-12-02',
+      deliveryId: null,
+      warehouseId: WH_ID,
+      subtotal: 100,
+      taxAmount: 14,
+      totalAmount: 114,
+      cogsPostedAt: null,
+      lines: [{ id: 'line-1', itemId: 'item-1', qty: 2, unitPrice: 50, deliveryLineId: null }],
+    };
+    const invoiceRepo = {
+      findByIdForUpdate: vi.fn().mockResolvedValue(invoice),
+      findById: vi.fn().mockResolvedValue(invoice),
+      linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
+      updateDraftTotals: vi.fn().mockResolvedValue(undefined),
+      markPosted: vi.fn().mockResolvedValue(undefined),
+    } as any;
+    const customerRepo = { findById: vi.fn().mockResolvedValue({ id: CUST_ID, isActive: true, creditLimit: 0, nameAr: 'عميل' }) } as any;
+    const journalRepo = { allocateSequenceNumber: vi.fn().mockResolvedValue('SINV-000001') } as any;
+    const journalService = {
+      createDraftEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+      postEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+    } as any;
+    const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
+    const deliveryService = {
+      createDelivery: vi.fn().mockResolvedValue({ id: 'dn-auto', lines: [{ id: 'dl-1', itemId: 'item-1' }] }),
+      postDelivery: vi.fn().mockResolvedValue({ id: 'dn-auto', status: 'posted', lines: [{ id: 'dl-1', itemId: 'item-1' }] }),
+    } as any;
+    const tx = hoisted.tx;
+    tx.query.mockReset();
+    tx.query.mockImplementation(async (sql: string, params?: any[]) => {
+      // The auto delivery books its own COGS entry, so it comes back stamped.
+      if (/FROM sales_delivery_notes/.test(sql)) {
+        return { rows: [{ delivery_date: '2026-12-02', status: 'posted', customer_id: CUST_ID, cogsJournalEntryId: 'je-dn-1' }] };
+      }
+      if (/FROM company_settings/.test(sql)) {
+        return {
+          rows: [
+            {
+              arAccountId: 'acc-ar',
+              revAccountId: 'acc-rev',
+              taxAccountId: 'acc-vat',
+              salesTaxAccountId: 'acc-vat',
+              vatAccountId: 'acc-vat',
+              cogsAccountId: 'acc-cogs',
+              inventoryAccountId: 'acc-inv',
+            },
+          ],
+        };
+      }
+      if (/FROM accounts/.test(sql)) {
+        if (/id = \$2/.test(sql)) {
+          const wanted = params?.[1];
+          const row = ACCTS.find((a) => a.id === wanted);
+          return { rows: row ? [row] : [] };
+        }
+        return { rows: ACCTS };
+      }
+      if (/FROM inv_items/.test(sql)) return { rows: [{ id: 'item-1', code: 'IT-1', is_active: true }] };
+      if (/FROM sales_delivery_lines dl/.test(sql)) {
+        return {
+          rows: [
+            {
+              id: 'dl-1',
+              qty: '2',
+              unit_cost: '30',
+              frozen_total_cost: '60',
+              valuation_movement_id: 'vm-1',
+              dl_item_id: 'item-1',
+              dn_customer_id: CUST_ID,
+              dn_status: 'posted',
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+    const service = new SalesInvoiceService(invoiceRepo, customerRepo, journalRepo, journalService, auditService, deliveryService);
+    return { service, journalService, deliveryService };
+  }
+
+  it('books AR, revenue and VAT only, and leaves the cost on the delivery entry', async () => {
+    const { service, journalService, deliveryService } = buildDirectWithDeliveryCogs();
+    await service.postInvoice(COMP_ID, INV_ID, 'actor-1');
+
+    expect(deliveryService.postDelivery).toHaveBeenCalledTimes(1);
+    expect(journalService.createDraftEntry).toHaveBeenCalledTimes(1);
+    const lines = journalService.createDraftEntry.mock.calls[0][1].lines as Array<{ accountId: string; debit: number; credit: number }>;
+    expect(lines.filter((l) => l.accountId === 'acc-cogs')).toHaveLength(0);
+    expect(lines.filter((l) => l.accountId === 'acc-inv')).toHaveLength(0);
+    expect(lines).toHaveLength(3);
+    const debit = lines.reduce((s, l) => s + Number(l.debit), 0);
+    const credit = lines.reduce((s, l) => s + Number(l.credit), 0);
+    expect(debit).toBeCloseTo(credit, 2);
+  });
+});

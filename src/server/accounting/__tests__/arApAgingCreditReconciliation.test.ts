@@ -87,7 +87,14 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     ]),
   } as any;
 
-  const mockTx = { query: vi.fn().mockResolvedValue({ rows: [] }) } as any;
+  const mockTx = {
+    query: vi.fn().mockImplementation((sql: string) => {
+      if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+        return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+      }
+      return Promise.resolve({ rows: [] });
+    }),
+  } as any;
 
   it('reports AR and AP credits separately and nets them into the totals', async () => {
     const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
@@ -584,6 +591,9 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
     const executor = {
       query: vi.fn().mockImplementation((sql: string) => {
         captured.push(String(sql));
+        if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+          return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+        }
         return Promise.resolve({ rows: [] });
       }),
     } as any;
@@ -594,7 +604,10 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
   const paramsOf = async (asOfDate?: string) => {
     const captured: unknown[][] = [];
     const executor = {
-      query: vi.fn().mockImplementation((_sql: string, params?: unknown[]) => {
+      query: vi.fn().mockImplementation((sql: string, params?: unknown[]) => {
+        if (/accounts_receivable_account_id as "arAccountId"/.test(sql)) {
+          return Promise.resolve({ rows: [{ arAccountId: 'acc-ar' }] });
+        }
         captured.push(params || []);
         return Promise.resolve({ rows: [] });
       }),
@@ -611,7 +624,7 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
 
   it('binds exactly the parameters the statement uses (RED: a dropped $2 left the array longer than the SQL)', async () => {
     const params = await paramsOf('2026-11-30');
-    expect(params).toEqual([COMP_ID, '2026-11-30']);
+    expect(params).toEqual([COMP_ID, '2026-11-30', 'acc-ar']);
   });
 
   it('applies the cut-off to the AR lines of the invoice chain (م2 replaces the per-document date filter)', async () => {

@@ -3,6 +3,7 @@ import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js'
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { ArAgingReport, ArAgingItem, ArCustomerAgingSummary } from './salesTypes.js';
 import { ValidationError } from '../http/errors.js';
+import { resolveArAccountId } from '../accounting/arAccountResolver.js';
 import { resolveCompanyToday, toCalendarDate } from '../lib/calendarDate.js';
 
 export class ArAgingService {
@@ -10,6 +11,9 @@ export class ArAgingService {
     if (!companyId) throw new ValidationError('companyId is required');
 
     const run = async (executor: DbExecutor) => {
+      // Refuse before reading anything when receivables cannot be identified: a zero report reads as
+      // "nothing is owed", which is a wrong answer, not an empty one.
+      const arAccountId = await resolveArAccountId(companyId, executor, 'تقرير أعمار الذمم');
       const companyToday = await resolveCompanyToday(companyId, executor);
       // تاريخ القطع المشترك: كل مبلغ بيتقيّد بتاريخ ترحيل قيده (entry_date) مش تاريخ المستند.
       // غياب التاريخ = تاريخ الشركة النهاردة، مش «بلا حد».
@@ -21,12 +25,11 @@ export class ArAgingService {
       // disappearing from the party layer.
       const sql = `
         WITH ar_acct AS (
-          SELECT COALESCE(
-            (SELECT accounts_receivable_account_id FROM company_settings WHERE company_id = $1),
-            (SELECT id FROM accounts WHERE company_id = $1 AND is_active = true AND is_postable = true
-               AND (code = '1200' OR (account_type = 'asset' AND (name_ar LIKE '%عملاء%' OR name_ar LIKE '%مدين%')))
-             ORDER BY code ASC LIMIT 1)
-          ) AS id
+          -- Resolved once, in code, by the same resolver every sales posting path uses: the configured
+          -- account, then the conventional 1200 / عملاء account, then refuse. Resolving it here with a
+          -- COALESCE made a missing account NULL, every join miss, and the report quietly show zero
+          -- receivables with nothing on screen explaining why.
+          SELECT $3::uuid AS id
         ), ledger_lines AS (
           -- The invoice's ledger chain is three separate joins, not one three-way OR: the posting
           -- itself, the entry it reverses, and the entry that reverses it. Each arm can use
@@ -153,7 +156,7 @@ export class ArAgingService {
         ORDER BY "agingDays" DESC, "invoiceDate" ASC
       `;
 
-      const res = await executor.query<any>(sql, [companyId, cutOff]);
+      const res = await executor.query<any>(sql, [companyId, cutOff, arAccountId]);
 
       const items: ArAgingItem[] = [];
       const customerMap = new Map<string, ArCustomerAgingSummary>();

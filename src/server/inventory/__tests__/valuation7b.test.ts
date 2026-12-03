@@ -1260,7 +1260,7 @@ describe('Package 7B — PPV, MA Purchase Returns, Sales Returns, Reconciliation
           if (sql.includes('FROM inv_sales_cogs_links')) {
             return {
               rows: [
-                { id: 'link-1', invoice_id: 'inv-1', invoice_line_id: 'invl-1', delivery_line_id: 'dell-1', invoiced_qty: '5.0000', cogs_amount: '150.00' },
+                { id: 'link-1', invoice_id: 'inv-1', invoice_line_id: 'invl-1', delivery_line_id: 'dell-1', invoiced_qty: '5.0000', cogs_amount: '150.00', journal_entry_id: 'je-orig-1' },
               ],
             };
           }
