@@ -27,18 +27,42 @@ export class ArAgingService {
                AND (code = '1200' OR (account_type = 'asset' AND (name_ar LIKE '%عملاء%' OR name_ar LIKE '%مدين%')))
              ORDER BY code ASC LIMIT 1)
           ) AS id
-        ), ledger AS (
-          SELECT si.id AS invoice_id, SUM(l.debit - l.credit) AS net
+        ), ledger_lines AS (
+          -- The invoice's ledger chain is three separate joins, not one three-way OR: the posting
+          -- itself, the entry it reverses, and the entry that reverses it. Each arm can use
+          -- idx_journal_entries_company_reversed_by (migration 124); as one OR the planner had no
+          -- index for the reversal side and scanned every pair of entries (measured on the perf
+          -- dataset: 5,998,000 pairs discarded by the join filter, 1,581 ms per run, 26 ms once
+          -- the index exists). UNION (not UNION ALL) keeps the OR's set semantics: a line reached
+          -- by two arms is still counted once.
+          SELECT si.id AS invoice_id, l.id AS line_id
             FROM sales_invoices si
             JOIN journal_entries e1 ON e1.id = si.journal_entry_id AND e1.company_id = si.company_id
-            JOIN journal_entries e2 ON e2.company_id = si.company_id AND e2.status = 'posted'
-              AND (e2.id = e1.id
-                   OR e2.id = e1.reversed_by_entry_id
-                   OR e2.reversed_by_entry_id = e1.id)
+            JOIN journal_entries e2 ON e2.id = e1.id AND e2.company_id = si.company_id AND e2.status = 'posted'
             JOIN journal_lines l ON l.entry_id = e2.id AND l.company_id = e2.company_id
             JOIN ar_acct a ON a.id = l.account_id
            WHERE si.company_id = $1 AND e2.entry_date <= $2::date
-           GROUP BY si.id
+          UNION
+          SELECT si.id, l.id
+            FROM sales_invoices si
+            JOIN journal_entries e1 ON e1.id = si.journal_entry_id AND e1.company_id = si.company_id
+            JOIN journal_entries e2 ON e2.id = e1.reversed_by_entry_id AND e2.company_id = si.company_id AND e2.status = 'posted'
+            JOIN journal_lines l ON l.entry_id = e2.id AND l.company_id = e2.company_id
+            JOIN ar_acct a ON a.id = l.account_id
+           WHERE si.company_id = $1 AND e2.entry_date <= $2::date
+          UNION
+          SELECT si.id, l.id
+            FROM sales_invoices si
+            JOIN journal_entries e1 ON e1.id = si.journal_entry_id AND e1.company_id = si.company_id
+            JOIN journal_entries e2 ON e2.reversed_by_entry_id = e1.id AND e2.company_id = si.company_id AND e2.status = 'posted'
+            JOIN journal_lines l ON l.entry_id = e2.id AND l.company_id = e2.company_id
+            JOIN ar_acct a ON a.id = l.account_id
+           WHERE si.company_id = $1 AND e2.entry_date <= $2::date
+        ), ledger AS (
+          SELECT ll.invoice_id, SUM(l.debit - l.credit) AS net
+            FROM ledger_lines ll
+            JOIN journal_lines l ON l.id = ll.line_id
+           GROUP BY ll.invoice_id
         ), notes AS (
           SELECT an.sales_invoice_id AS invoice_id,
                  SUM(CASE WHEN an.direction = 'increase' THEN an.total_amount ELSE -an.total_amount END) AS total

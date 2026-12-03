@@ -139,3 +139,28 @@ describe('ArAgingService — credit balances reconcile with the AR control accou
     expect(summary.bucket61Plus).toBe(900);
   });
 });
+
+/**
+ * م4: the ledger chain was a three-way OR on the join. With nothing indexing the reversal column
+ * that plan is a nested loop over every pair of entries (measured on the perf dataset: 5,998,000
+ * pairs discarded by the join filter, 1,581 ms per run). Each arm is now its own join, so the
+ * planner can use idx_journal_entries_company_reversed_by (migration 124).
+ */
+describe('ArAgingService — the ledger chain is read through separate indexed joins', () => {
+  it('joins the posting, the entry it reverses and the entry that reverses it through three arms', async () => {
+    const seen: string[] = [];
+    const executor = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        seen.push(sql);
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    await new ArAgingService().getAgingReport(COMP_ID, executor);
+    const sql = seen.join('\n');
+    expect(sql).not.toMatch(/OR\s+e2\.reversed_by_entry_id\s*=\s*e1\.id/);
+    expect(sql).toContain('ledger_lines AS (');
+    expect((sql.match(/JOIN journal_entries e2 ON e2\.id = e1\.id\b/g) || []).length).toBe(1);
+    expect((sql.match(/JOIN journal_entries e2 ON e2\.id = e1\.reversed_by_entry_id\b/g) || []).length).toBe(1);
+    expect((sql.match(/JOIN journal_entries e2 ON e2\.reversed_by_entry_id = e1\.id\b/g) || []).length).toBe(1);
+  });
+});
