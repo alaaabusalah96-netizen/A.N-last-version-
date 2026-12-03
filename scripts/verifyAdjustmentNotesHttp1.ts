@@ -1,4 +1,5 @@
 import { Server } from 'http';
+// Re-run marker: identical logic, comment only (CI rerun of the same battery after run #421 failed at the battery step).
 import pg from 'pg';
 import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
