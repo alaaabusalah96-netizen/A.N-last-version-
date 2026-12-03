@@ -485,6 +485,11 @@
     "reason": "Per-company sales return lines linked to original invoice and delivery lines"
   },
   {
+    "table": "adjustment_notes",
+    "scope": "tenant",
+    "reason": "Per-company invoice adjustment notes (increase or decrease) linked to an original sales or supplier invoice; posted notes are immutable"
+  },
+  {
     "table": "purch_price_variance_exceptions",
     "scope": "tenant",
     "reason": "Per-company purchasing price variance exception requests and approvals"
