@@ -1936,7 +1936,10 @@ export class InventoryValuationService {
             const clamped = -curTotalUnits;
             const diff = actualDelta - clamped;
             actualDelta = clamped;
-            remainingAllocationUnits += diff; // reduces negative or shifts difference to consumed
+            // The clamped part never reached the warehouse, so it cannot stay in the remaining (inventory)
+            // bucket: take it out of remaining and put it in consumed (COGS), so the two buckets still add
+            // back to totalVarianceUnits exactly.
+            remainingAllocationUnits -= diff;
             consumedAllocationUnits += diff;
           }
           const nextTotalUnits = curTotalUnits + actualDelta;

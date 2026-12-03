@@ -167,7 +167,7 @@ async function run() {
     const postedInvoiceId = (
       await seedClient.query(
         `INSERT INTO sales_invoices (company_id, customer_id, invoice_no, invoice_date, status, subtotal, tax_amount, total_amount)
-         VALUES ($1, $2, 'SINV-ADJ-1', $3, 'posted', 1000.00, 0.00, 1000.00) RETURNING id`,
+         VALUES ($1, $2, 'SINV-ADJ-1', $3, 'posted', 1000.00, 140.00, 1140.00) RETURNING id`,
         [comp.id, customerId, todayStr]
       )
     ).rows[0].id;
@@ -263,8 +263,8 @@ async function run() {
         companyId: comp.id,
         direction: 'decrease',
         invoiceId: postedInvoiceId,
-        netAmount: 900,
-        taxAmount: 0,
+        netAmount: 950,
+        taxAmount: 133,
         reason: 'محاولة تجاوز قيمة الفاتورة',
         noteDate: todayStr,
       }),
@@ -319,7 +319,7 @@ async function run() {
         direction: 'increase',
         invoiceId: postedInvoiceId,
         netAmount: 50,
-        taxAmount: 0,
+        taxAmount: 7,
         reason: 'إشعار بتاريخ قديم',
         noteDate: '2020-01-01',
       }),
