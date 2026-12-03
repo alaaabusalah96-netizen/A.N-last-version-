@@ -26,6 +26,10 @@ export interface OriginalInvoiceInfo {
   total: number;
   alreadyAdjustedDown: number;
   alreadyAdjustedUp: number;
+  /** Net (pre-tax) total of the original document, when the document carries a tax detail. */
+  netTotal?: number;
+  /** Tax total of the original document; null when the document stores no tax detail at all. */
+  taxTotal?: number | null;
 }
 
 export type GuardResult = { ok: true } | { ok: false; code: string; message: string };
@@ -53,6 +57,31 @@ export function validateAdjustmentNote(input: AdjustmentNoteInput, invoice: Orig
   const total = round2(input.netAmount + input.taxAmount);
   if (!(input.netAmount >= 0) || !(input.taxAmount >= 0) || !(total > 0)) {
     return fail('AMOUNT_INVALID', 'قيمة الإشعار يجب أن تكون أكبر من صفر');
+  }
+  // The note's tax is not a free figure: it has to follow the tax the original document actually
+  // carried, otherwise the adjustment moves VAT that was never invoiced (or omits VAT that was).
+  if (invoice.taxTotal !== null && invoice.taxTotal !== undefined) {
+    const invoiceNet = Number(invoice.netTotal ?? 0);
+    const invoiceTax = Number(invoice.taxTotal ?? 0);
+    if (invoiceTax <= 0 || invoiceNet <= 0) {
+      if (round2(input.taxAmount) !== 0) {
+        return fail(
+          'TAX_NOT_ON_ORIGINAL',
+          `الفاتورة الأصلية بدون ضريبة، فلا يمكن أن يحمل الإشعار ضريبة (${round2(input.taxAmount).toFixed(2)}). اجعل ضريبة الإشعار صفرًا`
+        );
+      }
+    } else {
+      const rate = invoiceTax / invoiceNet;
+      const expected = round2(input.netAmount * rate);
+      if (Math.abs(round2(input.taxAmount) - expected) > 0.02) {
+        return fail(
+          'TAX_MISMATCH',
+          `ضريبة الإشعار (${round2(input.taxAmount).toFixed(2)}) لا تطابق نسبة ضريبة الفاتورة الأصلية `
+            + `(${round2(invoiceTax).toFixed(2)} على ${round2(invoiceNet).toFixed(2)}): `
+            + `المتوقع ${expected.toFixed(2)}. صحّح قيمة الضريبة قبل الحفظ`
+        );
+      }
+    }
   }
   const used = input.direction === 'decrease' ? invoice.alreadyAdjustedDown : invoice.alreadyAdjustedUp;
   if (round2(used + total) > round2(invoice.total)) {

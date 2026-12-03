@@ -33,3 +33,31 @@ describe('adjustment note guards (EG e-invoice naming: increase = اشعار ا�
     expect(adjustmentNoteLabelAr('decrease')).toBe('إشعار خصم');
   });
 });
+
+describe('adjustment note tax follows the original invoice tax', () => {
+  // The original invoice carried 14% VAT (140 on 1000).
+  const taxedInv = { ...inv, netTotal: 1000, taxTotal: 140 };
+
+  it('accepts a note whose tax matches the original invoice rate', () => {
+    expect(validateAdjustmentNote(base, taxedInv)).toEqual({ ok: true });
+  });
+  it('accepts a note whose tax is within the 0.02 rounding tolerance', () => {
+    expect(validateAdjustmentNote({ ...base, taxAmount: 14.01 }, taxedInv)).toEqual({ ok: true });
+  });
+  it('rejects a note whose tax does not match the original invoice rate', () => {
+    const r = validateAdjustmentNote({ ...base, taxAmount: 5 }, taxedInv);
+    expect(r.ok === false && r.code).toBe('TAX_MISMATCH');
+  });
+  it('rejects a note carrying tax when the original invoice carried none', () => {
+    const r = validateAdjustmentNote(base, { ...inv, netTotal: 1000, taxTotal: 0 });
+    expect(r.ok === false && r.code).toBe('TAX_NOT_ON_ORIGINAL');
+  });
+  it('accepts a zero-tax note on a zero-tax original invoice', () => {
+    expect(validateAdjustmentNote({ ...base, taxAmount: 0 }, { ...inv, netTotal: 1000, taxTotal: 0 })).toEqual({ ok: true });
+  });
+  it('skips the tax check when the original document stores no tax detail', () => {
+    // Supplier documents have no tax detail at all (taxTotal null), so no rate can be enforced.
+    expect(validateAdjustmentNote(base, { ...inv, taxTotal: null })).toEqual({ ok: true });
+    expect(validateAdjustmentNote(base, inv)).toEqual({ ok: true });
+  });
+});

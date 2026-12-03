@@ -82,7 +82,8 @@ export class AdjustmentNoteService {
   ): Promise<LoadedInvoice | null> {
     if (partyType === 'customer') {
       const res = await tx.query<any>(
-        `SELECT id, status, customer_id, invoice_no, invoice_date::text AS invoice_date, total_amount::text AS total
+        `SELECT id, status, customer_id, invoice_no, invoice_date::text AS invoice_date, total_amount::text AS total,
+                subtotal::text AS net_total, tax_amount::text AS tax_total
            FROM sales_invoices
           WHERE company_id = $1 AND id = $2
           FOR UPDATE`,
@@ -99,6 +100,10 @@ export class AdjustmentNoteService {
           total: Number(row.total ?? 0),
           alreadyAdjustedDown: 0,
           alreadyAdjustedUp: 0,
+          netTotal: row.net_total === null || row.net_total === undefined ? undefined : Number(row.net_total),
+          // tax_amount is NOT NULL on sales_invoices, so a real row always carries a number; a row that
+          // does not (older shape, test double) is treated as "no tax detail" rather than as zero tax.
+          taxTotal: row.tax_total === null || row.tax_total === undefined ? null : Number(row.tax_total),
         },
         invoiceNo: row.invoice_no || null,
         invoiceDate: row.invoice_date || null,
@@ -127,6 +132,9 @@ export class AdjustmentNoteService {
         total: Number(row.total ?? 0),
         alreadyAdjustedDown: 0,
         alreadyAdjustedUp: 0,
+        // A supplier invoice in this schema stores quantity and unit cost only: it has no tax detail
+        // to link to, so the note's tax is not checked against it (null = no detail).
+        taxTotal: null,
       },
       invoiceNo: row.invoice_no || null,
       invoiceDate: row.invoice_date || null,
