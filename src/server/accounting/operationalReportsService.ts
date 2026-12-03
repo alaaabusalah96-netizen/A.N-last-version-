@@ -526,9 +526,9 @@ export class OperationalReportsService {
           table: 'adjustment_notes',
           type: 'إشعارات تسوية (إضافة/خصم)',
           ref: 'note_no',
-          party: 'FALSE',
-          dateSql: 'NULL::date',
-          invoiceSql: 'NULL::uuid',
+          party: 'TRUE',
+          dateSql: 't.note_date',
+          invoiceSql: "CASE WHEN t.party_type = 'customer' THEN t.sales_invoice_id ELSE t.supplier_invoice_id END",
         },
         { table: 'purch_supplier_invoices', type: 'فواتير موردين', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
         {

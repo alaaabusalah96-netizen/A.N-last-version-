@@ -39,6 +39,14 @@ export class ArAgingService {
             JOIN ar_acct a ON a.id = l.account_id
            WHERE si.company_id = $1 AND e2.entry_date <= $2::date
            GROUP BY si.id
+        ), notes AS (
+          SELECT an.sales_invoice_id AS invoice_id,
+                 SUM(CASE WHEN an.direction = 'increase' THEN an.total_amount ELSE -an.total_amount END) AS total
+            FROM adjustment_notes an
+            JOIN journal_entries ne ON ne.id = an.journal_entry_id AND ne.company_id = $1
+           WHERE an.company_id = $1 AND an.status = 'posted' AND an.party_type = 'customer'
+             AND ne.entry_date <= $2::date
+           GROUP BY an.sales_invoice_id
         )
         SELECT 
           i.id as "invoiceId",
@@ -51,7 +59,7 @@ export class ArAgingService {
           i.total_amount as "invoiceTotal",
           COALESCE(col.total, 0) as "collectedAmount",
           COALESCE(ret.total, 0) as "returnedAmount",
-          ROUND((led.net - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
+          ROUND((led.net + COALESCE(n.total, 0) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
           GREATEST(0, ($2::date - COALESCE(i.due_date, i.invoice_date)))::int as "agingDays"
         FROM sales_invoices i
         INNER JOIN sales_customers c ON c.id = i.customer_id AND c.company_id = i.company_id
@@ -72,9 +80,10 @@ export class ArAgingService {
             AND se.id IS NOT NULL AND se.entry_date <= $2::date
           GROUP BY sr.invoice_id
         ) ret ON ret.invoice_id = i.id
+        LEFT JOIN notes n ON n.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted'
           AND led.net IS NOT NULL
-          AND ROUND((led.net - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
+          AND ROUND((led.net + COALESCE(n.total, 0) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
         UNION ALL
         SELECT
           sr.id as "invoiceId",
@@ -95,6 +104,27 @@ export class ArAgingService {
         LEFT JOIN ledger led ON led.invoice_id = sr.invoice_id
         WHERE sr.company_id = $1 AND sr.status = 'posted'
           AND se.entry_date <= $2::date
+          AND led.invoice_id IS NULL
+        UNION ALL
+        SELECT
+          an.id as "invoiceId",
+          an.note_no as "invoiceNo",
+          an.note_date::text as "invoiceDate",
+          NULL::text as "dueDate",
+          an.customer_id as "customerId",
+          c.code as "customerCode",
+          c.name_ar as "customerNameAr",
+          an.total_amount as "invoiceTotal",
+          0 as "collectedAmount",
+          0 as "returnedAmount",
+          ROUND((CASE WHEN an.direction = 'increase' THEN an.total_amount ELSE -an.total_amount END)::numeric, 2) as "remainingOpenAmount",
+          GREATEST(0, ($2::date - an.note_date))::int as "agingDays"
+        FROM adjustment_notes an
+        INNER JOIN sales_customers c ON c.id = an.customer_id AND c.company_id = an.company_id
+        LEFT JOIN journal_entries ne ON ne.id = an.journal_entry_id AND ne.company_id = $1
+        LEFT JOIN ledger led ON led.invoice_id = an.sales_invoice_id
+        WHERE an.company_id = $1 AND an.status = 'posted' AND an.party_type = 'customer'
+          AND ne.entry_date <= $2::date
           AND led.invoice_id IS NULL
         ORDER BY "agingDays" DESC, "invoiceDate" ASC
       `;

@@ -638,6 +638,19 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
     expect(sql).toMatch(/ROUND\(\(0 - sr\.total_amount\)::numeric, 2\) as "remainingOpenAmount"/i);
   });
 
+  it('adds a posted customer note to its invoice row and gives an unlinked note its own row (RED before م3)', async () => {
+    const sql = await sqlOf('2026-11-30');
+    expect(sql).toMatch(/notes AS \(/i);
+    expect(sql).toMatch(/CASE WHEN an\.direction = 'increase' THEN an\.total_amount ELSE -an\.total_amount END/i);
+    expect(sql).toMatch(/FROM adjustment_notes an/i);
+  });
+
+  it('classifies a customer adjustment note as a party document linked to its invoice (RED before م3)', () => {
+    const src = readFileSync(new URL('../operationalReportsService.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/table: 'adjustment_notes'[\s\S]{0,220}party: 'TRUE'/);
+    expect(src).toMatch(/CASE WHEN t\.party_type = 'customer' THEN t\.sales_invoice_id/);
+  });
+
   it('drops the NULL-entry branch for collections and returns (RED before م1)', async () => {
     const sql = await sqlOf('2026-11-30');
     expect(sql).toMatch(/WHERE ae\.id IS NOT NULL AND ae\.entry_date <= \$2::date/i);
