@@ -11,7 +11,31 @@ export class ArAgingService {
 
     const run = async (executor: DbExecutor) => {
       const companyToday = await resolveCompanyToday(companyId, executor);
+      // The party layer follows the LEDGER, not the document dates: an invoice's balance is what its
+      // posted entries on the customer control account say (the posting and, when it was cancelled, the
+      // entry that reverses it), minus the posted collections and returns allocated to it. A reversed
+      // invoice therefore nets to zero and a return left on it shows as a real credit row instead of
+      // disappearing from the party layer.
       const sql = `
+        WITH ar_acct AS (
+          SELECT COALESCE(
+            (SELECT accounts_receivable_account_id FROM company_settings WHERE company_id = $1),
+            (SELECT id FROM accounts WHERE company_id = $1 AND is_active = true AND is_postable = true
+               AND (code = '1200' OR (account_type = 'asset' AND (name_ar LIKE '%عملاء%' OR name_ar LIKE '%مدين%')))
+             ORDER BY code ASC LIMIT 1)
+          ) AS id
+        ), ledger AS (
+          SELECT si.id AS invoice_id, SUM(l.debit - l.credit) AS net
+            FROM sales_invoices si
+            JOIN journal_entries e2 ON e2.company_id = si.company_id AND e2.status = 'posted'
+              AND (e2.id = si.journal_entry_id
+                   OR e2.reversed_by_entry_id = si.journal_entry_id
+                   OR si.journal_entry_id = e2.reversed_by_entry_id)
+            JOIN journal_lines l ON l.entry_id = e2.id AND l.company_id = e2.company_id
+            JOIN ar_acct a ON a.id = l.account_id
+           WHERE si.company_id = $1
+           GROUP BY si.id
+        )
         SELECT 
           i.id as "invoiceId",
           i.invoice_no as "invoiceNo",
@@ -23,10 +47,11 @@ export class ArAgingService {
           i.total_amount as "invoiceTotal",
           COALESCE(col.total, 0) as "collectedAmount",
           COALESCE(ret.total, 0) as "returnedAmount",
-          ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
+          ROUND((COALESCE(led.net, i.total_amount) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) as "remainingOpenAmount",
           GREATEST(0, ($2::date - COALESCE(i.due_date, i.invoice_date)))::int as "agingDays"
         FROM sales_invoices i
         INNER JOIN sales_customers c ON c.id = i.customer_id AND c.company_id = i.company_id
+        LEFT JOIN ledger led ON led.invoice_id = i.id
         LEFT JOIN (
           SELECT invoice_id, SUM(amount) as total
           FROM ${POSTED_COLLECTION_ALLOCATIONS_SQL} alloc
@@ -39,7 +64,7 @@ export class ArAgingService {
           GROUP BY invoice_id
         ) ret ON ret.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted'
-          AND ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
+          AND ROUND((COALESCE(led.net, i.total_amount) - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
         ORDER BY "agingDays" DESC, i.invoice_date ASC
       `;
 

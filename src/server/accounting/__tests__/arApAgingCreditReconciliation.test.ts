@@ -209,66 +209,40 @@ describe('OperationalReportsService — aging summary reconciles with the contro
    * the components, so the two cancel instead of leaving an unexplained gap. A reversal with no invoice
    * behind it must stay visible as its own named component.
    */
-  it('cancels a reversed invoice against its reversal and keeps an orphan reversal visible', async () => {
-    const reversalRows = [
-      { reversal_entry_id: 'rev-1', net: '-1140.00', invoice_id: 'ar-reversed', invoice_no: 'SINV-000025' },
-      { reversal_entry_id: 'rev-2', net: '-777.77', invoice_id: null, invoice_no: null },
-    ];
+  it('has no separate reversal layer: a reversed invoice is netted inside the party layer', async () => {
     const tx = {
       query: vi.fn().mockImplementation((sql: string) => {
-        if (sql.includes('is_future = TRUE')) return Promise.resolve({ rows: [] });
-        if (sql.includes('WITH doc AS'))
+        if (sql.includes('GROUP BY account_id, code, doc_type, is_reversal'))
           return Promise.resolve({
             rows: [
-              { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
-              { account_id: 'acc-ar', code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-66864.00', refs: ['COL-000001'], has_party: true },
-              { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
-              { account_id: 'acc-ar', code: '1200', type: 'عكوس', entry_count: 2, net: '-1917.77', refs: [], has_party: false },
+              { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true, code_debit: '76622.37', code_credit: '0' },
+              { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true, code_debit: '0', code_credit: '6880.37' },
             ],
           });
-        if (sql.includes('reversed_by_entry_id'))
-          return Promise.resolve({ rows: sql.includes('sales_invoices') ? reversalRows : [] });
         if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
-        if (sql.includes('GROUP BY a.code') && sql.includes('2100'))
-          return Promise.resolve({
-            rows: [
-              { account_id: 'acc-ar', code: '1200', debit: '76622.37', credit: '75662.14' },
-              { account_id: 'acc-ap', code: '2100', debit: '0.00', credit: '0.00' },
-            ],
-          });
         return Promise.resolve({ rows: [] });
       }),
     } as any;
-
-    const arWithReversedInvoice = {
+    const arNet = {
       getAgingReport: vi.fn().mockResolvedValue({
         items: [
           { invoiceId: 'ar-1', customerId: 'c1', remainingOpenAmount: 4468, bucket: '0-30' },
-          { invoiceId: 'ar-reversed', customerId: 'c2', remainingOpenAmount: 1140, bucket: '0-30' },
+          { invoiceId: 'ar-reversed', customerId: 'c2', remainingOpenAmount: -1140, bucket: 'credit' },
         ],
         customerSummaries: [
           { customerId: 'c1', customerCode: 'C1', customerNameAr: 'عميل مدين', invoiceCount: 1, totalOpenAmount: 4468, creditBalance: 0, netBalance: 4468, bucket0To30: 4468, bucket31To60: 0, bucket61Plus: 0 },
-          { customerId: 'c2', customerCode: 'C2', customerNameAr: 'عميل معكوس', invoiceCount: 1, totalOpenAmount: 1140, creditBalance: 0, netBalance: 1140, bucket0To30: 1140, bucket31To60: 0, bucket61Plus: 0 },
+          { customerId: 'c2', customerCode: 'C2', customerNameAr: 'عميل دائن', invoiceCount: 1, totalOpenAmount: 0, creditBalance: 1140, netBalance: -1140, bucket0To30: 0, bucket31To60: 0, bucket61Plus: 0 },
         ],
-        grandTotalOpen: 5608, grandTotal0To30: 5608, grandTotal31To60: 0, grandTotal61Plus: 0,
-        grandTotalCredit: 0, grandTotalNet: 5608,
+        grandTotalOpen: 4468, grandTotal0To30: 4468, grandTotal31To60: 0, grandTotal61Plus: 0,
+        grandTotalCredit: 1140, grandTotalNet: 3328,
       }),
     } as any;
-    const svc = new OperationalReportsService(cashRepo, bankRepo, arWithReversedInvoice, apService);
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arNet, apService);
     const aging = await svc.getArApAgingSummary(COMP_ID, tx);
 
-    // The reversal of SINV-000025 cancels its 1,140.00, so only the orphan reversal stays as a component.
-    expect(aging.ar.reversedInvoiceCount).toBe(1);
-    expect(aging.ar.components.map((c) => c.label)).toEqual(['عكوس بدون فاتورة مقابلة']);
-    expect(aging.ar.components[0].amount).toBe('-777.77');
-    expect(JSON.stringify(aging.ar.components)).not.toContain('فروق أخرى');
-    // Party layer drops the reversed invoice's 1,140.00: 5,608.00 - 1,140.00 = 4,468.00.
-    expect(aging.ar.reversedOpenAmount).toBe('1140.00');
-    expect(aging.ar.equation.partyNet).toBe('4468.00');
-    // 1,738.00 party-document ledger net (after the matched 1,140.00 reversal) against 4,468.00 open.
-    expect(aging.ar.unexplained).toBe('-2730.00');
-    expect(aging.ar.equation.holds).toBe(false);
-    expect(aging.ar.equation.holds).toBe(aging.ar.reconciles);
+    expect(aging.ar.reversedInvoiceCount).toBe(0);
+    expect(aging.ar.reversedOpenAmount).toBe('0.00');
+    expect(aging.ar.equation.partyNet).toBe('3328.00');
   });
 
   /**
@@ -278,37 +252,23 @@ describe('OperationalReportsService — aging summary reconciles with the contro
    * SINV-000025 (1,140.00, dated 2027-01-15) plus SRTN-000014 (1,140.00) plus its manual reversal
    * used to leave 2,280.00 of phantom movement on 1200. With the chain excluded the residual is zero.
    */
-  it('keeps BIG-HOLD01 control equal to the ledger and names the future chain as its own component', async () => {
-    const futureChainTypes = [
-      { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 25, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+  it('keeps BIG-HOLD01 control equal to the ledger with the cut-off chain inside the party rows', async () => {
+    const types = [
+      { account_id: 'acc-ar', code: '1200', type: 'فواتير مبيعات', entry_count: 26, net: '16358.37', refs: ['SINV-000003'], has_party: true },
       { account_id: 'acc-ar', code: '1200', type: 'تحصيلات من العملاء', entry_count: 4, net: '-6600.00', refs: ['COL-000004'], has_party: true },
-      { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 15, net: '-5740.37', refs: ['SRTN-000016'], has_party: true },
+      { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 16, net: '-6880.37', refs: ['SRTN-000016'], has_party: true },
       { account_id: 'acc-ar', code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: false },
-      { account_id: 'acc-ar', code: '1200', type: 'عكوس', entry_count: 4, net: '-60264.00', refs: [], has_party: false },
-      { account_id: 'acc-ar', code: '1200', type: 'إشعارات تسوية', entry_count: 2, net: '5.00', refs: ['ADJN-000001'], has_party: false },
-    ];
-    // SINV-000025 (1,140.00, dated 2027-01-15) + its manual reversal + SRTN-000014 allocated to it.
-    const futureRows = [
-      { account_id: 'acc-ar', type: 'فواتير مبيعات', ref: 'SINV-000025', invoice_id: 'inv-25', entry_count: 1, net: '1140.00' },
-      { account_id: 'acc-ar', type: 'عكوس', ref: null, invoice_id: null, entry_count: 1, net: '-1140.00' },
-      { account_id: 'acc-ar', type: 'مرتجعات مبيعات', ref: 'SRTN-000014', invoice_id: 'inv-25', entry_count: 1, net: '-1140.00' },
-    ];
-    const matchedReversals = [
-      { reversal_entry_id: 'rev-3', net: '-60000.00', invoice_id: 'inv-3', invoice_no: 'SINV-000003' },
-      { reversal_entry_id: 'rev-5', net: '-100.00', invoice_id: 'inv-5', invoice_no: 'SINV-000005' },
-      { reversal_entry_id: 'rev-11', net: '-50.00', invoice_id: 'inv-11', invoice_no: 'SINV-000011' },
-      { reversal_entry_id: 'rev-12', net: '-114.00', invoice_id: 'inv-12', invoice_no: 'SINV-000012' },
+      { account_id: 'acc-ar', code: '1200', type: 'إشعارات تسوية (إضافة/خصم)', entry_count: 2, net: '5.00', refs: ['ADJN-000001'], has_party: false },
     ];
     const tx = {
       query: vi.fn().mockImplementation((sql: string) => {
-        if (sql.includes('is_future = TRUE')) return Promise.resolve({ rows: futureRows });
-        if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: futureChainTypes });
-        if (sql.includes('reversed_by_entry_id'))
-          return Promise.resolve({ rows: sql.includes('sales_invoices') ? matchedReversals : [] });
+        if (sql.includes('GROUP BY account_id, code, doc_type, is_reversal')) return Promise.resolve({ rows: types });
         if (sql.includes('FROM accounts WHERE company_id')) return Promise.resolve({ rows: ACCOUNTS });
         return Promise.resolve({ rows: [] });
       }),
     } as any;
+    // The cut-off chain is posted on 2026-12-02, so its return leaves the invoice at -1,140.00: a normal
+    // credit row for that customer, not an artificial component.
     const arBigHold = {
       getAgingReport: vi.fn().mockResolvedValue({
         items: [
@@ -318,42 +278,36 @@ describe('OperationalReportsService — aging summary reconciles with the contro
           { invoiceId: 'ar-7', customerId: 'c1', remainingOpenAmount: 114, bucket: '61+' },
           { invoiceId: 'ar-8', customerId: 'c1', remainingOpenAmount: 114, bucket: '61+' },
           { invoiceId: 'ar-27', customerId: 'c2', remainingOpenAmount: 50, bucket: '0-30' },
+          { invoiceId: 'inv-25', customerId: 'c3', remainingOpenAmount: -1140, bucket: 'credit' },
         ],
         customerSummaries: [
           { customerId: 'c1', customerCode: 'CUST-BIG-001', customerNameAr: 'شركة كبيرة - عميل النور للتجارة', invoiceCount: 5, totalOpenAmount: 3968, creditBalance: 0, netBalance: 3968, bucket0To30: 0, bucket31To60: 0, bucket61Plus: 3968 },
           { customerId: 'c2', customerCode: 'CUST-BIG-AGING', customerNameAr: 'شركة كبيرة - عميل أعمار ديون', invoiceCount: 1, totalOpenAmount: 50, creditBalance: 0, netBalance: 50, bucket0To30: 50, bucket31To60: 0, bucket61Plus: 0 },
+          { customerId: 'c3', customerCode: 'CUT-OFF', customerNameAr: 'عميل cut-off', invoiceCount: 1, totalOpenAmount: 0, creditBalance: 1140, netBalance: -1140, bucket0To30: 0, bucket31To60: 0, bucket61Plus: 0 },
         ],
         grandTotalOpen: 4018,
         grandTotal0To30: 50,
         grandTotal31To60: 0,
         grandTotal61Plus: 3968,
-        grandTotalCredit: 0,
-        grandTotalNet: 4018,
+        grandTotalCredit: 1140,
+        grandTotalNet: 2878,
       }),
     } as any;
     const svc = new OperationalReportsService(cashRepo, bankRepo, arBigHold, apService);
     const aging = await svc.getArApAgingSummary(COMP_ID, tx);
 
-    // The control is every posted line on 1200: the non-future lines (3,245.23, including the two
-    // adjustment notes) plus the -1,140.00 future chain = 2,105.23, exactly the ledger's 1200 net.
+    // 1200 ledger: 16,358.37 (invoices net of their reversals) - 6,600.00 - 6,880.37 - 777.77 + 5.00 = 2,105.23
     expect(aging.ar.controlNet).toBe('2105.23');
-    expect(aging.ar.equation.partyNet).toBe('4018.00');
-    expect(aging.ar.components.map((c) => c.label)).toEqual([
-      'سندات قبض',
-      'إشعارات تسوية',
-      'مستندات بتاريخ مستقبلي (خارج الأعمار)',
-    ]);
-    expect(aging.ar.components[1].amount).toBe('5.00');
-    expect(aging.ar.components[2].amount).toBe('-1140.00');
-    expect(aging.ar.components[2].references).toEqual(['SINV-000025', 'SRTN-000014']);
+    // Party rows: 4,018.00 open - 1,140.00 credit = 2,878.00
+    expect(aging.ar.equation.partyNet).toBe('2878.00');
+    expect(aging.ar.components.map((c) => c.label)).toEqual(['سندات قبض', 'إشعارات تسوية (إضافة/خصم)']);
     expect(aging.ar.equation).toEqual({
       controlNet: '2105.23',
-      partyNet: '4018.00',
-      componentsTotal: '-1912.77',
+      partyNet: '2878.00',
+      componentsTotal: '-772.77',
       unexplained: '0.00',
       holds: true,
     });
-    expect(aging.ar.reconciles).toBe(true);
   });
 
   /**
@@ -363,7 +317,7 @@ describe('OperationalReportsService — aging summary reconciles with the contro
    * future-dated document stays out of the control while its reversal and its return stay in, which
    * is exactly the 2,280.00 of phantom movement BIG-HOLD01 showed on 1200.
    */
-  it('reads the control account from the ledger itself and only classifies the future-dated chain', async () => {
+  it('reads the control account from the ledger with no date filter at all', async () => {
     const seen: string[] = [];
     const tx = {
       query: vi.fn().mockImplementation((sql: string) => {
@@ -380,20 +334,13 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     await svc.getArApAgingSummary(COMP_ID, tx);
 
     const all = seen.join('\n');
-    const typeQuery = seen.find((q) => q.includes('is_future = FALSE')) || '';
-    const futureQuery = seen.find((q) => q.includes('is_future = TRUE')) || '';
-    expect(typeQuery).toContain('doc_date');
-    expect(typeQuery).toContain('orig.reversed_by_entry_id');
-    expect(typeQuery).toContain('GREATEST(e.entry_date');
-    // The control IS the ledger: no posted line is ever removed from it by a date filter.
-    expect(all).not.toContain('eff_date <= CURRENT_DATE');
-    expect(typeQuery).not.toContain('WHERE eff_date');
-    // The effective date still classifies: a future chain is named on the screen instead of dropped.
-    expect(all).toContain('> CURRENT_DATE) AS is_future');
-    expect(futureQuery).toContain('invoice_id');
-    expect(typeQuery).toContain('(t.invoice_date)::date AS doc_date');
-    expect(typeQuery).toContain('GREATEST(t.return_date, inv.invoice_date)');
-    expect(typeQuery).toContain('GREATEST(t.collection_date, inv.invoice_date)');
+    const typeQuery = seen.find((q) => q.includes('GROUP BY account_id, code, doc_type, is_reversal')) || '';
+    // The control is the ledger on the POSTING date of each entry: no document-date arithmetic at all.
+    expect(all).not.toContain('eff_date');
+    expect(all).not.toContain('is_future');
+    expect(typeQuery).not.toContain('GREATEST(e.entry_date');
+    expect(typeQuery).toContain('e.entry_date AS entry_date');
+    expect(typeQuery).toContain('a.id = ANY($2::uuid[])');
   });
 
   /**

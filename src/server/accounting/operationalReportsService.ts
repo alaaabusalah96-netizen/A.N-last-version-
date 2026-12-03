@@ -570,18 +570,19 @@ export class OperationalReportsService {
                   l.entry_id AS entry_id,
                   l.debit AS debit,
                   l.credit AS credit,
-                  d.type AS doc_type,
-                  d.ref AS ref,
-                  d.invoice_id AS invoice_id,
-                  COALESCE(d.has_party, FALSE) AS has_party,
+                  COALESCE(d_self.type, d_orig.type) AS doc_type,
+                  COALESCE(d_self.ref, d_orig.ref) AS ref,
+                  COALESCE(d_self.invoice_id, d_orig.invoice_id) AS invoice_id,
+                  COALESCE(d_self.has_party, d_orig.has_party, FALSE) AS has_party,
                   a.id::text AS account_id,
                   EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal,
-                  (GREATEST(e.entry_date, COALESCE(d.doc_date, e.entry_date), COALESCE(orig.entry_date, e.entry_date)) > CURRENT_DATE) AS is_future
+                  e.entry_date AS entry_date
              FROM journal_lines l
              JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
              JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
-             LEFT JOIN doc_one d ON d.je_id = l.entry_id
              LEFT JOIN journal_entries orig ON orig.reversed_by_entry_id = e.id AND orig.company_id = e.company_id
+             LEFT JOIN doc_one d_self ON d_self.je_id = l.entry_id
+             LEFT JOIN doc_one d_orig ON d_orig.je_id = orig.id
             WHERE a.company_id = $1 AND a.id = ANY($2::uuid[])
          )`;
 
@@ -609,7 +610,6 @@ export class OperationalReportsService {
                   (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
                   COALESCE(BOOL_OR(has_party), FALSE) AS has_party
              FROM ctl_all
-            WHERE is_future = FALSE
             GROUP BY account_id, code, doc_type, is_reversal
          )
          SELECT t.account_id,
@@ -624,29 +624,6 @@ export class OperationalReportsService {
            FROM totals t
            LEFT JOIN agg a ON a.account_id = t.account_id
           ORDER BY t.account_id, a.type`,
-        [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
-      );
-
-      // Future-dated lines per document. They stay in the control and are named on the screen, so a
-      // document dated after today can never pull the control away from the ledger again.
-      const futureRes = await tx.query<{
-        account_id: string;
-        type: string;
-        ref: string | null;
-        invoice_id: string | null;
-        entry_count: number;
-        net: string;
-      }>(
-        `WITH ${docCte}
-         SELECT account_id,
-                COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
-                ref,
-                invoice_id,
-                COUNT(DISTINCT entry_id)::int AS entry_count,
-                COALESCE(SUM(debit - credit), 0)::text AS net
-           FROM ctl_all
-          WHERE is_future = TRUE
-          GROUP BY account_id, doc_type, is_reversal, ref, invoice_id`,
         [companyId, [arAccountId, apAccountId].filter((x) => x !== '')]
       );
 
@@ -682,53 +659,12 @@ export class OperationalReportsService {
       // The party layer is the invoice/supplier layer. Components are the ledger types with no party
       // document behind them, each named. `unexplained` is whatever is still missing after that; it is
       // never written into a component and never rounded away, so a non-zero value shows up as FAIL.
-      // A future-dated line is named only when the party layer cannot show it: a future invoice that still
-      // carries an open balance IS a party row, so its lines stay there and are never counted twice.
-      // Every line therefore lands in exactly one place: a party row, a named component, or unexplained.
-      const partyInvoiceIds = (accountId: string): Set<string> => {
-        const ids = new Set<string>();
-        if (accountId === arControlAccount.accountId) for (const i of arReport.items) ids.add(i.invoiceId);
-        if (accountId === apControlAccount.accountId) for (const i of apOpenOnly) ids.add(i.invoiceId);
-        return ids;
-      };
-      const futureTotals = (accountId: string, sign: number) => {
-        const ids = partyInvoiceIds(accountId);
-        let all = BigInt(0);
-        let named = BigInt(0);
-        let count = 0;
-        const refs: string[] = [];
-        for (const r of futureRes.rows) {
-          if (r.account_id !== accountId) continue;
-          const units = toMinorUnits(r.net, 2) * BigInt(sign);
-          all += units;
-          if (r.invoice_id !== null && ids.has(r.invoice_id)) continue;
-          named += units;
-          count += Number(r.entry_count) || 0;
-          if (r.ref) refs.push(r.ref);
-        }
-        return { all, named, count, refs: refs.slice(0, 3) };
-      };
-
-      const buildControl = (
-        accountId: string,
-        sign: number,
-        partyUnits: bigint,
-        future: { all: bigint; named: bigint; count: number; refs: string[] }
-      ) => {
+      const buildControl = (accountId: string, sign: number, partyUnits: bigint) => {
         const ledgerTypes = typesOf(accountId, sign);
         const partyLedgerUnits = sumTypes(ledgerTypes.filter((t) => t.hasParty));
         const components = ledgerTypes.filter((t) => !t.hasParty);
-        if (future.count > 0 || future.named !== BigInt(0)) {
-          components.push({
-            label: 'مستندات بتاريخ مستقبلي (خارج الأعمار)',
-            entryCount: future.count,
-            amount: fromMinorUnits(future.named, 2),
-            references: future.refs,
-            hasParty: false,
-          });
-        }
         const componentsUnits = sumTypes(components);
-        const controlUnits = sumTypes(ledgerTypes) + future.all;
+        const controlUnits = sumTypes(ledgerTypes);
         // `unexplained` is the residual of the equation, never a number chosen to close it:
         //   unexplained = controlNet - partyNet - componentsTotal
         // The equation is therefore an identity; `holds` and `reconciles` are the SAME flag and
@@ -838,14 +774,22 @@ export class OperationalReportsService {
         };
       };
 
-      const arFuture = futureTotals(arControlAccount.accountId, 1);
-      const apFuture = futureTotals(apControlAccount.accountId, -1);
-      const arControl = buildControl(arControlAccount.accountId, 1, arNetUnits, arFuture);
-      const apControl = buildControl(apControlAccount.accountId, -1, apNetUnits, apFuture);
-      const arReversals = await reversalRows('sales_invoices', 'invoice_no', arControlAccount.accountId);
-      const apReversals = await reversalRows('purch_supplier_invoices', 'invoice_no', apControlAccount.accountId);
-      const arAdjusted = applyReversals(arControl, arReversals, arReport.items, arNetUnits, 1);
-      const apAdjusted = applyReversals(apControl, apReversals, apOpenOnly, apNetUnits, -1);
+      const arControl = buildControl(arControlAccount.accountId, 1, arNetUnits);
+      const apControl = buildControl(apControlAccount.accountId, -1, apNetUnits);
+      // A reversed document is already netted inside the party layer (its posting and the entry that
+      // reverses it both sit on the control account), so there is no separate reversal layer any more.
+      const arAdjusted = {
+        ...arControl,
+        reversedInvoiceIds: new Set<string>(),
+        reversedInvoiceCount: 0,
+        reversedOpenAmount: '0.00',
+      };
+      const apAdjusted = {
+        ...apControl,
+        reversedInvoiceIds: new Set<string>(),
+        reversedInvoiceCount: 0,
+        reversedOpenAmount: '0.00',
+      };
       const round2 = (n: number) => Math.round(n * 100) / 100;
       const arReversedInvoiceIds = arAdjusted.reversedInvoiceIds;
       const arReversedByCustomer = new Map<string, { open: number; b030: number; b3160: number; b61: number }>();

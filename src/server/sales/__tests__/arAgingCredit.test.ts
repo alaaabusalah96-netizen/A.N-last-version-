@@ -10,6 +10,23 @@ const CUST_CREDIT = '33333333-3333-4333-8333-333333333333';
  * whose posted balance is a credit (fully collected invoice later fully returned) has to appear
  * with a negative balance instead of being dropped by a `remaining > 0` filter.
  */
+describe('ArAgingService — the party layer follows the ledger posting date, not the document date', () => {
+  it('nets a reversed invoice and its return into the invoice balance instead of dropping the row', async () => {
+    const seen: string[] = [];
+    const executor = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        seen.push(sql);
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    await new ArAgingService().getAgingReport(COMP_ID, executor);
+    const sql = seen.join('\n');
+    expect(sql).toContain('ledger AS (');
+    expect(sql).toContain('e2.reversed_by_entry_id = si.journal_entry_id');
+    expect(sql).toContain('COALESCE(led.net, i.total_amount)');
+  });
+});
+
 describe('ArAgingService — credit balances reconcile with the AR control account', () => {
   it('shows credit-only customers as negative and nets them into the grand total', async () => {
     const executor = {
