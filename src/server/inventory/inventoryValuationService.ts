@@ -8,6 +8,48 @@ import { defaultStockRepository, StockRepository } from './stockRepository.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
 import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
 import { splitCreditNoteAmount } from './creditNoteSplit.js';
+
+/**
+ * ── Costing method registry ───────────────────────────────────────────────────
+ *
+ * The engine used to branch on `method === 'FIFO'` and treat every other value
+ * as perpetual moving average, so an unregistered method silently costed as
+ * moving average. Methods are registered here, once, and every path resolves
+ * the method through `getCostingStrategy`, which throws for anything unknown.
+ */
+export interface CostingStrategy {
+  readonly method: CostingMethod;
+  /** Arabic label used in errors and audit metadata. */
+  readonly labelAr: string;
+}
+
+const costingStrategies = new Map<string, CostingStrategy>();
+
+export function registerCostingStrategy(strategy: CostingStrategy): void {
+  costingStrategies.set(strategy.method, strategy);
+}
+
+export function getCostingStrategy(method: string | null | undefined): CostingStrategy {
+  const found = method ? costingStrategies.get(method) : undefined;
+  if (!found) {
+    throw new ValidationError(
+      `طريقة التكلفة (${method ?? 'غير محددة'}) غير مسجّلة في محرك التقييم. الطرق المتاحة: ${
+        Array.from(costingStrategies.keys()).join('، ') || 'لا يوجد'
+      }.`
+    );
+  }
+  return found;
+}
+
+export function listRegisteredCostingMethods(): string[] {
+  return Array.from(costingStrategies.keys());
+}
+
+/** ── FIFO strategy ── layers and allocations (registered, arithmetic unchanged) */
+registerCostingStrategy({ method: 'FIFO', labelAr: 'الوارد أولاً صادر أولاً' });
+
+/** ── Perpetual moving average strategy ── pool and slices (registered, arithmetic unchanged) */
+registerCostingStrategy({ method: 'PERPETUAL_MOVING_AVERAGE', labelAr: 'المتوسط المتحرك الدوري' });
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
 import {
@@ -354,6 +396,10 @@ export class InventoryValuationService {
         'الصنف غير مرتبط بملف تكلفة. اربطه بملف تكلفة (الوارد أولاً صادر أولاً أو المتوسط المتحرك) من تبويب «تقييم المخزون والتكلفة» قبل أي حركة مخزون.'
       );
     }
+    // Every path resolves the method through here, so an unregistered method is
+    // refused once, for every movement type, instead of silently costing as
+    // moving average.
+    getCostingStrategy(assignment.costingMethod);
     return { method: assignment.costingMethod, profileId: assignment.profileId };
   }
 

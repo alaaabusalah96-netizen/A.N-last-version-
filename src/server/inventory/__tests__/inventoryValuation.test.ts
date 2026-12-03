@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { InventoryValuationService } from '../inventoryValuationService.js';
+import {
+  InventoryValuationService,
+  getCostingStrategy,
+  listRegisteredCostingMethods,
+  registerCostingStrategy,
+} from '../inventoryValuationService.js';
 import {
   CostingMethod,
   CostLayer,
@@ -358,5 +363,85 @@ describe('Phase 1 — Core Inventory Valuation Engine Invariants', () => {
         )
       ).rejects.toThrow(/رصيد مخزني غير كافٍ/);
     });
+  });
+});
+
+describe('Costing method registry — an unregistered method is refused on every path', () => {
+  const makeService = () => {
+    const stores = createInMemoryStores();
+    stores.profiles.set('prof-x', { id: 'prof-x', name: 'X', costingMethod: 'STANDARD_COST' as any, isActive: true });
+    stores.assignments.set('comp-1::item-x', { profileId: 'prof-x', costingMethod: 'STANDARD_COST' as any });
+    const warehouseRepo: any = { findById: vi.fn(async (_c: string, id: string) => ({ id, code: id, nameAr: id, isActive: true })) };
+    const itemRepo: any = { findById: vi.fn(async (_c: string, id: string) => ({ id, code: id, nameAr: id, uom: 'unit', isActive: true })) };
+    const auditService: any = { record: vi.fn(async () => {}) };
+    const fakeTx: any = { query: vi.fn(async () => ({ rows: [] })) };
+    const service = new InventoryValuationService(stores.valuationRepo, warehouseRepo, itemRepo, auditService, stores.stockRepo);
+    return { stores, service, fakeTx };
+  };
+
+  it('rejects a method that is not registered instead of falling back', () => {
+    expect(() => getCostingStrategy('STANDARD_COST')).toThrow(/غير مسجّلة/);
+    expect(() => getCostingStrategy(null)).toThrow(/غير مسجّلة/);
+  });
+
+  it('returns the registered strategy for a known method', () => {
+    registerCostingStrategy({ method: 'FIFO', labelAr: 'الوارد أولاً صادر أولاً' });
+    expect(getCostingStrategy('FIFO').method).toBe('FIFO');
+    expect(listRegisteredCostingMethods()).toContain('FIFO');
+    expect(listRegisteredCostingMethods()).toContain('PERPETUAL_MOVING_AVERAGE');
+  });
+
+  it('rejects a receipt for an item whose method is not registered', async () => {
+    const { service, fakeTx } = makeService();
+    await expect(
+      service.processReceipt(
+        'comp-1',
+        { warehouseId: 'wh-1', itemId: 'item-x', qty: 10, unitCost: 50, sourceType: 'GRN', sourceId: 'g-x' },
+        'u1',
+        fakeTx
+      )
+    ).rejects.toThrow(/غير مسجّلة/);
+  });
+
+  it('rejects an issue, a transfer and a purchase return for an unregistered method', async () => {
+    const { stores, service, fakeTx } = makeService();
+    // Stock so the negative-stock guard cannot fire before the method guard.
+    stores.stockBalances.set('comp-1::wh-1::item-x', { companyId: 'comp-1', warehouseId: 'wh-1', itemId: 'item-x', qty: 5 });
+    stores.valBalances.set('comp-1::wh-1::item-x', {
+      companyId: 'comp-1',
+      warehouseId: 'wh-1',
+      itemId: 'item-x',
+      quantity: 5,
+      totalCost: 250,
+      unitCost: 50,
+      updatedAt: new Date().toISOString(),
+    });
+
+    await expect(
+      service.processIssue(
+        'comp-1',
+        { warehouseId: 'wh-1', itemId: 'item-x', qty: 1, sourceType: 'SALES_DELIVERY', sourceId: 'd-x' },
+        'u1',
+        fakeTx
+      )
+    ).rejects.toThrow(/غير مسجّلة/);
+
+    await expect(
+      service.processTransfer(
+        'comp-1',
+        { sourceWarehouseId: 'wh-1', destWarehouseId: 'wh-2', itemId: 'item-x', qty: 1, sourceId: 'tr-x' },
+        'u1',
+        fakeTx
+      )
+    ).rejects.toThrow(/غير مسجّلة/);
+
+    await expect(
+      service.resolveAndIssuePurchaseReturn(
+        'comp-1',
+        { grnId: 'g-x', grnLineId: 'gl-x', grnQty: 10, grnUnitCost: 50, warehouseId: 'wh-1', itemId: 'item-x', returnId: 'pr-x', returnLineId: 'prl-x', qty: 1 },
+        'u1',
+        fakeTx
+      )
+    ).rejects.toThrow(/غير مسجّلة/);
   });
 });

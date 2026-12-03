@@ -9,7 +9,7 @@ const WAREHOUSE = '33333333-3333-4333-8333-333333333333';
 const GRN = '44444444-4444-4444-8444-444444444444';
 const GRN_LINE = '44444444-4444-4444-8444-444444444445';
 
-function buildService(opts: { method: 'FIFO' | 'WAC'; layerRemaining: string[]; onHand?: string }) {
+function buildService(opts: { method: 'FIFO' | 'PERPETUAL_MOVING_AVERAGE'; layerRemaining: string[]; onHand?: string }) {
   const repo: any = {
     getItemAssignment: vi.fn().mockResolvedValue({ itemId: ITEM, profileId: 'p1', costingMethod: opts.method }),
     findLayersByOriginLineForUpdate: vi.fn().mockResolvedValue(
@@ -52,7 +52,7 @@ describe('credit note price reduction: reading how much of the invoiced quantity
   });
 
   it('uses the warehouse on-hand quantity for a pooled costing method', async () => {
-    const { svc, repo, tx } = buildService({ method: 'WAC', layerRemaining: [], onHand: '4.0000' });
+    const { svc, repo, tx } = buildService({ method: 'PERPETUAL_MOVING_AVERAGE', layerRemaining: [], onHand: '4.0000' });
     const split = await svc.allocateCreditNotePriceReduction(COMPANY, INVOICE, 20000n, tx);
     expect(split.inventoryAmount).toBe('80.00');
     expect(split.cogsAmount).toBe('120.00');
@@ -60,14 +60,14 @@ describe('credit note price reduction: reading how much of the invoiced quantity
   });
 
   it('never claims more remaining quantity than was invoiced on the line', async () => {
-    const { svc, tx } = buildService({ method: 'WAC', layerRemaining: [], onHand: '25.0000' });
+    const { svc, tx } = buildService({ method: 'PERPETUAL_MOVING_AVERAGE', layerRemaining: [], onHand: '25.0000' });
     const split = await svc.allocateCreditNotePriceReduction(COMPANY, INVOICE, 20000n, tx);
     expect(split.inventoryAmount).toBe('200.00');
     expect(split.cogsAmount).toBe('0.00');
   });
 
   it('sends everything to COGS when nothing is left on hand', async () => {
-    const { svc, tx } = buildService({ method: 'WAC', layerRemaining: [], onHand: '0.0000' });
+    const { svc, tx } = buildService({ method: 'PERPETUAL_MOVING_AVERAGE', layerRemaining: [], onHand: '0.0000' });
     const split = await svc.allocateCreditNotePriceReduction(COMPANY, INVOICE, 20000n, tx);
     expect(split.inventoryAmount).toBe('0.00');
     expect(split.cogsAmount).toBe('200.00');
