@@ -22,7 +22,7 @@ describe('ArAgingService — the party layer follows the ledger posting date, no
     await new ArAgingService().getAgingReport(COMP_ID, executor);
     const sql = seen.join('\n');
     expect(sql).toContain('ledger AS (');
-    expect(sql).toContain('e2.reversed_by_entry_id = si.journal_entry_id');
+    expect(sql).toContain('e2.id = e1.reversed_by_entry_id');
     expect(sql).toContain('COALESCE(led.net, i.total_amount)');
   });
 });
