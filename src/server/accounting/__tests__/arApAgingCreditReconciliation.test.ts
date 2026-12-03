@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { creditNotedSql } from '../../purchasing/paymentAllocationSql.js';
 import { computeApOpenAmounts } from '../../purchasing/apOpenItemsService.js';
 import { OperationalReportsService } from '../operationalReportsService.js';
+import { ArAgingService } from '../../sales/arAgingService.js';
 
 vi.mock('../glMappingService.js', () => ({
   defaultGlMappingService: {
@@ -566,5 +567,46 @@ describe('AP/AR — حركات بتاريخ مستند بعد تاريخ الق�
   it('الشاشة بتعرض القسم باسمه «حركات بتاريخ مستند بعد تاريخ القطع»', () => {
     expect(panelSrc.includes('حركات بتاريخ مستند بعد تاريخ القطع')).toBe(true);
     expect(panelSrc.includes('docs-after-cutoff')).toBe(true);
+  });
+});
+
+/**
+ * م1 (advisor plan, 2026-12-03): one cut-off date on the posting date (entry_date) across the three
+ * layers, and every amount takes its own journal entry's date, never its document date.
+ *  - the invoice row must be inside the cut-off by its own posting date (the COALESCE fallback to
+ *    i.total_amount made an out-of-window invoice count at full value);
+ *  - a collection or return with no posted entry is not part of any cut-off;
+ *  - aging days are measured from the cut-off, not from today.
+ */
+describe('م1 — the AR aging uses one cut-off on the posting date in every layer', () => {
+  const sqlOf = async (asOfDate?: string) => {
+    const captured: string[] = [];
+    const executor = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        captured.push(String(sql));
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    await new ArAgingService().getAgingReport(COMP_ID, executor, asOfDate);
+    return captured.join('\n');
+  };
+
+  it('filters the invoice row by its own posting date (RED before م1)', async () => {
+    const sql = await sqlOf('2026-11-30');
+    expect(sql).toMatch(/MIN\(e1\.entry_date\) AS orig_entry_date/i);
+    expect(sql).toMatch(/led\.orig_entry_date IS NOT NULL AND led\.orig_entry_date <= \$3::date/i);
+  });
+
+  it('drops the NULL-entry branch for collections and returns (RED before م1)', async () => {
+    const sql = await sqlOf('2026-11-30');
+    expect(sql).toMatch(/WHERE ae\.id IS NOT NULL AND ae\.entry_date <= \$3::date/i);
+    expect(sql).toMatch(/AND se\.id IS NOT NULL AND se\.entry_date <= \$3::date/i);
+    expect(sql).not.toMatch(/ae\.id IS NULL/);
+    expect(sql).not.toMatch(/se\.id IS NULL/);
+  });
+
+  it('measures aging days from the cut-off, not from today (RED before م1)', async () => {
+    const sql = await sqlOf('2026-11-30');
+    expect(sql).toMatch(/GREATEST\(0, \(\$3::date - COALESCE\(i\.due_date, i\.invoice_date\)\)\)/i);
   });
 });
