@@ -337,3 +337,4 @@ export class JournalRepository {
 }
 
 export const defaultJournalRepository = new JournalRepository();
+

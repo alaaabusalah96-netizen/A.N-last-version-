@@ -946,3 +946,4 @@ describe('Defect 5210 — a manual receipt must not credit a profit-and-loss acc
     ).rejects.toThrow(/أرباح\/خسائر/);
   });
 });
+
