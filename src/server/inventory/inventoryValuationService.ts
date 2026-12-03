@@ -7,6 +7,7 @@ import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { defaultStockRepository, StockRepository } from './stockRepository.js';
 import { defaultCompanySettingsRepository, CompanySettingsRepository } from '../org/companySettingsRepository.js';
 import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
+import { splitCreditNoteAmount } from './creditNoteSplit.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
 import {
@@ -2356,6 +2357,84 @@ export class InventoryValuationService {
       remainingMoneyUnits,
       consumedMoneyUnits,
       adjustments,
+    };
+  }
+
+  /**
+   * Reads, per supplier-invoice line, how much of the invoiced quantity is still on hand. A supplier credit
+   * note that is a price reduction needs this to split the reduction between inventory and COGS.
+   *   * FIFO: the remaining quantity is the sum of the remaining quantities of the cost layers that the
+   *     receipt line created, so the split follows the goods themselves.
+   *   * A pooled method (weighted / moving average) cannot be traced back to one receipt, so the remaining
+   *     quantity is the smaller of the invoiced quantity and the item's quantity on hand in the warehouse
+   *     that received it. That rule is deliberate and stated here so the split is never a guess.
+   */
+  async prefetchCreditNoteSplitLines(
+    companyId: string,
+    invoiceId: string,
+    tx: DbExecutor
+  ): Promise<Array<{ lineId: string; lineAmountUnits: bigint; invoicedQtyUnits: bigint; remainingQtyUnits: bigint }>> {
+    const res = await tx.query<any>(
+      `SELECT l.id AS "lineId", l.qty::text AS qty, l.unit_cost::text AS "unitCost",
+              l.item_id AS "itemId", l.grn_line_id AS "grnLineId",
+              gl.grn_id AS "grnId", g.warehouse_id AS "warehouseId"
+         FROM purch_supplier_invoice_lines l
+         INNER JOIN purch_grn_lines gl ON gl.id = l.grn_line_id AND gl.company_id = l.company_id
+         INNER JOIN purch_grn g ON g.id = gl.grn_id AND g.company_id = gl.company_id
+        WHERE l.company_id = $1 AND l.invoice_id = $2
+        ORDER BY l.line_no, l.id`,
+      [companyId, invoiceId]
+    );
+    const out: Array<{ lineId: string; lineAmountUnits: bigint; invoicedQtyUnits: bigint; remainingQtyUnits: bigint }> = [];
+    for (const row of res.rows) {
+      const invoicedQtyUnits = parseExactUnits(row.qty, QTY_SCALE, 'qty');
+      const unitCostUnits = parseExactUnits(row.unitCost, COST_SCALE, 'unitCost');
+      const lineAmountUnits = rescaleUnits(
+        mulExactUnits(invoicedQtyUnits, QTY_SCALE, unitCostUnits, COST_SCALE, COST_SCALE),
+        COST_SCALE,
+        MONEY_SCALE
+      );
+      const { method } = await this.getItemCostingMethod(companyId, row.itemId, tx);
+      let remainingQtyUnits = 0n;
+      if (method === 'FIFO') {
+        const layers = await this.valuationRepo.findLayersByOriginLineForUpdate(
+          companyId,
+          row.grnId,
+          row.grnLineId,
+          tx
+        );
+        for (const layer of layers) {
+          if (layer.isExhausted) continue;
+          remainingQtyUnits += parseExactUnits(layer.remainingQty, QTY_SCALE, 'remQty');
+        }
+      } else {
+        const balance = await this.valuationRepo.getValuationBalance(companyId, row.warehouseId, row.itemId, tx);
+        const onHandUnits = balance ? parseExactUnits(balance.quantity, QTY_SCALE, 'onHand') : 0n;
+        remainingQtyUnits = onHandUnits < invoicedQtyUnits ? onHandUnits : invoicedQtyUnits;
+      }
+      out.push({ lineId: row.lineId, lineAmountUnits, invoicedQtyUnits, remainingQtyUnits });
+    }
+    return out;
+  }
+
+  /**
+   * Splits a supplier credit note that is a price reduction between inventory (goods still on hand) and COGS
+   * (goods already consumed), reusing the same remaining/consumed idea as applyPurchasePriceVariance.
+   */
+  async allocateCreditNotePriceReduction(
+    companyId: string,
+    invoiceId: string,
+    noteAmountUnits: bigint,
+    tx: DbExecutor
+  ): Promise<{ inventoryAmount: string; cogsAmount: string }> {
+    const lines = await this.prefetchCreditNoteSplitLines(companyId, invoiceId, tx);
+    if (lines.length === 0) {
+      throw new ValidationError('لا توجد سطور مفوترة على فاتورة المورد لتوزيع الإشعار عليها');
+    }
+    const split = splitCreditNoteAmount(noteAmountUnits, lines);
+    return {
+      inventoryAmount: fromMinorUnits(split.inventoryUnits, MONEY_SCALE),
+      cogsAmount: fromMinorUnits(split.cogsUnits, MONEY_SCALE),
     };
   }
 
