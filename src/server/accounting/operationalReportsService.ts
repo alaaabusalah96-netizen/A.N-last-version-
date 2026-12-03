@@ -468,9 +468,9 @@ export class OperationalReportsService {
         const warning =
           configured !== ''
             ? null
-            : `Ø­Ø³Ø§Ø¨ ${kind === 'ar' ? 'Ø§ÙØ°ÙÙ Ø§ÙÙØ¯ÙÙØ© (Ø§ÙØ¹ÙÙØ§Ø¡)' : 'Ø§ÙØ°ÙÙ Ø§ÙØ¯Ø§Ø¦ÙØ© (Ø§ÙÙÙØ±Ø¯ÙÙ)'} ØºÙØ± ÙØ¶Ø¨ÙØ· ÙÙ Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§ÙØ´Ø±ÙØ© â `
-              + `Ø§ÙØªÙØ±ÙØ± Ø§Ø³ØªØ®Ø¯Ù Ø§ÙØ­Ø³Ø§Ø¨ Ø§ÙØ§ÙØªØ±Ø§Ø¶Ù ${fallbackCode}${accountId === '' ? ' ÙÙÙ ØºÙØ± ÙÙØ¬ÙØ¯ ÙÙ Ø¯ÙÙÙ Ø§ÙØ­Ø³Ø§Ø¨Ø§Øª' : ''}. `
-              + 'Ø§Ø¶Ø¨Ø· Ø§ÙØ­Ø³Ø§Ø¨ ÙÙ Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª Ø§ÙØ´Ø±ÙØ© Ø­ØªÙ ÙØ§ ØªÙÙØ§Ø±Ù Ø§ÙØ£Ø±ØµØ¯Ø© Ø¨Ø­Ø³Ø§Ø¨ ØºÙØ± ÙØ³ØªØ®Ø¯Ù.';
+            : `حساب ${kind === 'ar' ? 'الذمم المدينة (العملاء)' : 'الذمم الدائنة (الموردون)'} غير مضبوط في إعدادات الشركة — `
+              + `التقرير استخدم الحساب الافتراضي ${fallbackCode}${accountId === '' ? ' وهو غير موجود في دليل الحسابات' : ''}. `
+              + 'اضبط الحساب من إعدادات الشركة حتى لا تُقارن الأرصدة بحساب غير مستخدم.';
         return { accountId, code, source, warning };
       };
       const arControlAccount = controlAccount('ar');
@@ -488,10 +488,10 @@ export class OperationalReportsService {
         /** An allocation inherits the later of its own date and the date of the invoice it settles. */
         joinSql?: string;
       }> = [
-        { table: 'sales_invoices', type: 'ÙÙØ§ØªÙØ± ÙØ¨ÙØ¹Ø§Øª', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
+        { table: 'sales_invoices', type: 'فواتير مبيعات', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
         {
           table: 'sales_collections',
-          type: 'ØªØ­ØµÙÙØ§Øª ÙÙ Ø§ÙØ¹ÙÙØ§Ø¡',
+          type: 'تحصيلات من العملاء',
           ref: 'collection_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.collection_date, inv.invoice_date)',
@@ -500,27 +500,27 @@ export class OperationalReportsService {
         },
         {
           table: 'sales_returns',
-          type: 'ÙØ±ØªØ¬Ø¹Ø§Øª ÙØ¨ÙØ¹Ø§Øª',
+          type: 'مرتجعات مبيعات',
           ref: 'return_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.return_date, inv.invoice_date)',
           invoiceSql: 't.invoice_id',
           joinSql: 'LEFT JOIN sales_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
         },
-        { table: 'cash_receipt_vouchers', type: 'Ø³ÙØ¯Ø§Øª ÙØ¨Ø¶', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
-        { table: 'cash_payment_vouchers', type: 'Ø³ÙØ¯Ø§Øª ØµØ±Ù', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
+        { table: 'cash_receipt_vouchers', type: 'سندات قبض', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
+        { table: 'cash_payment_vouchers', type: 'سندات صرف', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
         {
           table: 'adjustment_notes',
-          type: 'Ø¥Ø´Ø¹Ø§Ø±Ø§Øª ØªØ³ÙÙØ©',
+          type: 'إشعارات تسوية',
           ref: 'note_no',
           party: '(customer_id IS NOT NULL OR supplier_id IS NOT NULL)',
           dateSql: 'NULL::date',
           invoiceSql: 'NULL::uuid',
         },
-        { table: 'purch_supplier_invoices', type: 'ÙÙØ§ØªÙØ± ÙÙØ±Ø¯ÙÙ', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
+        { table: 'purch_supplier_invoices', type: 'فواتير موردين', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date', invoiceSql: 't.id' },
         {
           table: 'purch_supplier_payments',
-          type: 'ÙØ¯ÙÙØ¹Ø§Øª ÙÙØ±Ø¯ÙÙ',
+          type: 'مدفوعات موردين',
           ref: 'payment_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.payment_date, inv.invoice_date)',
@@ -529,15 +529,15 @@ export class OperationalReportsService {
         },
         {
           table: 'purch_returns',
-          type: 'ÙØ±ØªØ¬Ø¹Ø§Øª ÙØ´ØªØ±ÙØ§Øª',
+          type: 'مرتجعات مشتريات',
           ref: 'return_no',
           party: 'TRUE',
           dateSql: 'GREATEST(t.return_date, inv.invoice_date)',
           invoiceSql: 't.invoice_id',
           joinSql: 'LEFT JOIN purch_supplier_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
         },
-        { table: 'purch_supplier_credit_notes', type: 'Ø¥Ø´Ø¹Ø§Ø±Ø§Øª Ø¯Ø§Ø¦Ù ÙÙØ±Ø¯ÙÙ', ref: 'note_no', party: 'TRUE', dateSql: 'NULL::date', invoiceSql: 'NULL::uuid' },
-        { table: 'purch_supplier_credit_refunds', type: 'Ø§Ø³ØªØ±Ø¯Ø§Ø¯Ø§Øª Ø£Ø±ØµØ¯Ø© ÙÙØ±Ø¯ÙÙ', ref: 'refund_no', party: 'TRUE', dateSql: 'NULL::date', invoiceSql: 'NULL::uuid' },
+        { table: 'purch_supplier_credit_notes', type: 'إشعارات دائن موردين', ref: 'note_no', party: 'TRUE', dateSql: 'NULL::date', invoiceSql: 'NULL::uuid' },
+        { table: 'purch_supplier_credit_refunds', type: 'استردادات أرصدة موردين', ref: 'refund_no', party: 'TRUE', dateSql: 'NULL::date', invoiceSql: 'NULL::uuid' },
       ];
       const existing = await tx.query<{ table_name: string }>(
         `SELECT table_name FROM information_schema.tables
@@ -603,7 +603,7 @@ export class OperationalReportsService {
          ), agg AS (
            SELECT account_id,
                   code,
-                  COALESCE(doc_type, CASE WHEN is_reversal THEN 'Ø¹ÙÙØ³' ELSE 'ÙÙÙØ¯ ÙØ¯ÙÙØ© (Ø¨Ø¯ÙÙ ÙØ³ØªÙØ¯)' END) AS type,
+                  COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
                   COUNT(DISTINCT entry_id)::int AS entry_count,
                   COALESCE(SUM(debit - credit), 0)::text AS net,
                   (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
@@ -639,7 +639,7 @@ export class OperationalReportsService {
       }>(
         `WITH ${docCte}
          SELECT account_id,
-                COALESCE(doc_type, CASE WHEN is_reversal THEN 'Ø¹ÙÙØ³' ELSE 'ÙÙÙØ¯ ÙØ¯ÙÙØ© (Ø¨Ø¯ÙÙ ÙØ³ØªÙØ¯)' END) AS type,
+                COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
                 ref,
                 invoice_id,
                 COUNT(DISTINCT entry_id)::int AS entry_count,
@@ -720,7 +720,7 @@ export class OperationalReportsService {
         const components = ledgerTypes.filter((t) => !t.hasParty);
         if (future.count > 0 || future.named !== BigInt(0)) {
           components.push({
-            label: 'ÙØ³ØªÙØ¯Ø§Øª Ø¨ØªØ§Ø±ÙØ® ÙØ³ØªÙØ¨ÙÙ (Ø®Ø§Ø±Ø¬ Ø§ÙØ£Ø¹ÙØ§Ø±)',
+            label: 'مستندات بتاريخ مستقبلي (خارج الأعمار)',
             entryCount: future.count,
             amount: fromMinorUnits(future.named, 2),
             references: future.refs,
@@ -802,10 +802,10 @@ export class OperationalReportsService {
 
         // The aggregate reversal type is replaced by its unmatched part: the matched ones are already
         // netted against the invoices they cancelled.
-        const components = reversals.length > 0 ? control.components.filter((c) => c.label !== 'Ø¹ÙÙØ³') : [...control.components];
+        const components = reversals.length > 0 ? control.components.filter((c) => c.label !== 'عكوس') : [...control.components];
         if (unmatched.length > 0) {
           components.push({
-            label: 'Ø¹ÙÙØ³ Ø¨Ø¯ÙÙ ÙØ§ØªÙØ±Ø© ÙÙØ§Ø¨ÙØ©',
+            label: 'عكوس بدون فاتورة مقابلة',
             entryCount: unmatched.length,
             amount: fromMinorUnits(unmatchedUnits, 2),
             references: unmatched.map((r) => r.invoice_no).filter((x): x is string => !!x).slice(0, 3),
