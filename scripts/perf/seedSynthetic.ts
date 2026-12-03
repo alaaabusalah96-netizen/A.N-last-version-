@@ -843,6 +843,111 @@ export async function runSeedSynthetic(): Promise<void> {
       await db.query('COMMIT');
     }
 
+    // 10b. Link the seeded sales documents to the ledger.
+    // The AR aging report reads each invoice's balance from its posted entries on the AR control
+    // account, so a document with no journal entry is invisible to it: before this step the report
+    // returned zero rows on this dataset (every invoice and collection had journal_entry_id NULL) and
+    // the harness could not measure the query at all. Entries go in as 'draft', get their lines, and
+    // are posted afterwards because the ledger immutability trigger rejects a posted entry that has
+    // no balanced lines yet.
+    console.log('[perf:seed] Linking sales invoices, collections, returns and notes to the ledger...');
+    const arAccountId = postableByCode.get('1200');
+    const revenueAccountId = postableByCode.get('4100');
+    const cashAccountId = postableByCode.get('1100');
+
+    await db.query('BEGIN');
+    // (a) Invoices: debit AR / credit revenue, on the invoice's own date.
+    await db.query(
+      `INSERT INTO journal_entries (company_id, entry_date, memo, status, entry_no, created_by)
+       SELECT si.company_id, si.invoice_date, 'perf-ar ' || si.invoice_no, 'draft',
+              'PERF-INV-' || si.invoice_no, $2
+         FROM sales_invoices si
+        WHERE si.company_id = $1 AND si.journal_entry_id IS NULL`,
+      [companyId, adminUserId]
+    );
+    await db.query(
+      `INSERT INTO journal_lines (company_id, entry_id, account_id, debit, credit, line_memo)
+       SELECT je.company_id, je.id, $2, si.total_amount, 0, 'AR ' || si.invoice_no
+         FROM journal_entries je
+         JOIN sales_invoices si ON si.company_id = je.company_id
+                               AND je.entry_no = 'PERF-INV-' || si.invoice_no
+        WHERE je.company_id = $1 AND je.status = 'draft'`,
+      [companyId, arAccountId]
+    );
+    await db.query(
+      `INSERT INTO journal_lines (company_id, entry_id, account_id, debit, credit, line_memo)
+       SELECT je.company_id, je.id, $2, 0, si.total_amount, 'REV ' || si.invoice_no
+         FROM journal_entries je
+         JOIN sales_invoices si ON si.company_id = je.company_id
+                               AND je.entry_no = 'PERF-INV-' || si.invoice_no
+        WHERE je.company_id = $1 AND je.status = 'draft'`,
+      [companyId, revenueAccountId]
+    );
+    await db.query(
+      `UPDATE journal_entries je
+          SET status = 'posted', posted_at = NOW(), posted_by = $2
+        WHERE je.company_id = $1 AND je.status = 'draft' AND je.entry_no LIKE 'PERF-INV-%'`,
+      [companyId, adminUserId]
+    );
+    await db.query(
+      `UPDATE sales_invoices si
+          SET journal_entry_id = je.id
+         FROM journal_entries je
+        WHERE si.company_id = $1 AND je.company_id = si.company_id
+          AND je.entry_no = 'PERF-INV-' || si.invoice_no
+          AND si.journal_entry_id IS NULL`,
+      [companyId]
+    );
+
+    // (b) Collections: debit cash / credit AR, on the collection date.
+    await db.query(
+      `INSERT INTO journal_entries (company_id, entry_date, memo, status, entry_no, created_by)
+       SELECT sc.company_id, sc.collection_date, 'perf-col ' || sc.collection_no, 'draft',
+              'PERF-COL-' || sc.collection_no, $2
+         FROM sales_collections sc
+        WHERE sc.company_id = $1 AND sc.journal_entry_id IS NULL`,
+      [companyId, adminUserId]
+    );
+    await db.query(
+      `INSERT INTO journal_lines (company_id, entry_id, account_id, debit, credit, line_memo)
+       SELECT je.company_id, je.id, $2, sc.amount, 0, 'CASH ' || sc.collection_no
+         FROM journal_entries je
+         JOIN sales_collections sc ON sc.company_id = je.company_id
+                                  AND je.entry_no = 'PERF-COL-' || sc.collection_no
+        WHERE je.company_id = $1 AND je.status = 'draft'`,
+      [companyId, cashAccountId]
+    );
+    await db.query(
+      `INSERT INTO journal_lines (company_id, entry_id, account_id, debit, credit, line_memo)
+       SELECT je.company_id, je.id, $2, 0, sc.amount, 'AR ' || sc.collection_no
+         FROM journal_entries je
+         JOIN sales_collections sc ON sc.company_id = je.company_id
+                                  AND je.entry_no = 'PERF-COL-' || sc.collection_no
+        WHERE je.company_id = $1 AND je.status = 'draft'`,
+      [companyId, arAccountId]
+    );
+    await db.query(
+      `UPDATE journal_entries je
+          SET status = 'posted', posted_at = NOW(), posted_by = $2
+        WHERE je.company_id = $1 AND je.status = 'draft' AND je.entry_no LIKE 'PERF-COL-%'`,
+      [companyId, adminUserId]
+    );
+    await db.query(
+      `UPDATE sales_collections sc
+          SET journal_entry_id = je.id
+         FROM journal_entries je
+        WHERE sc.company_id = $1 AND je.company_id = sc.company_id
+          AND je.entry_no = 'PERF-COL-' || sc.collection_no
+          AND sc.journal_entry_id IS NULL`,
+      [companyId]
+    );
+
+    // (c) Not seeded yet: sales_returns, sales_collection_lines and adjustment_notes. They stay
+    // empty here on purpose for now, so the report's return/note arms still measure nothing; filling
+    // them is the next step and needs its own entries (a return credits AR and debits revenue, a
+    // customer note does the same by direction) before it can be measured honestly.
+    await db.query('COMMIT');
+
     // 11. Advance accounting_sequences past seeded counts so live HTTP posting allocates clean numbers
     await db.query(
       `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value)
