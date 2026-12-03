@@ -65,7 +65,11 @@ export interface OpsControlLedgerType {
   hasParty: boolean;
 }
 
-/** controlNet = partyNet + componentsTotal + unexplained. `holds` is false when the arithmetic does not close. */
+/**
+ * controlNet = partyNet + componentsTotal + unexplained. `unexplained` is defined as the residual of
+ * that equation, so the arithmetic is an identity; `holds` therefore answers one question only - is
+ * the residual zero - and it is always equal to `reconciles`.
+ */
 export interface OpsControlReconciliation {
   controlNet: string;
   partyNet: string;
@@ -92,9 +96,9 @@ export interface OpsArApAgingSummary {
     controlCredit: string;
     /** Ledger net of the control account (debit minus credit) as of the report date. */
     controlNet: string;
-    /** Ledger net minus the party-layer net: the difference this report has to explain. */
+    /** Residual of the equation: controlNet - partyNet - componentsTotal. Never a number chosen to close it. */
     unexplained: string;
-    /** False when unexplained is not zero or the equation does not hold: the report must fail loudly. */
+    /** True only when the residual is zero. Same flag as equation.holds: the report fails loudly otherwise. */
     reconciles: boolean;
     /** Explicit equation: controlNet = partyNet + componentsTotal + unexplained. */
     equation: OpsControlReconciliation;
@@ -137,9 +141,9 @@ export interface OpsArApAgingSummary {
     controlCredit: string;
     /** Ledger net of the control account (credit minus debit) as of the report date. */
     controlNet: string;
-    /** Ledger net minus the party-layer net: the difference this report has to explain. */
+    /** Residual of the equation: controlNet - partyNet - componentsTotal. Never a number chosen to close it. */
     unexplained: string;
-    /** False when unexplained is not zero or the equation does not hold: the report must fail loudly. */
+    /** True only when the residual is zero. Same flag as equation.holds: the report fails loudly otherwise. */
     reconciles: boolean;
     /** Explicit equation: controlNet = partyNet + componentsTotal + unexplained. */
     equation: OpsControlReconciliation;
@@ -385,33 +389,12 @@ export class OperationalReportsService {
         bucket61Plus: fromMinorUnits(s.b61, 2),
       }));
 
-      // Control accounts, read straight from the ledger. journal_lines has NO party column
-      // (company_id, entry_id, account_id, debit, credit, line_memo only), so the ledger can be
-      // read at ACCOUNT level only: the invoice layer (arReport / apItems) is the single source
-      // of per-party distribution, and this block is the single source of the control figure.
-      // Never derive customer or supplier balances from journal_lines.
-      const ctlRes = await tx.query<{ code: string; debit: string; credit: string }>(
-        `SELECT a.code AS code,
-                COALESCE(SUM(l.debit), 0)::text AS debit,
-                COALESCE(SUM(l.credit), 0)::text AS credit
-           FROM accounts a
-           JOIN journal_lines l ON l.account_id = a.id AND l.company_id = a.company_id
-           JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
-          WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
-          GROUP BY a.code`,
-        [companyId]
-      );
-      const ctlOf = (code: string) => {
-        const row = ctlRes.rows.find((r) => r.code === code);
-        return {
-          debit: toMinorUnits(row?.debit ?? '0', 2),
-          credit: toMinorUnits(row?.credit ?? '0', 2),
-        };
-      };
-      const arCtl = ctlOf('1200');
-      const apCtl = ctlOf('2100');
-      const arControlUnits = arCtl.debit - arCtl.credit;
-      const apControlUnits = apCtl.credit - apCtl.debit;
+      // Control accounts are read straight from the ledger, but the ledger is filtered by the
+      // EFFECTIVE date of each entry (see ctl_lines below): an entry is included only when its own
+      // entry date, the date of the document behind it, and the date of the entry it reverses are
+      // all on or before today. A future-dated document therefore takes its reversal and its
+      // allocations out of the control with it, so one half of a pair can never land alone.
+      // The control figure is the sum of the type breakdown below - one query, one source of truth.
       const apNetUnits = apTotalUnits - apCreditUnits;
 
       // Operation type is resolved from the document that posted the entry, never from line_memo.
@@ -422,23 +405,61 @@ export class OperationalReportsService {
       //
       // The union is built from the tables that actually exist in this database: a deployment can lag
       // behind the migration set, and a missing optional table must not take the whole report down.
-      const docSources: Array<{ table: string; type: string; ref: string; party: string }> = [
-        { table: 'sales_invoices', type: 'فواتير مبيعات', ref: 'invoice_no', party: 'TRUE' },
-        { table: 'sales_collections', type: 'تحصيلات من العملاء', ref: 'collection_no', party: 'TRUE' },
-        { table: 'sales_returns', type: 'مرتجعات مبيعات', ref: 'return_no', party: 'TRUE' },
-        { table: 'cash_receipt_vouchers', type: 'سندات قبض', ref: 'voucher_no', party: 'FALSE' },
-        { table: 'cash_payment_vouchers', type: 'سندات صرف', ref: 'voucher_no', party: 'FALSE' },
+      const docSources: Array<{
+        table: string;
+        type: string;
+        ref: string;
+        party: string;
+        /** The document's own date, or NULL when the table carries none (the entry date is used). */
+        dateSql: string;
+        /** An allocation inherits the later of its own date and the date of the invoice it settles. */
+        joinSql?: string;
+      }> = [
+        { table: 'sales_invoices', type: 'فواتير مبيعات', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date' },
+        {
+          table: 'sales_collections',
+          type: 'تحصيلات من العملاء',
+          ref: 'collection_no',
+          party: 'TRUE',
+          dateSql: 'GREATEST(t.collection_date, inv.invoice_date)',
+          joinSql: 'LEFT JOIN sales_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
+        },
+        {
+          table: 'sales_returns',
+          type: 'مرتجعات مبيعات',
+          ref: 'return_no',
+          party: 'TRUE',
+          dateSql: 'GREATEST(t.return_date, inv.invoice_date)',
+          joinSql: 'LEFT JOIN sales_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
+        },
+        { table: 'cash_receipt_vouchers', type: 'سندات قبض', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date' },
+        { table: 'cash_payment_vouchers', type: 'سندات صرف', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date' },
         {
           table: 'adjustment_notes',
           type: 'إشعارات تسوية',
           ref: 'note_no',
           party: '(customer_id IS NOT NULL OR supplier_id IS NOT NULL)',
+          dateSql: 'NULL::date',
         },
-        { table: 'purch_supplier_invoices', type: 'فواتير موردين', ref: 'invoice_no', party: 'TRUE' },
-        { table: 'purch_supplier_payments', type: 'مدفوعات موردين', ref: 'payment_no', party: 'TRUE' },
-        { table: 'purch_returns', type: 'مرتجعات مشتريات', ref: 'return_no', party: 'TRUE' },
-        { table: 'purch_supplier_credit_notes', type: 'إشعارات دائن موردين', ref: 'note_no', party: 'TRUE' },
-        { table: 'purch_supplier_credit_refunds', type: 'استردادات أرصدة موردين', ref: 'refund_no', party: 'TRUE' },
+        { table: 'purch_supplier_invoices', type: 'فواتير موردين', ref: 'invoice_no', party: 'TRUE', dateSql: 't.invoice_date' },
+        {
+          table: 'purch_supplier_payments',
+          type: 'مدفوعات موردين',
+          ref: 'payment_no',
+          party: 'TRUE',
+          dateSql: 'GREATEST(t.payment_date, inv.invoice_date)',
+          joinSql: 'LEFT JOIN purch_supplier_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
+        },
+        {
+          table: 'purch_returns',
+          type: 'مرتجعات مشتريات',
+          ref: 'return_no',
+          party: 'TRUE',
+          dateSql: 'GREATEST(t.return_date, inv.invoice_date)',
+          joinSql: 'LEFT JOIN purch_supplier_invoices inv ON inv.id = t.invoice_id AND inv.company_id = t.company_id',
+        },
+        { table: 'purch_supplier_credit_notes', type: 'إشعارات دائن موردين', ref: 'note_no', party: 'TRUE', dateSql: 'NULL::date' },
+        { table: 'purch_supplier_credit_refunds', type: 'استردادات أرصدة موردين', ref: 'refund_no', party: 'TRUE', dateSql: 'NULL::date' },
       ];
       const existing = await tx.query<{ table_name: string }>(
         `SELECT table_name FROM information_schema.tables
@@ -450,8 +471,10 @@ export class OperationalReportsService {
         .filter((d) => present.has(d.table))
         .map(
           (d) =>
-            `SELECT t.journal_entry_id AS je_id, '${d.type}'::text AS type, t.${d.ref}::text AS ref, ${d.party} AS has_party
+            `SELECT t.journal_entry_id AS je_id, '${d.type}'::text AS type, t.${d.ref}::text AS ref, ${d.party} AS has_party,
+                    (${d.dateSql})::date AS doc_date
                FROM ${d.table} t
+               ${d.joinSql ?? ''}
               WHERE t.company_id = $1 AND t.journal_entry_id IS NOT NULL`
         )
         .join('\n           UNION ALL\n           ');
@@ -463,12 +486,14 @@ export class OperationalReportsService {
         net: string;
         refs: string[] | null;
         has_party: boolean;
+        code_debit: string;
+        code_credit: string;
       }>(
         `WITH doc AS (
-           ${unionSql || 'SELECT NULL::uuid AS je_id, NULL::text AS type, NULL::text AS ref, FALSE AS has_party WHERE FALSE'}
+           ${unionSql || 'SELECT NULL::uuid AS je_id, NULL::text AS type, NULL::text AS ref, FALSE AS has_party, NULL::date AS doc_date WHERE FALSE'}
          ), doc_one AS (
-           SELECT DISTINCT ON (je_id) je_id, type, ref, has_party FROM doc ORDER BY je_id
-         ), ctl_lines AS (
+           SELECT DISTINCT ON (je_id) je_id, type, ref, has_party, doc_date FROM doc ORDER BY je_id
+         ), ctl_all AS (
            SELECT a.code AS code,
                   l.entry_id AS entry_id,
                   l.debit AS debit,
@@ -476,24 +501,46 @@ export class OperationalReportsService {
                   d.type AS doc_type,
                   d.ref AS ref,
                   COALESCE(d.has_party, FALSE) AS has_party,
-                  EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal
+                  EXISTS (SELECT 1 FROM journal_entries o WHERE o.reversed_by_entry_id = e.id) AS is_reversal,
+                  GREATEST(e.entry_date, COALESCE(d.doc_date, e.entry_date), COALESCE(orig.entry_date, e.entry_date)) AS eff_date
              FROM journal_lines l
              JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'
              JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
              LEFT JOIN doc_one d ON d.je_id = l.entry_id
-            WHERE a.company_id = $1 AND a.code IN ('1200', '2100') AND e.entry_date <= CURRENT_DATE
+             LEFT JOIN journal_entries orig ON orig.reversed_by_entry_id = e.id AND orig.company_id = e.company_id
+            WHERE a.company_id = $1 AND a.code IN ('1200', '2100')
+         ), ctl_lines AS (
+           SELECT code, entry_id, debit, credit, doc_type, ref, has_party, is_reversal
+             FROM ctl_all
+            WHERE eff_date <= CURRENT_DATE
          )
          SELECT code,
                 COALESCE(doc_type, CASE WHEN is_reversal THEN 'عكوس' ELSE 'قيود يدوية (بدون مستند)' END) AS type,
                 COUNT(DISTINCT entry_id)::int AS entry_count,
                 COALESCE(SUM(debit - credit), 0)::text AS net,
                 (ARRAY_AGG(DISTINCT ref) FILTER (WHERE ref IS NOT NULL))[1:3] AS refs,
-                COALESCE(BOOL_OR(has_party), FALSE) AS has_party
+                COALESCE(BOOL_OR(has_party), FALSE) AS has_party,
+                COALESCE(SUM(SUM(debit)) OVER (PARTITION BY code), 0)::text AS code_debit,
+                COALESCE(SUM(SUM(credit)) OVER (PARTITION BY code), 0)::text AS code_credit
            FROM ctl_lines
           GROUP BY code, doc_type, is_reversal
           ORDER BY code, type`,
         [companyId]
       );
+
+      // The same filtered lines feed both the type breakdown and the account totals, so the control
+      // figure can never disagree with the sum of the types it is built from.
+      const codeTotals = new Map<string, { debit: bigint; credit: bigint }>();
+      for (const r of typeRes.rows) {
+        if (codeTotals.has(r.code)) continue;
+        codeTotals.set(r.code, {
+          debit: toMinorUnits(r.code_debit ?? '0', 2),
+          credit: toMinorUnits(r.code_credit ?? '0', 2),
+        });
+      }
+      const zeroCtl = { debit: BigInt(0), credit: BigInt(0) };
+      const arCtl = codeTotals.get('1200') ?? zeroCtl;
+      const apCtl = codeTotals.get('2100') ?? zeroCtl;
 
       const typesOf = (code: string, sign: number): OpsControlLedgerType[] =>
         typeRes.rows
@@ -513,25 +560,31 @@ export class OperationalReportsService {
       // The party layer is the invoice/supplier layer. Components are the ledger types with no party
       // document behind them, each named. `unexplained` is whatever is still missing after that; it is
       // never written into a component and never rounded away, so a non-zero value shows up as FAIL.
-      const buildControl = (code: string, sign: number, controlUnits: bigint, partyUnits: bigint) => {
+      const buildControl = (code: string, sign: number, partyUnits: bigint) => {
         const ledgerTypes = typesOf(code, sign);
         const partyLedgerUnits = sumTypes(ledgerTypes.filter((t) => t.hasParty));
         const components = ledgerTypes.filter((t) => !t.hasParty);
         const componentsUnits = sumTypes(components);
-        const ledgerUnits = sumTypes(ledgerTypes);
-        const unexplainedUnits = partyLedgerUnits - partyUnits;
+        const controlUnits = sumTypes(ledgerTypes);
+        // `unexplained` is the residual of the equation, never a number chosen to close it:
+        //   unexplained = controlNet - partyNet - componentsTotal
+        // The equation is therefore an identity; `holds` and `reconciles` are the SAME flag and
+        // answer the only question that matters: is the residual zero? A non-zero value is a FAIL
+        // that names a real gap between the ledger and the party layer, and no code may absorb it.
+        const unexplainedUnits = controlUnits - partyUnits - componentsUnits;
+        const closed = unexplainedUnits === BigInt(0);
         return {
           ledgerTypes,
           partyLedgerNet: fromMinorUnits(partyLedgerUnits, 2),
           components,
           unexplained: fromMinorUnits(unexplainedUnits, 2),
-          reconciles: unexplainedUnits === BigInt(0) && ledgerUnits === controlUnits,
+          reconciles: closed,
           equation: {
             controlNet: fromMinorUnits(controlUnits, 2),
             partyNet: fromMinorUnits(partyUnits, 2),
             componentsTotal: fromMinorUnits(componentsUnits, 2),
             unexplained: fromMinorUnits(unexplainedUnits, 2),
-            holds: controlUnits === partyUnits + componentsUnits + unexplainedUnits,
+            holds: closed,
           },
         };
       };
@@ -555,7 +608,8 @@ export class OperationalReportsService {
                    JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
                   WHERE l.entry_id = r.id AND l.company_id = $1 AND a.code = $2
                ) rl ON TRUE
-              WHERE r.company_id = $1 AND r.status = 'posted' AND rl.net IS NOT NULL`,
+              WHERE r.company_id = $1 AND r.status = 'posted' AND rl.net IS NOT NULL AND o.id IS NOT NULL
+                AND r.entry_date <= CURRENT_DATE AND o.entry_date <= CURRENT_DATE`,
             [companyId, code]
           )
         ).rows;
@@ -578,7 +632,6 @@ export class OperationalReportsService {
 
         const partyLedgerUnits = toMinorUnits(control.partyLedgerNet, 2) + matchedUnits;
         const partyOpenUnits = partyUnits - reversedOpenUnits;
-        const unexplainedUnits = partyLedgerUnits - partyOpenUnits;
 
         // The aggregate reversal type is replaced by its unmatched part: the matched ones are already
         // netted against the invoices they cancelled.
@@ -593,6 +646,11 @@ export class OperationalReportsService {
           });
         }
         const componentsUnits = components.reduce((acc, c) => acc + toMinorUnits(c.amount, 2), BigInt(0));
+        // Same residual definition as buildControl, computed after the reversal layer moved the
+        // reversed invoices out of the party net and their reversals out of the components.
+        const unexplainedUnits =
+          toMinorUnits(control.equation.controlNet, 2) - partyOpenUnits - componentsUnits;
+        const closed = unexplainedUnits === BigInt(0);
 
         return {
           components,
@@ -602,19 +660,19 @@ export class OperationalReportsService {
           partyLedgerNet: fromMinorUnits(partyLedgerUnits, 2),
           partyNet: fromMinorUnits(partyOpenUnits, 2),
           unexplained: fromMinorUnits(unexplainedUnits, 2),
-          reconciles: unexplainedUnits === BigInt(0),
+          reconciles: closed,
           equation: {
             controlNet: control.equation.controlNet,
             partyNet: fromMinorUnits(partyOpenUnits, 2),
             componentsTotal: fromMinorUnits(componentsUnits, 2),
             unexplained: fromMinorUnits(unexplainedUnits, 2),
-            holds: toMinorUnits(control.equation.controlNet, 2) === partyOpenUnits + componentsUnits + unexplainedUnits,
+            holds: closed,
           },
         };
       };
 
-      const arControl = buildControl('1200', 1, arControlUnits, arNetUnits);
-      const apControl = buildControl('2100', -1, apControlUnits, apNetUnits);
+      const arControl = buildControl('1200', 1, arNetUnits);
+      const apControl = buildControl('2100', -1, apNetUnits);
       const arReversals = await reversalRows('sales_invoices', 'invoice_no', '1200');
       const apReversals = await reversalRows('purch_supplier_invoices', 'invoice_no', '2100');
       const arAdjusted = applyReversals(arControl, arReversals, arReport.items, arNetUnits, 1);
@@ -662,7 +720,7 @@ export class OperationalReportsService {
           controlAccountCode: '1200',
           controlDebit: fromMinorUnits(arCtl.debit, 2),
           controlCredit: fromMinorUnits(arCtl.credit, 2),
-          controlNet: fromMinorUnits(arControlUnits, 2),
+          controlNet: arAdjusted.equation.controlNet,
           ...arControlFinal,
           customers: arCustomersAdjusted.map((c) => ({
             customerId: c.customerId,
@@ -689,7 +747,7 @@ export class OperationalReportsService {
           controlAccountCode: '2100',
           controlDebit: fromMinorUnits(apCtl.debit, 2),
           controlCredit: fromMinorUnits(apCtl.credit, 2),
-          controlNet: fromMinorUnits(apControlUnits, 2),
+          controlNet: apAdjusted.equation.controlNet,
           ...apControlFinal,
           suppliers,
           receivedNotInvoiced: fromMinorUnits(grniUnits, 2),

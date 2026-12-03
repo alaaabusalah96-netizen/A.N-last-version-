@@ -162,8 +162,10 @@ describe('OperationalReportsService — aging summary reconciles with the contro
       partyNet: '3328.00',
       componentsTotal: '0.00',
       unexplained: '-2367.77',
-      holds: true,
+      holds: false,
     });
+    // holds and reconciles are the same flag: a non-zero residual is a FAIL in both.
+    expect(aging.ar.equation.holds).toBe(aging.ar.reconciles);
   });
 
   it('reports a zero unexplained figure and a passing equation when the party layer ties to the ledger', async () => {
@@ -186,7 +188,8 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     // AP: ledger credit 4,602.00 - debit 4,656.55 = -54.55 against the -100.00 party net (200 open, 300 credit).
     expect(aging.ap.controlNet).toBe('-54.55');
     expect(aging.ap.unexplained).toBe('45.45');
-    expect(aging.ap.equation.holds).toBe(true);
+    expect(aging.ap.equation.holds).toBe(false);
+    expect(aging.ap.equation.holds).toBe(aging.ap.reconciles);
   });
 
   /**
@@ -250,7 +253,112 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(aging.ar.equation.partyNet).toBe('4468.00');
     // 1,738.00 party-document ledger net (after the matched 1,140.00 reversal) against 4,468.00 open.
     expect(aging.ar.unexplained).toBe('-2730.00');
-    expect(aging.ar.equation.holds).toBe(true);
+    expect(aging.ar.equation.holds).toBe(false);
+    expect(aging.ar.equation.holds).toBe(aging.ar.reconciles);
+  });
+
+  /**
+   * E3b (Main order 04:24): "اصلح طبقة الأعمار، مش تعرض الفرق وخلاص". A document dated in the future
+   * takes its whole chain with it - the posting, the entry that reverses it and the return allocated
+   * to it - so no half of a pair can land in the control account alone. BIG-HOLD01's own numbers:
+   * SINV-000025 (1,140.00, dated 2027-01-15) plus SRTN-000014 (1,140.00) plus its manual reversal
+   * used to leave 2,280.00 of phantom movement on 1200. With the chain excluded the residual is zero.
+   */
+  it('leaves the whole chain of a future-dated document out of the control so the residual closes', async () => {
+    const futureChainTypes = [
+      { code: '1200', type: 'فواتير مبيعات', entry_count: 25, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+      { code: '1200', type: 'تحصيلات من العملاء', entry_count: 4, net: '-6600.00', refs: ['COL-000004'], has_party: true },
+      { code: '1200', type: 'مرتجعات مبيعات', entry_count: 15, net: '-5740.37', refs: ['SRTN-000016'], has_party: true },
+      { code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: false },
+      { code: '1200', type: 'عكوس', entry_count: 4, net: '-60264.00', refs: [], has_party: false },
+    ];
+    const matchedReversals = [
+      { reversal_entry_id: 'rev-3', net: '-60000.00', invoice_id: 'inv-3', invoice_no: 'SINV-000003' },
+      { reversal_entry_id: 'rev-5', net: '-100.00', invoice_id: 'inv-5', invoice_no: 'SINV-000005' },
+      { reversal_entry_id: 'rev-11', net: '-50.00', invoice_id: 'inv-11', invoice_no: 'SINV-000011' },
+      { reversal_entry_id: 'rev-12', net: '-114.00', invoice_id: 'inv-12', invoice_no: 'SINV-000012' },
+    ];
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (sql.includes('WITH doc AS')) return Promise.resolve({ rows: futureChainTypes });
+        if (sql.includes('reversed_by_entry_id'))
+          return Promise.resolve({ rows: sql.includes('sales_invoices') ? matchedReversals : [] });
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    const arBigHold = {
+      getAgingReport: vi.fn().mockResolvedValue({
+        items: [
+          { invoiceId: 'ar-2', customerId: 'c1', remainingOpenAmount: 1600, bucket: '61+' },
+          { invoiceId: 'ar-4', customerId: 'c1', remainingOpenAmount: 1000, bucket: '61+' },
+          { invoiceId: 'ar-6', customerId: 'c1', remainingOpenAmount: 1140, bucket: '61+' },
+          { invoiceId: 'ar-7', customerId: 'c1', remainingOpenAmount: 114, bucket: '61+' },
+          { invoiceId: 'ar-8', customerId: 'c1', remainingOpenAmount: 114, bucket: '61+' },
+          { invoiceId: 'ar-27', customerId: 'c2', remainingOpenAmount: 50, bucket: '0-30' },
+        ],
+        customerSummaries: [
+          { customerId: 'c1', customerCode: 'CUST-BIG-001', customerNameAr: 'شركة كبيرة - عميل النور للتجارة', invoiceCount: 5, totalOpenAmount: 3968, creditBalance: 0, netBalance: 3968, bucket0To30: 0, bucket31To60: 0, bucket61Plus: 3968 },
+          { customerId: 'c2', customerCode: 'CUST-BIG-AGING', customerNameAr: 'شركة كبيرة - عميل أعمار ديون', invoiceCount: 1, totalOpenAmount: 50, creditBalance: 0, netBalance: 50, bucket0To30: 50, bucket31To60: 0, bucket61Plus: 0 },
+        ],
+        grandTotalOpen: 4018,
+        grandTotal0To30: 50,
+        grandTotal31To60: 0,
+        grandTotal61Plus: 3968,
+        grandTotalCredit: 0,
+        grandTotalNet: 4018,
+      }),
+    } as any;
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arBigHold, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    // 1200: 76,622.37 - 5,740.37 - 6,600.00 - 777.77 - 60,264.00 = 3,240.23
+    expect(aging.ar.controlNet).toBe('3240.23');
+    expect(aging.ar.equation.partyNet).toBe('4018.00');
+    // The four cancelled invoices are matched by their reversals, so only the cash receipt stays a component.
+    expect(aging.ar.components.map((c) => c.label)).toEqual(['سندات قبض']);
+    expect(aging.ar.equation).toEqual({
+      controlNet: '3240.23',
+      partyNet: '4018.00',
+      componentsTotal: '-777.77',
+      unexplained: '0.00',
+      holds: true,
+    });
+    expect(aging.ar.reconciles).toBe(true);
+    expect(aging.ar.equation.holds).toBe(aging.ar.reconciles);
+    expect(JSON.stringify(aging.ar)).not.toContain('فروق أخرى');
+  });
+
+  /**
+   * Structural guard for the layer itself: the control-account query must filter on the EFFECTIVE
+   * date (entry date, document date, and the date of the entry being reversed), and the document
+   * union must carry the document date for that to be possible. Without it the posting of a
+   * future-dated document stays out of the control while its reversal and its return stay in, which
+   * is exactly the 2,280.00 of phantom movement BIG-HOLD01 showed on 1200.
+   */
+  it('filters the control account by the effective date of the whole document chain', async () => {
+    const seen: string[] = [];
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        seen.push(sql);
+        if (sql.includes('information_schema.tables'))
+          return Promise.resolve({
+            rows: [{ table_name: 'sales_invoices' }, { table_name: 'sales_returns' }, { table_name: 'sales_collections' }],
+          });
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arService, apService);
+    await svc.getArApAgingSummary(COMP_ID, tx);
+
+    const control = seen.find((q) => q.includes('WITH doc AS')) || '';
+    expect(control).toContain('doc_date');
+    expect(control).toContain('orig.reversed_by_entry_id');
+    expect(control).toContain('GREATEST(e.entry_date');
+    expect(control).toContain('eff_date <= CURRENT_DATE');
+    // The document union carries the document date, and an allocation inherits its invoice date.
+    expect(control).toContain('(t.invoice_date)::date AS doc_date');
+    expect(control).toContain('GREATEST(t.return_date, inv.invoice_date)');
+    expect(control).toContain('GREATEST(t.collection_date, inv.invoice_date)');
   });
 
   it('keeps a movement with no party document as a named component instead of a plug', async () => {
@@ -275,7 +383,7 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(aging.ar.equation.componentsTotal).toBe('-777.77');
     // Party-document ledger net 1,738.00 minus the 3,328.00 party layer.
     expect(aging.ar.unexplained).toBe('-1590.00');
-    expect(aging.ar.equation.holds).toBe(true);
+    expect(aging.ar.equation.holds).toBe(false);
     expect(aging.ar.reconciles).toBe(false);
   });
 });
