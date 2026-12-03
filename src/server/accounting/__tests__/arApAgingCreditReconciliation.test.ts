@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { creditNotedSql } from '../../purchasing/paymentAllocationSql.js';
+import { computeApOpenAmounts } from '../../purchasing/apOpenItemsService.js';
 import { OperationalReportsService } from '../operationalReportsService.js';
 
 vi.mock('../glMappingService.js', () => ({
@@ -453,5 +456,46 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(aging.ar.unexplained).toBe('-1590.00');
     expect(aging.ar.equation.holds).toBe(false);
     expect(aging.ar.reconciles).toBe(false);
+  });
+});
+
+/**
+ * حالات إلغاء إشعار مورد (SCN / SCRF / قيد عكس) — BIG-HOLD01 / 2100 بتاريخ 2026-12-03.
+ * السيناريو: SCN-000001 خصم 1.00 من PINV-000001، الدفعات غطّت 4,600.00، الرصيد اترد بسند
+ * SCRF-000001، وبعدها الإشعار اتلغى بقيد عكس JE-000085. العكس بيرجّع المديونية، فلازم الإشعار
+ * ما يخصمش تاني — وإلا الـ1.00 يفضل في الأستاذ ومفيش حاجة في طبقة الأطراف بتحمله.
+ */
+describe('AP — إلغاء إشعار دائن مورد داخل رصيد فاتورة المورد', () => {
+  it('creditNotedSql يستبعد الإشعار اللي قيده اتعمله عكس', () => {
+    const sql = creditNotedSql('si.id');
+    expect(sql.includes('reversed_by_entry_id')).toBe(true);
+    // الاتجاه مهم: القيد الأصلي هو اللي شايل المؤشر للعكس، فالتحقق لازم يكون nrev.id = nje.reversed_by_entry_id
+    expect(sql.includes('nrev.id = nje.reversed_by_entry_id')).toBe(true);
+    expect(sql.includes('nrev.reversed_by_entry_id = nje.id')).toBe(false);
+  });
+
+  it('الإشعار الملغي يسيب الفاتورة مدينة بالمبلغ اللي كان شايله', () => {
+    const excluded = computeApOpenAmounts('4600', '0', '4600', '0', '1.00');
+    expect(excluded.remainingOpenAmount).toBe(1);
+    expect(excluded.signedBalance).toBe(1);
+    const counted = computeApOpenAmounts('4600', '1.00', '4600', '0', '1.00');
+    expect(counted.signedBalance).toBe(0);
+  });
+});
+
+/**
+ * تاريخ القطع البارامتر الواحد: التقرير ممنوع يحسب «اليوم» جوّه SQL بـCURRENT_DATE،
+ * لأن ده تاريخ قطع تاني غير اللي التقرير اتبنى عليه. القطع يبقى بارامتر واحد بيتبعت للاستعلام.
+ */
+describe('AP/AR — تاريخ القطع بارامتر واحد مشترك', () => {
+  it('خدمة تقرير الأعمار ما بتحسبش تاريخ القطع بـCURRENT_DATE داخل SQL', () => {
+    const src = readFileSync(new URL('../operationalReportsService.ts', import.meta.url), 'utf8');
+    expect(src.includes('CURRENT_DATE')).toBe(false);
+  });
+
+  it('مفيش تاريخ قطع تاني مخبّي في SQL (NOW/LOCALTIMESTAMP)', () => {
+    const src = readFileSync(new URL('../operationalReportsService.ts', import.meta.url), 'utf8');
+    expect(src.includes('NOW()')).toBe(false);
+    expect(src.includes('LOCALTIMESTAMP')).toBe(false);
   });
 });
