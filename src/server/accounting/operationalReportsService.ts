@@ -511,9 +511,9 @@ export class OperationalReportsService {
         { table: 'cash_payment_vouchers', type: 'سندات صرف', ref: 'voucher_no', party: 'FALSE', dateSql: 't.voucher_date', invoiceSql: 'NULL::uuid' },
         {
           table: 'adjustment_notes',
-          type: 'إشعارات تسوية',
+          type: 'إشعارات تسوية (إضافة/خصم)',
           ref: 'note_no',
-          party: '(customer_id IS NOT NULL OR supplier_id IS NOT NULL)',
+          party: 'FALSE',
           dateSql: 'NULL::date',
           invoiceSql: 'NULL::uuid',
         },

@@ -285,6 +285,7 @@ describe('OperationalReportsService — aging summary reconciles with the contro
       { account_id: 'acc-ar', code: '1200', type: 'مرتجعات مبيعات', entry_count: 15, net: '-5740.37', refs: ['SRTN-000016'], has_party: true },
       { account_id: 'acc-ar', code: '1200', type: 'سندات قبض', entry_count: 1, net: '-777.77', refs: ['CRV-000002'], has_party: false },
       { account_id: 'acc-ar', code: '1200', type: 'عكوس', entry_count: 4, net: '-60264.00', refs: [], has_party: false },
+      { account_id: 'acc-ar', code: '1200', type: 'إشعارات تسوية', entry_count: 2, net: '5.00', refs: ['ADJN-000001'], has_party: false },
     ];
     // SINV-000025 (1,140.00, dated 2027-01-15) + its manual reversal + SRTN-000014 allocated to it.
     const futureRows = [
@@ -333,16 +334,22 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     const svc = new OperationalReportsService(cashRepo, bankRepo, arBigHold, apService);
     const aging = await svc.getArApAgingSummary(COMP_ID, tx);
 
-    // The control is every posted line on 1200: 3,240.23 from the non-future lines plus the -1,140.00 chain.
-    expect(aging.ar.controlNet).toBe('2100.23');
+    // The control is every posted line on 1200: the non-future lines (3,245.23, including the two
+    // adjustment notes) plus the -1,140.00 future chain = 2,105.23, exactly the ledger's 1200 net.
+    expect(aging.ar.controlNet).toBe('2105.23');
     expect(aging.ar.equation.partyNet).toBe('4018.00');
-    expect(aging.ar.components.map((c) => c.label)).toEqual(['سندات قبض', 'مستندات بتاريخ مستقبلي (خارج الأعمار)']);
-    expect(aging.ar.components[1].amount).toBe('-1140.00');
-    expect(aging.ar.components[1].references).toEqual(['SINV-000025', 'SRTN-000014']);
+    expect(aging.ar.components.map((c) => c.label)).toEqual([
+      'سندات قبض',
+      'إشعارات تسوية',
+      'مستندات بتاريخ مستقبلي (خارج الأعمار)',
+    ]);
+    expect(aging.ar.components[1].amount).toBe('5.00');
+    expect(aging.ar.components[2].amount).toBe('-1140.00');
+    expect(aging.ar.components[2].references).toEqual(['SINV-000025', 'SRTN-000014']);
     expect(aging.ar.equation).toEqual({
-      controlNet: '2100.23',
+      controlNet: '2105.23',
       partyNet: '4018.00',
-      componentsTotal: '-1917.77',
+      componentsTotal: '-1912.77',
       unexplained: '0.00',
       holds: true,
     });

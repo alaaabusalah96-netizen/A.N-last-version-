@@ -687,6 +687,9 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     رصيد {opsAgingData.ar.controlAccountCode ?? '1200'} من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.controlNet ?? '—'}</span>
                     {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.equation?.partyNet ?? opsAgingData.ar.totalNet ?? '—'}</span>
                   </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5" data-testid="ar-control-basis">
+                    أساس الرقم: كل القيود المرحّلة على حساب التحكم بدون فلتر تاريخ — يقابل ميزان المراجعة بدون تاريخ.
+                  </div>
                   {opsAgingData.ar.controlAccountWarning && (
                     <div className="text-[10px] mt-1 px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-800 text-amber-300" data-testid="ar-control-warning">
                       {opsAgingData.ar.controlAccountWarning}
@@ -704,6 +707,9 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   </div>
                   <div className="text-[10px] text-slate-400 mt-1 font-mono tabular-nums" data-testid="ar-equation">
                     {opsAgingData.ar.equation?.controlNet ?? '—'} = {opsAgingData.ar.equation?.partyNet ?? '—'} + {opsAgingData.ar.equation?.componentsTotal ?? '—'} + {opsAgingData.ar.equation?.unexplained ?? '—'}
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5" data-testid="ar-equation-basis">
+                    ميزان المراجعة لازم يتقارن على نفس الأساس (بدون تاريخ). لو حطّيت تاريخ، الفرق هو المستندات المستقبلية وهي ظاهرة كمكوّن مسمّى.
                   </div>
                   {(opsAgingData.ar.ledgerTypes || []).map((t: any, i: number) => (
                     <div key={`ar-type-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ar-ledger-type">
@@ -746,6 +752,9 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   </div>
                   <div className="text-[10px] text-slate-400 mt-1 font-mono tabular-nums" data-testid="ap-equation">
                     {opsAgingData.ap.equation?.controlNet ?? '—'} = {opsAgingData.ap.equation?.partyNet ?? '—'} + {opsAgingData.ap.equation?.componentsTotal ?? '—'} + {opsAgingData.ap.equation?.unexplained ?? '—'}
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5" data-testid="ap-equation-basis">
+                    أساس رقم التحكم: كل القيود المرحّلة بدون فلتر تاريخ — يقابل ميزان المراجعة بدون تاريخ.
                   </div>
                   {(opsAgingData.ap.ledgerTypes || []).map((t: any, i: number) => (
                     <div key={`ap-type-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ap-ledger-type">
