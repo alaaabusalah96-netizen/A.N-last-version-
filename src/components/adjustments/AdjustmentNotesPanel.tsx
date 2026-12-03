@@ -214,7 +214,7 @@ export function AdjustmentNotesPanel({ companyId, partyType, apiBase, canWrite, 
                         </span>
                       </td>
                       <td className="py-3.5 px-4 font-mono text-blue-400">
-                        {invoiceLabel.get(invId) || invId?.slice(0, 8) || '—'}
+                        {invoiceLabel.get(invId) || '—'}
                       </td>
                       <td className="py-3.5 px-4 text-center font-mono">{n.noteDate}</td>
                       <td className="py-3.5 px-4 text-center font-mono">{money(n.netAmount)}</td>
@@ -222,7 +222,7 @@ export function AdjustmentNotesPanel({ companyId, partyType, apiBase, canWrite, 
                       <td className="py-3.5 px-4 text-center font-mono font-bold">{money(n.totalAmount)}</td>
                       <td className="py-3.5 px-4 text-center">{STATUS_AR[n.status] || n.status}</td>
                       <td className="py-3.5 px-4 text-center font-mono text-cyan-300">
-                        {n.journalEntryId ? n.journalEntryId.slice(0, 8) : '—'}
+                        {'—'}
                       </td>
                       <td className="py-3.5 px-4 text-left">
                         <div className="flex items-center justify-end gap-2">
