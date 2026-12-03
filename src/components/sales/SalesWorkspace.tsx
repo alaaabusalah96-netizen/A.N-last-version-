@@ -19,6 +19,7 @@ import { docNo, docStatusView } from '../../lib/docNo.js';
 import { getLocalTodayDateString } from '../../lib/calendarDate.js';
 import { resolveCompanySelection, isCompanyConfirmed, readStoredCompanyId, writeStoredCompanyId } from '../../lib/companySelection.js';
 import { SalesReturnsPanel } from './SalesReturnsPanel.js';
+import { AdjustmentNotesPanel } from '../adjustments/AdjustmentNotesPanel.js';
 import { CustomerStatementPanel } from './CustomerStatementPanel.js';
 import { TaxCodesPanel } from './TaxCodesPanel.js';
 import { SalesDocumentsPanel } from './SalesDocumentsPanel.js';
@@ -60,7 +61,7 @@ interface SalesWorkspaceProps {
   userRole?: string;
 }
 
-type SalesTab = 'customers' | 'deliveries' | 'invoices' | 'collections' | 'returns' | 'aging' | 'statement' | 'taxcodes' | 'quotations' | 'orders';
+type SalesTab = 'customers' | 'deliveries' | 'invoices' | 'collections' | 'returns' | 'adjnotes' | 'aging' | 'statement' | 'taxcodes' | 'quotations' | 'orders';
 
 function sumCollectionLines(rows: Array<{ amount: string }>): number {
   let t = 0;
@@ -226,6 +227,14 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
 
   const isPlatformAdmin = userRole === 'platform_admin';
   const canWrite = isPlatformAdmin || userRole === 'company_admin' || userPermissions.includes('sales:write');
+
+  // Posted sales invoices an adjustment note can reference (the service refuses anything not posted).
+  const postedInvoicesForNotes = invoices
+    .filter((i) => i.status === 'posted')
+    .map((i) => ({
+      id: i.id,
+      label: `${i.invoiceNo || ''} - ${i.customerNameAr || i.customerCode || ''}`,
+    }));
   // A write is only allowed against a company the user actually selected and that still exists in the list.
   const companyConfirmed = isCompanyConfirmed(companies, selectedCompanyId);
   const canWriteConfirmed = canWrite && companyConfirmed;
@@ -846,6 +855,19 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
         </button>
 
         <button
+          onClick={() => setActiveTab('adjnotes')}
+          data-testid="tab-adjnotes"
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+            activeTab === 'adjnotes'
+              ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>إشعارات إضافة/خصم</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('aging')}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
             activeTab === 'aging'
@@ -1244,6 +1266,17 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
           canPost={canPost}
           invoices={invoices}
           warehouses={warehouses}
+        />
+      )}
+
+      {activeTab === 'adjnotes' && (
+        <AdjustmentNotesPanel
+          companyId={selectedCompanyId}
+          partyType="customer"
+          apiBase="/api/sales"
+          canWrite={canWrite}
+          canPost={canPost}
+          invoices={postedInvoicesForNotes}
         />
       )}
 

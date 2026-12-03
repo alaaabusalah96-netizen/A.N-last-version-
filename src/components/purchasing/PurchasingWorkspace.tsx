@@ -19,9 +19,11 @@ import {
   CreditCard,
   Scale,
   Receipt,
+  FileText,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
+import { AdjustmentNotesPanel } from '../adjustments/AdjustmentNotesPanel.js';
 import { useConfirm } from '../ui/useConfirm.js';
 import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 import { PriceVarianceExceptionPanel } from './PriceVarianceExceptionPanel.js';
@@ -245,7 +247,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
     if (isCompanyConfirmed(companies, selectedCompanyId)) writeStoredCompanyId(selectedCompanyId, undefined, 'an.purchasing.selectedCompanyId');
   }, [companies, selectedCompanyId]);
   const [docBranch, setDocBranch] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'suppliers' | 'po' | 'grn' | 'invoices' | 'match' | 'returns' | 'ap' | 'payments'>('suppliers');
+  const [activeTab, setActiveTab] = useState<'suppliers' | 'po' | 'grn' | 'invoices' | 'match' | 'returns' | 'adjnotes' | 'ap' | 'payments'>('suppliers');
 
   const [userPermissions, setUserPermissions] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -863,6 +865,14 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const canPostPo = isPlatformAdmin || userPermissions.includes('purchasing:post');
   const canPostInvoice = isPlatformAdmin || userRole === 'company_admin' || userPermissions.includes('purchasing:post');
   const canWrite = isPlatformAdmin || userRole === 'company_admin' || userPermissions.includes('purchasing:write');
+
+  // Posted supplier invoices an adjustment note can reference (the service refuses anything not posted).
+  const postedSupplierInvoicesForNotes = invoices
+    .filter((i) => i.status === 'posted')
+    .map((i) => ({
+      id: i.id,
+      label: `${i.invoiceNo || i.supplierInvoiceNo} - ${i.supplierNameAr || i.supplierCode || ''}`,
+    }));
   const canRequestVariance =
     authMeLoaded && (isPlatformAdmin || userPermissions.includes('purchasing:variance:request'));
   const canApproveVariance =
@@ -1481,6 +1491,19 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         </button>
 
         <button
+          onClick={() => setActiveTab('adjnotes')}
+          data-testid="tab-adjnotes"
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+            activeTab === 'adjnotes'
+              ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-600/20'
+              : 'bg-slate-900 text-slate-400 hover:text-white'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>إشعارات إضافة/خصم</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('ap')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
             activeTab === 'ap'
@@ -2040,6 +2063,17 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
       )}
 
       {/* Tab 7: AP Open Items */}
+      {activeTab === 'adjnotes' && (
+        <AdjustmentNotesPanel
+          companyId={selectedCompanyId}
+          partyType="supplier"
+          apiBase="/api/purchasing"
+          canWrite={canWrite}
+          canPost={canPostInvoice}
+          invoices={postedSupplierInvoicesForNotes}
+        />
+      )}
+
       {activeTab === 'ap' && (
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
           <div className="overflow-x-auto">
