@@ -10,12 +10,14 @@ import { defaultPriceVarianceExceptionService } from '../purchasing/priceVarianc
 import { defaultThreeWayMatchService } from '../purchasing/threeWayMatchService.js';
 import { defaultPurchReturnService } from '../purchasing/purchReturnService.js';
 import { defaultApOpenItemsService } from '../purchasing/apOpenItemsService.js';
+import { defaultAdjustmentNoteService } from '../adjustments/adjustmentNoteService.js';
 import { defaultSupplierPaymentService } from '../purchasing/supplierPaymentService.js';
 import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
 import { wrap } from '../http/asyncHandler.js';
 import { isUuid } from '../http/validators.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../http/errors.js';
+import { assertOnlyKnownFields } from '../http/knownFields.js';
 
 export const purchasingRoutes = Router();
 
@@ -585,6 +587,91 @@ purchasingRoutes.delete(
       throw new ValidationError('Invalid return ID format');
     }
     await defaultPurchReturnService.deleteReturn(companyId, returnId, user.id);
+    return res.status(200).json({ status: 'ok', deleted: true });
+  })
+);
+
+// 5b. Invoice adjustment notes for suppliers (Egyptian naming: إشعار إضافة = increase, إشعار خصم = decrease)
+purchasingRoutes.get(
+  '/adjustment-notes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_READ, companyId);
+    const notes = (await defaultAdjustmentNoteService.listNotes(companyId)).filter((n) => n.partyType === 'supplier');
+    return res.status(200).json({ status: 'ok', notes });
+  })
+);
+
+purchasingRoutes.get(
+  '/adjustment-notes/:id',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    const id = req.params.id;
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_READ, companyId);
+    if (!isUuid(id)) throw new ValidationError('Invalid adjustment note ID format');
+    const note = await defaultAdjustmentNoteService.getNote(companyId, id);
+    if (note.partyType !== 'supplier') throw new NotFoundError('إشعار التسوية غير موجود');
+    return res.status(200).json({ status: 'ok', note });
+  })
+);
+
+purchasingRoutes.post(
+  '/adjustment-notes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
+    assertOnlyKnownFields(
+      req.body || {},
+      ['companyId', 'direction', 'invoiceId', 'netAmount', 'taxAmount', 'reason', 'noteDate'],
+      'إشعار التسوية'
+    );
+    const note = await defaultAdjustmentNoteService.createDraft(
+      companyId,
+      {
+        direction: req.body?.direction,
+        partyType: 'supplier',
+        invoiceId: req.body?.invoiceId,
+        netAmount: req.body?.netAmount,
+        taxAmount: req.body?.taxAmount,
+        reason: req.body?.reason,
+        noteDate: req.body?.noteDate,
+      },
+      user.id
+    );
+    return res.status(201).json({ status: 'ok', note });
+  })
+);
+
+purchasingRoutes.post(
+  '/adjustment-notes/:id/post',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    const id = req.params.id;
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_POST, companyId);
+    if (!isUuid(id)) throw new ValidationError('Invalid adjustment note ID format');
+    const note = await defaultAdjustmentNoteService.post(companyId, id, user.id);
+    return res.status(200).json({ status: 'ok', note });
+  })
+);
+
+purchasingRoutes.delete(
+  '/adjustment-notes/:id',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    const id = req.params.id;
+    await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
+    if (!isUuid(id)) throw new ValidationError('Invalid adjustment note ID format');
+    await defaultAdjustmentNoteService.deleteDraft(companyId, id, user.id);
     return res.status(200).json({ status: 'ok', deleted: true });
   })
 );

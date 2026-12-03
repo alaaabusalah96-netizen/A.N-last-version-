@@ -9,6 +9,7 @@ import { defaultSalesReturnService } from '../sales/salesReturnService.js';
 import { defaultArAgingService } from '../sales/arAgingService.js';
 import { defaultCustomerStatementService } from '../sales/customerStatementService.js';
 import { defaultTaxCodeService } from '../sales/taxCodeService.js';
+import { defaultAdjustmentNoteService } from '../adjustments/adjustmentNoteService.js';
 import { defaultSalesDocumentService, SalesDocType } from '../sales/salesDocumentService.js';
 import { defaultCompanyStore } from '../org/companyStore.js';
 import { defaultRbacService } from '../rbac/rbacService.js';
@@ -454,6 +455,91 @@ salesRoutes.delete(
     await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
     if (!isUuid(id)) throw new ValidationError('Invalid return ID format');
     await defaultSalesReturnService.deleteReturn(companyId, id, user.id);
+    return res.status(200).json({ status: 'ok', deleted: true });
+  })
+);
+
+// 5b. Invoice adjustment notes for customers (Egyptian naming: إشعار إضافة = increase, إشعار خصم = decrease)
+salesRoutes.get(
+  '/adjustment-notes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
+    const notes = (await defaultAdjustmentNoteService.listNotes(companyId)).filter((n) => n.partyType === 'customer');
+    return res.status(200).json({ status: 'ok', notes });
+  })
+);
+
+salesRoutes.get(
+  '/adjustment-notes/:id',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.query.companyId as string) || '';
+    const id = req.params.id;
+    await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
+    if (!isUuid(id)) throw new ValidationError('Invalid adjustment note ID format');
+    const note = await defaultAdjustmentNoteService.getNote(companyId, id);
+    if (note.partyType !== 'customer') throw new NotFoundError('إشعار التسوية غير موجود');
+    return res.status(200).json({ status: 'ok', note });
+  })
+);
+
+salesRoutes.post(
+  '/adjustment-notes',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    assertOnlyKnownFields(
+      req.body || {},
+      ['companyId', 'direction', 'invoiceId', 'netAmount', 'taxAmount', 'reason', 'noteDate'],
+      'إشعار التسوية'
+    );
+    const note = await defaultAdjustmentNoteService.createDraft(
+      companyId,
+      {
+        direction: req.body?.direction,
+        partyType: 'customer',
+        invoiceId: req.body?.invoiceId,
+        netAmount: req.body?.netAmount,
+        taxAmount: req.body?.taxAmount,
+        reason: req.body?.reason,
+        noteDate: req.body?.noteDate,
+      },
+      user.id
+    );
+    return res.status(201).json({ status: 'ok', note });
+  })
+);
+
+salesRoutes.post(
+  '/adjustment-notes/:id/post',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    const id = req.params.id;
+    await assertSalesPermission(user, PERMISSIONS.SALES_POST, companyId);
+    if (!isUuid(id)) throw new ValidationError('Invalid adjustment note ID format');
+    const note = await defaultAdjustmentNoteService.post(companyId, id, user.id);
+    return res.status(200).json({ status: 'ok', note });
+  })
+);
+
+salesRoutes.delete(
+  '/adjustment-notes/:id',
+  requireAuth,
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const companyId = (req.body?.companyId as string) || (req.query.companyId as string) || '';
+    const id = req.params.id;
+    await assertSalesPermission(user, PERMISSIONS.SALES_WRITE, companyId);
+    if (!isUuid(id)) throw new ValidationError('Invalid adjustment note ID format');
+    await defaultAdjustmentNoteService.deleteDraft(companyId, id, user.id);
     return res.status(200).json({ status: 'ok', deleted: true });
   })
 );
