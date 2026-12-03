@@ -591,22 +591,39 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
     return captured.join('\n');
   };
 
+  const paramsOf = async (asOfDate?: string) => {
+    const captured: unknown[][] = [];
+    const executor = {
+      query: vi.fn().mockImplementation((_sql: string, params?: unknown[]) => {
+        captured.push(params || []);
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+    await new ArAgingService().getAgingReport(COMP_ID, executor, asOfDate);
+    return captured[captured.length - 1];
+  };
+
+  it('binds exactly the parameters the statement uses (RED: a dropped $2 left the array longer than the SQL)', async () => {
+    const params = await paramsOf('2026-11-30');
+    expect(params).toEqual([COMP_ID, '2026-11-30']);
+  });
+
   it('filters the invoice row by its own posting date (RED before م1)', async () => {
     const sql = await sqlOf('2026-11-30');
     expect(sql).toMatch(/MIN\(e1\.entry_date\) AS orig_entry_date/i);
-    expect(sql).toMatch(/led\.orig_entry_date IS NOT NULL AND led\.orig_entry_date <= \$3::date/i);
+    expect(sql).toMatch(/led\.orig_entry_date IS NOT NULL AND led\.orig_entry_date <= \$2::date/i);
   });
 
   it('drops the NULL-entry branch for collections and returns (RED before م1)', async () => {
     const sql = await sqlOf('2026-11-30');
-    expect(sql).toMatch(/WHERE ae\.id IS NOT NULL AND ae\.entry_date <= \$3::date/i);
-    expect(sql).toMatch(/AND se\.id IS NOT NULL AND se\.entry_date <= \$3::date/i);
+    expect(sql).toMatch(/WHERE ae\.id IS NOT NULL AND ae\.entry_date <= \$2::date/i);
+    expect(sql).toMatch(/AND se\.id IS NOT NULL AND se\.entry_date <= \$2::date/i);
     expect(sql).not.toMatch(/ae\.id IS NULL/);
     expect(sql).not.toMatch(/se\.id IS NULL/);
   });
 
   it('measures aging days from the cut-off, not from today (RED before م1)', async () => {
     const sql = await sqlOf('2026-11-30');
-    expect(sql).toMatch(/GREATEST\(0, \(\$3::date - COALESCE\(i\.due_date, i\.invoice_date\)\)\)/i);
+    expect(sql).toMatch(/GREATEST\(0, \(\$2::date - COALESCE\(i\.due_date, i\.invoice_date\)\)\)/i);
   });
 });
