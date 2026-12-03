@@ -39,11 +39,24 @@ export const creditRefundedSql = (invoiceIdExpr: string): string => `COALESCE((
 /**
  * Standalone supplier credit notes (migration 112): a posted note reduces what is owed on its invoice exactly like a
  * posted return does (debit supplier control, credit the note's counter account), with no stock effect.
+ * A note whose journal entry was reversed no longer reduces anything: its reversal restores the payable, so the note
+ * is excluded here instead of being counted and then cancelled somewhere else. Every AP consumer shares this fragment,
+ * so the party layer and the control account stay on the same rule.
  * Parameter $1 must be the company id.
  */
 export const creditNotedSql = (invoiceIdExpr: string): string => `COALESCE((
   SELECT SUM(n.amount)
   FROM purch_supplier_credit_notes n
   WHERE n.company_id = $1 AND n.invoice_id = ${invoiceIdExpr}
+    AND NOT EXISTS (
+      SELECT 1
+      FROM journal_entries nje
+      JOIN journal_entries nrev
+        ON nrev.reversed_by_entry_id = nje.id
+       AND nrev.company_id = nje.company_id
+       AND nrev.status = 'posted'
+      WHERE nje.id = n.journal_entry_id
+        AND nje.company_id = n.company_id
+    )
 ), 0)`;
 
