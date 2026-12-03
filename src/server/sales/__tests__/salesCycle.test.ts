@@ -121,14 +121,35 @@ describe('AN-SALES-CYCLE-1 Domain Services Unit Tests', () => {
       } as any;
       const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
 
-      mockTx.query.mockResolvedValue({ rows: [{ id: WH_ID, is_active: true }] });
+      // The delivery now books its own COGS entry (item 4/B), so the executor has to answer the
+      // settings and accounts lookups the shared resolver makes, and the journal service is stubbed.
+      mockTx.query.mockImplementation(async (sql: string) => {
+        if (/FROM inv_warehouses/i.test(sql)) return { rows: [{ id: WH_ID, is_active: true }] };
+        if (/FROM company_settings/i.test(sql)) {
+          return { rows: [{ cogsAccountId: 'cogs-acc', inventoryAccountId: 'inv-acc' }] };
+        }
+        if (/FROM accounts/i.test(sql)) {
+          return {
+            rows: [
+              { id: 'cogs-acc', code: '5100', nameAr: 'COGS', accountType: 'expense', isActive: true, isPostable: true },
+              { id: 'inv-acc', code: '1200', nameAr: 'Inventory', accountType: 'asset', isActive: true, isPostable: true },
+            ],
+          };
+        }
+        return { rows: [] };
+      });
+      const journalService = {
+        createDraftEntry: vi.fn().mockResolvedValue({ id: 'je-cogs' }),
+        postEntry: vi.fn().mockResolvedValue({ id: 'je-cogs' }),
+      } as any;
 
       const service = new SalesDeliveryService(
         deliveryRepo,
         customerRepo,
         stockRepo,
         journalRepo,
-        auditService
+        auditService,
+        journalService
       );
 
       const posted = await service.postDelivery(COMP_ID, DEL_ID, ACTOR_ID);

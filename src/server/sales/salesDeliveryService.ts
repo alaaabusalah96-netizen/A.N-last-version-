@@ -10,6 +10,9 @@ import { withTenantTransaction } from '../db/transactionManager.js';
 import { DbExecutor } from '../db/types.js';
 import { defaultInventoryValuationService } from '../inventory/inventoryValuationService.js';
 import { assertOpenPeriodForDate } from '../accounting/periodService.js';
+import { JournalService, defaultJournalService } from '../accounting/journalService.js';
+import { resolveCogsAndInventoryAccounts } from '../accounting/cogsAccounts.js';
+import { resolveDocOrgUnit } from '../org/documentOrgUnit.js';
 import { toDecimal } from '../lib/numeric.js';
 import {
   assertOptionalCalendarDate,
@@ -23,7 +26,8 @@ export class SalesDeliveryService {
     private customerRepo: CustomerRepository = defaultCustomerRepository,
     private stockRepo: StockRepository = defaultStockRepository,
     private journalRepo: JournalRepository = defaultJournalRepository,
-    private auditService: AuditService = defaultAuditService
+    private auditService: AuditService = defaultAuditService,
+    private journalService: JournalService = defaultJournalService
   ) {}
 
   async listDeliveries(companyId: string): Promise<SalesDeliveryNote[]> {
@@ -147,6 +151,7 @@ export class SalesDeliveryService {
       const deliveryNo = await this.journalRepo.allocateSequenceNumber(companyId, 'sales_delivery', 'DLV', tx);
 
       // Coordinated atomic stock decrement + stock movement + valuation issue + immutable cost snapshot
+      let deliveryCogsTotal = toDecimal(0, 4);
       for (const line of note.lines) {
         const curStock = await this.stockRepo.getBalanceForUpdate(companyId, note.warehouseId, line.itemId, tx);
         const currentQty = toDecimal(curStock?.qty ?? 0, 4);
@@ -205,6 +210,7 @@ export class SalesDeliveryService {
         }
         const frozenTotalCost = toDecimal(issueResult?.totalCost ?? 0, 4);
         const frozenUnitCost = toDecimal(issueResult?.unitCost ?? 0, 4);
+        deliveryCogsTotal = toDecimal(Number(deliveryCogsTotal) + Number(frozenTotalCost), 4);
 
         // Store immutable server-frozen cost snapshot and valuation movement reference
         await tx.query(
@@ -212,6 +218,43 @@ export class SalesDeliveryService {
            SET unit_cost = $1, frozen_total_cost = $2, valuation_movement_id = $3
            WHERE company_id = $4 AND id = $5`,
           [frozenUnitCost, frozenTotalCost, valMovId, companyId, line.id]
+        );
+      }
+
+      // COGS belongs to the day the goods leave, not to the day the invoice is raised: without this
+      // the ledger lags the valuation book and a late invoice can fall into a closed period.
+      if (Number(deliveryCogsTotal) > 0) {
+        const cogsAccounts = await resolveCogsAndInventoryAccounts(companyId, tx);
+        const cogsAmount = toDecimal(deliveryCogsTotal, 2);
+        const cogsDraft = await this.journalService.createDraftEntry(
+          companyId,
+          {
+            entryDate: note.deliveryDate,
+            orgUnitId: await resolveDocOrgUnit(tx, companyId, 'sales_delivery_notes', id),
+            memo: `تكلفة البضاعة المباعة (COGS) إذن تسليم رقم ${deliveryNo}`,
+            lines: [
+              {
+                accountId: cogsAccounts.cogsAccountId,
+                debit: cogsAmount,
+                credit: 0,
+                lineMemo: `تكلفة البضاعة المباعة إذن تسليم رقم ${deliveryNo}`,
+              },
+              {
+                accountId: cogsAccounts.inventoryAccountId,
+                debit: 0,
+                credit: cogsAmount,
+                lineMemo: `تخفيض المخزون مقابل التسليم إذن رقم ${deliveryNo}`,
+              },
+            ],
+          },
+          actorUserId || '',
+          false,
+          tx
+        );
+        const cogsPosted = await this.journalService.postEntry(companyId, cogsDraft.id, actorUserId || '', false, tx);
+        await tx.query(
+          `UPDATE sales_delivery_notes SET cogs_journal_entry_id = $1 WHERE company_id = $2 AND id = $3`,
+          [cogsPosted.id, companyId, id]
         );
       }
 

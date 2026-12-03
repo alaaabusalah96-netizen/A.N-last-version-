@@ -162,7 +162,7 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     { id: 'acc-inv', code: '1300', nameAr: 'مخزون', accountType: 'asset', isActive: true, isPostable: true },
   ];
 
-  function buildWithDeliveryDate(deliveryDate: string, invoiceDate = '2026-12-02') {
+  function buildWithDeliveryDate(deliveryDate: string, invoiceDate = '2026-12-02', cogsEntryId: string | null = null) {
     const invoiceRepo = {
       findByIdForUpdate: vi.fn().mockResolvedValue(invoiceLinkedToDelivery(invoiceDate)),
       findById: vi.fn().mockResolvedValue(invoiceLinkedToDelivery(invoiceDate)),
@@ -188,7 +188,7 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     const tx = hoisted.tx;
     tx.query.mockReset();
     tx.query.mockImplementation(async (sql: string, params?: any[]) => {
-      if (/FROM sales_delivery_notes/.test(sql)) return { rows: [{ delivery_date: deliveryDate, status: 'posted', customer_id: CUST_ID }] };
+      if (/FROM sales_delivery_notes/.test(sql)) return { rows: [{ delivery_date: deliveryDate, status: 'posted', customer_id: CUST_ID, cogsJournalEntryId: cogsEntryId }] };
       if (/FROM company_settings/.test(sql)) {
         return {
           rows: [
@@ -269,6 +269,31 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     expect(draftArgs.length).toBeGreaterThan(0);
     const header = draftArgs[0][1];
     expect(header.entryDate).toBe('2026-12-02');
+  });
+  const cogsLines = (draft: any) =>
+    (draft?.lines ?? []).filter((l: any) => l.accountId === 'acc-cogs' || l.accountId === 'acc-inv');
+
+  it('skips COGS when the delivery already booked it', async () => {
+    const { service, journalService, tx } = buildWithDeliveryDate('2026-12-02', '2026-12-02', 'je-delivery');
+    await service.postInvoice(COMP_ID, INV_ID, 'actor-1').catch(() => undefined);
+    const draft = journalService.createDraftEntry.mock.calls[0]?.[1];
+    expect(cogsLines(draft)).toHaveLength(0);
+    const stamped = tx.query.mock.calls.some(
+      (c: any[]) => /UPDATE sales_delivery_notes SET cogs_journal_entry_id/i.test(String(c[0]))
+    );
+    expect(stamped).toBe(false);
+  });
+
+  it('books COGS once from the invoice and stamps a delivery that has no entry yet', async () => {
+    const { service, journalService, tx } = buildWithDeliveryDate('2026-12-02', '2026-12-02', null);
+    await service.postInvoice(COMP_ID, INV_ID, 'actor-1').catch(() => undefined);
+    const draft = journalService.createDraftEntry.mock.calls[0]?.[1];
+    expect(cogsLines(draft)).toHaveLength(2);
+    const stamp = tx.query.mock.calls.find(
+      (c: any[]) => /UPDATE sales_delivery_notes SET cogs_journal_entry_id/i.test(String(c[0]))
+    );
+    expect(stamp).toBeTruthy();
+    expect(stamp![1][0]).toBe('je-1');
   });
 });
 
@@ -579,4 +604,5 @@ describe('closed period closing between the stock guard and the posting', () => 
       processIssue.mockRestore();
     }
   });
+
 });

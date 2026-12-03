@@ -5,6 +5,7 @@ import {
 } from './salesInvoiceRepository.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
+import { resolveCogsAndInventoryAccounts } from '../accounting/cogsAccounts.js';
 import { POSTED_COLLECTION_ALLOCATIONS_SQL } from './collectionAllocationSql.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
 import { SalesDeliveryService, defaultSalesDeliveryService } from './salesDeliveryService.js';
@@ -349,65 +350,7 @@ export class SalesInvoiceService {
     companyId: string,
     executor: DbExecutor
   ): Promise<{ cogsAccountId: string; inventoryAccountId: string }> {
-    const settingsRes = await executor.query<{
-      cogsAccountId?: string | null;
-      inventoryAccountId?: string | null;
-    }>(
-      `SELECT cogs_account_id as "cogsAccountId", inventory_account_id as "inventoryAccountId"
-       FROM company_settings
-       WHERE company_id = $1`,
-      [companyId]
-    );
-
-    const cogsAccountId = settingsRes.rows[0]?.cogsAccountId?.trim() || '';
-    const inventoryAccountId = (await resolveInventoryAccountId(companyId, settingsRes.rows[0]?.inventoryAccountId)) || '';
-
-    if (!cogsAccountId || !inventoryAccountId) {
-      throw new ValidationError(
-        'لا يمكن ترحيل فاتورة مبيعات ذات تكلفة بضاعة مباعة قبل ضبط "حساب تكلفة البضاعة المباعة (COGS)" و"حساب المخزون" في إعدادات الشركة.'
-      );
-    }
-
-    if (cogsAccountId === inventoryAccountId) {
-      throw new ValidationError('لا يمكن تعيين نفس الحساب لكل من تكلفة البضاعة المباعة والمخزون');
-    }
-
-    const accRes = await executor.query<AccountRow>(
-      `SELECT id, code, name_ar as "nameAr", account_type as "accountType", is_active as "isActive", is_postable as "isPostable"
-       FROM accounts
-       WHERE company_id = $1 AND id = ANY($2::uuid[])`,
-      [companyId, [cogsAccountId, inventoryAccountId]]
-    );
-
-    const byId = new Map<string, AccountRow>(accRes.rows.map((r) => [r.id, r]));
-    const cogsAcc = byId.get(cogsAccountId);
-    const invAcc = byId.get(inventoryAccountId);
-
-    if (!cogsAcc) {
-      throw new ValidationError('حساب تكلفة البضاعة المباعة المحدد في إعدادات الشركة غير موجود في دليل الحسابات');
-    }
-    if (!cogsAcc.isActive || !cogsAcc.isPostable) {
-      throw new ValidationError(`حساب تكلفة البضاعة المباعة ${cogsAcc.code} (${cogsAcc.nameAr}) غير نشط أو غير قابل للترحيل`);
-    }
-    if (cogsAcc.accountType !== 'expense') {
-      throw new ValidationError(
-        `حساب تكلفة البضاعة المباعة (${cogsAcc.code}) نوعه ${cogsAcc.accountType} ويجب أن يكون مصروف (expense)`
-      );
-    }
-
-    if (!invAcc) {
-      throw new ValidationError('حساب المخزون المحدد في إعدادات الشركة غير موجود في دليل الحسابات');
-    }
-    if (!invAcc.isActive || !invAcc.isPostable) {
-      throw new ValidationError(`حساب المخزون ${invAcc.code} (${invAcc.nameAr}) غير نشط أو غير قابل للترحيل`);
-    }
-    if (invAcc.accountType !== 'asset') {
-      throw new ValidationError(
-        `حساب المخزون (${invAcc.code}) نوعه ${invAcc.accountType} ويجب أن يكون أصل (asset)`
-      );
-    }
-
-    return { cogsAccountId, inventoryAccountId };
+    return resolveCogsAndInventoryAccounts(companyId, executor);
   }
 
   async postInvoice(companyId: string, id: string, actorUserId?: string): Promise<SalesInvoice> {
@@ -723,8 +666,20 @@ export class SalesInvoiceService {
         }
       }
 
+      // A delivery now books its own COGS on the day the goods leave. When it has done so the
+      // invoice must not book the same cost again; a delivery posted before migration 130 has no
+      // entry yet, so the invoice still books it here exactly once and stamps the delivery.
+      let deliveryCogsEntryId: string | null = null;
+      if (invoice.deliveryId) {
+        const dRes = await tx.query<{ cogsJournalEntryId: string | null }>(
+          `SELECT cogs_journal_entry_id as "cogsJournalEntryId" FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
+          [companyId, invoice.deliveryId]
+        );
+        deliveryCogsEntryId = dRes.rows[0]?.cogsJournalEntryId ?? null;
+      }
+
       let cogsAccounts: { cogsAccountId: string; inventoryAccountId: string } | null = null;
-      if (totalCogsUnits > 0n) {
+      if (totalCogsUnits > 0n && !deliveryCogsEntryId) {
         cogsAccounts = await this.resolveCogsAndInventoryAccounts(companyId, tx);
       }
 
@@ -859,6 +814,13 @@ export class SalesInvoiceService {
         },
         { executor: tx }
       );
+
+      if (totalCogsUnits > 0n && cogsAccounts && invoice.deliveryId && !deliveryCogsEntryId) {
+        await tx.query(
+          `UPDATE sales_delivery_notes SET cogs_journal_entry_id = $1 WHERE company_id = $2 AND id = $3`,
+          [postedJe.id, companyId, invoice.deliveryId]
+        );
+      }
 
       const posted = await this.invoiceRepo.findById(companyId, id, tx);
       if (posted) {
