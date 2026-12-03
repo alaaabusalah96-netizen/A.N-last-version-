@@ -687,6 +687,10 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     رصيد 1200 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.controlNet ?? '—'}</span>
                     {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.equation?.partyNet ?? opsAgingData.ar.totalNet ?? '—'}</span>
                   </div>
+                  <div className="text-[11px] text-slate-400 mt-1" data-testid="ar-reversed-line">
+                    فواتير معكوسة مستبعدة من المفتوح: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.reversedInvoiceCount ?? 0}</span>
+                    {' · '}المبلغ: <span className="font-mono tabular-nums text-white">{opsAgingData.ar.reversedOpenAmount ?? '0.00'}</span>
+                  </div>
                   <div className="text-[11px] mt-1" data-testid="ar-unexplained-line">
                     غير مفسر: <span className={`font-mono tabular-nums ${Number(opsAgingData.ar.unexplained ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400 font-bold'}`} data-testid="ar-unexplained">{opsAgingData.ar.unexplained ?? '—'}</span>
                     {opsAgingData.ar.reconciles === false && (
@@ -713,6 +717,10 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                   <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-control-line">
                     رصيد 2100 من الأستاذ العام: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.controlNet ?? '—'}</span>
                     {' · '}أرصدة الأطراف: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.equation?.partyNet ?? opsAgingData.ap.totalNet ?? '—'}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1" data-testid="ap-reversed-line">
+                    مستندات معكوسة مستبعدة من المفتوح: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.reversedInvoiceCount ?? 0}</span>
+                    {' · '}المبلغ: <span className="font-mono tabular-nums text-white">{opsAgingData.ap.reversedOpenAmount ?? '0.00'}</span>
                   </div>
                   <div className="text-[11px] mt-1" data-testid="ap-unexplained-line">
                     غير مفسر: <span className={`font-mono tabular-nums ${Number(opsAgingData.ap.unexplained ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400 font-bold'}`} data-testid="ap-unexplained">{opsAgingData.ap.unexplained ?? '—'}</span>

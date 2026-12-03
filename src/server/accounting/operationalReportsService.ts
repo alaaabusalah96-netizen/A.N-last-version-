@@ -104,6 +104,9 @@ export interface OpsArApAgingSummary {
     partyLedgerNet: string;
     /** Types with no party document behind them: the reconciling components. */
     components: OpsControlLedgerType[];
+    /** How many documents on this side are reversed, and how much open amount that removed. */
+    reversedInvoiceCount: number;
+    reversedOpenAmount: string;
     customers: Array<{
       customerId: string;
       customerCode: string;
@@ -146,6 +149,9 @@ export interface OpsArApAgingSummary {
     partyLedgerNet: string;
     /** Types with no party document behind them: the reconciling components. */
     components: OpsControlLedgerType[];
+    /** How many supplier documents are reversed, and how much open amount that removed. */
+    reversedInvoiceCount: number;
+    reversedOpenAmount: string;
     suppliers: OpsApSupplierSummary[];
     /** Goods received and not yet invoiced: the credit balance of the goods-receipt clearing account (GRNI). Not part of totalOpen. */
     receivedNotInvoiced: string;
@@ -529,16 +535,127 @@ export class OperationalReportsService {
           },
         };
       };
+      // A reversed invoice is no longer owed: its reversal cancels the posting that created it.
+      // Both sides are removed together - the invoice leaves the open items and the reversal leaves
+      // the components - so a reversed document cannot show up as an unexplained gap. A reversal with
+      // no invoice behind it stays as its own named component instead of vanishing.
+      const reversalRows = async (docTable: string, invoiceNoCol: string, code: string) =>
+        (
+          await tx.query<{ reversal_entry_id: string; net: string; invoice_id: string | null; invoice_no: string | null }>(
+            `SELECT r.id::text AS reversal_entry_id,
+                    COALESCE(rl.net, 0)::text AS net,
+                    si.id::text AS invoice_id,
+                    si.${invoiceNoCol}::text AS invoice_no
+               FROM journal_entries r
+               LEFT JOIN journal_entries o ON o.reversed_by_entry_id = r.id AND o.company_id = r.company_id
+               LEFT JOIN ${docTable} si ON si.journal_entry_id = o.id AND si.company_id = o.company_id
+               LEFT JOIN LATERAL (
+                 SELECT SUM(l.debit - l.credit) AS net
+                   FROM journal_lines l
+                   JOIN accounts a ON a.id = l.account_id AND a.company_id = l.company_id
+                  WHERE l.entry_id = r.id AND l.company_id = $1 AND a.code = $2
+               ) rl ON TRUE
+              WHERE r.company_id = $1 AND r.status = 'posted' AND rl.net IS NOT NULL`,
+            [companyId, code]
+          )
+        ).rows;
+
+      const applyReversals = (
+        control: ReturnType<typeof buildControl>,
+        reversals: Array<{ reversal_entry_id: string; net: string; invoice_id: string | null; invoice_no: string | null }>,
+        openItems: Array<{ invoiceId: string; remainingOpenAmount: number }>,
+        partyUnits: bigint,
+        sign: number
+      ) => {
+        const matched = reversals.filter((r) => r.invoice_id !== null);
+        const unmatched = reversals.filter((r) => r.invoice_id === null);
+        const reversedInvoiceIds = new Set(matched.map((r) => r.invoice_id as string));
+        const reversedOpenUnits = openItems
+          .filter((i) => reversedInvoiceIds.has(i.invoiceId))
+          .reduce((acc, i) => acc + BigInt(Math.round(Number(i.remainingOpenAmount || 0) * 100)), BigInt(0));
+        const matchedUnits = matched.reduce((acc, r) => acc + toMinorUnits(r.net, 2) * BigInt(sign), BigInt(0));
+        const unmatchedUnits = unmatched.reduce((acc, r) => acc + toMinorUnits(r.net, 2) * BigInt(sign), BigInt(0));
+
+        const partyLedgerUnits = toMinorUnits(control.partyLedgerNet, 2) + matchedUnits;
+        const partyOpenUnits = partyUnits - reversedOpenUnits;
+        const unexplainedUnits = partyLedgerUnits - partyOpenUnits;
+
+        // The aggregate reversal type is replaced by its unmatched part: the matched ones are already
+        // netted against the invoices they cancelled.
+        const components = reversals.length > 0 ? control.components.filter((c) => c.label !== 'عكوس') : [...control.components];
+        if (unmatched.length > 0) {
+          components.push({
+            label: 'عكوس بدون فاتورة مقابلة',
+            entryCount: unmatched.length,
+            amount: fromMinorUnits(unmatchedUnits, 2),
+            references: unmatched.map((r) => r.invoice_no).filter((x): x is string => !!x).slice(0, 3),
+            hasParty: false,
+          });
+        }
+        const componentsUnits = components.reduce((acc, c) => acc + toMinorUnits(c.amount, 2), BigInt(0));
+
+        return {
+          components,
+          reversedInvoiceIds,
+          reversedInvoiceCount: reversedInvoiceIds.size,
+          reversedOpenAmount: fromMinorUnits(reversedOpenUnits, 2),
+          partyLedgerNet: fromMinorUnits(partyLedgerUnits, 2),
+          partyNet: fromMinorUnits(partyOpenUnits, 2),
+          unexplained: fromMinorUnits(unexplainedUnits, 2),
+          reconciles: unexplainedUnits === BigInt(0),
+          equation: {
+            controlNet: control.equation.controlNet,
+            partyNet: fromMinorUnits(partyOpenUnits, 2),
+            componentsTotal: fromMinorUnits(componentsUnits, 2),
+            unexplained: fromMinorUnits(unexplainedUnits, 2),
+            holds: toMinorUnits(control.equation.controlNet, 2) === partyOpenUnits + componentsUnits + unexplainedUnits,
+          },
+        };
+      };
+
       const arControl = buildControl('1200', 1, arControlUnits, arNetUnits);
       const apControl = buildControl('2100', -1, apControlUnits, apNetUnits);
+      const arReversals = await reversalRows('sales_invoices', 'invoice_no', '1200');
+      const apReversals = await reversalRows('purch_supplier_invoices', 'invoice_no', '2100');
+      const arAdjusted = applyReversals(arControl, arReversals, arReport.items, arNetUnits, 1);
+      const apAdjusted = applyReversals(apControl, apReversals, apOpenOnly, apNetUnits, -1);
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+      const arReversedInvoiceIds = arAdjusted.reversedInvoiceIds;
+      const arReversedByCustomer = new Map<string, { open: number; b030: number; b3160: number; b61: number }>();
+      for (const item of arReport.items) {
+        if (!arReversedInvoiceIds.has(item.invoiceId)) continue;
+        const open = Number(item.remainingOpenAmount) || 0;
+        const acc = arReversedByCustomer.get(item.customerId) ?? { open: 0, b030: 0, b3160: 0, b61: 0 };
+        acc.open += open;
+        if (item.bucket === '0-30') acc.b030 += open;
+        else if (item.bucket === '31-60') acc.b3160 += open;
+        else acc.b61 += open;
+        arReversedByCustomer.set(item.customerId, acc);
+      }
+      const arCustomersAdjusted = arReport.customerSummaries.map((c) => {
+        const cut = arReversedByCustomer.get(c.customerId);
+        if (!cut) return c;
+        return {
+          ...c,
+          invoiceCount: Math.max(0, c.invoiceCount - 0),
+          totalOpenAmount: round2(Number(c.totalOpenAmount) - cut.open),
+          netBalance: round2(Number(c.netBalance ?? c.totalOpenAmount) - cut.open),
+          bucket0To30: round2(Number(c.bucket0To30) - cut.b030),
+          bucket31To60: round2(Number(c.bucket31To60) - cut.b3160),
+          bucket61Plus: round2(Number(c.bucket61Plus) - cut.b61),
+        };
+      });
+      const arTotalOpenAdjusted = arCustomersAdjusted.reduce((acc, c) => acc + Math.round(Number(c.totalOpenAmount) * 100), 0);
+      const arControlFinal = { ...arControl, ...arAdjusted, reversedInvoiceIds: undefined };
+      const apControlFinal = { ...apControl, ...apAdjusted, reversedInvoiceIds: undefined };
 
       return {
         ar: {
           openInvoiceCount: arReport.items.length,
           customerCount: arReport.customerSummaries.length,
-          totalOpen: fromMinorUnits(arTotalUnits, 2),
+          totalOpen: fromMinorUnits(BigInt(arTotalOpenAdjusted), 2),
           totalCredit: fromMinorUnits(arCreditUnits, 2),
-          totalNet: fromMinorUnits(arNetUnits, 2),
+          totalNet: fromMinorUnits(BigInt(arTotalOpenAdjusted) - arCreditUnits, 2),
           bucket0To30: fromMinorUnits(ar030, 2),
           bucket31To60: fromMinorUnits(ar3160, 2),
           bucket61Plus: fromMinorUnits(ar61Plus, 2),
@@ -546,8 +663,8 @@ export class OperationalReportsService {
           controlDebit: fromMinorUnits(arCtl.debit, 2),
           controlCredit: fromMinorUnits(arCtl.credit, 2),
           controlNet: fromMinorUnits(arControlUnits, 2),
-          ...arControl,
-          customers: arReport.customerSummaries.map((c) => ({
+          ...arControlFinal,
+          customers: arCustomersAdjusted.map((c) => ({
             customerId: c.customerId,
             customerCode: c.customerCode,
             customerNameAr: c.customerNameAr,
@@ -573,7 +690,7 @@ export class OperationalReportsService {
           controlDebit: fromMinorUnits(apCtl.debit, 2),
           controlCredit: fromMinorUnits(apCtl.credit, 2),
           controlNet: fromMinorUnits(apControlUnits, 2),
-          ...apControl,
+          ...apControlFinal,
           suppliers,
           receivedNotInvoiced: fromMinorUnits(grniUnits, 2),
           receivedNotInvoicedAccountCode: grniCode,

@@ -189,6 +189,70 @@ describe('OperationalReportsService — aging summary reconciles with the contro
     expect(aging.ap.equation.holds).toBe(true);
   });
 
+  /**
+   * A reversed invoice is not owed any more: the invoice leaves the open items and its reversal leaves
+   * the components, so the two cancel instead of leaving an unexplained gap. A reversal with no invoice
+   * behind it must stay visible as its own named component.
+   */
+  it('cancels a reversed invoice against its reversal and keeps an orphan reversal visible', async () => {
+    const reversalRows = [
+      { reversal_entry_id: 'rev-1', net: '-1140.00', invoice_id: 'ar-reversed', invoice_no: 'SINV-000025' },
+      { reversal_entry_id: 'rev-2', net: '-777.77', invoice_id: null, invoice_no: null },
+    ];
+    const tx = {
+      query: vi.fn().mockImplementation((sql: string) => {
+        if (sql.includes('WITH doc AS'))
+          return Promise.resolve({
+            rows: [
+              { code: '1200', type: 'فواتير مبيعات', entry_count: 8, net: '76622.37', refs: ['SINV-000003'], has_party: true },
+              { code: '1200', type: 'تحصيلات من العملاء', entry_count: 5, net: '-66864.00', refs: ['COL-000001'], has_party: true },
+              { code: '1200', type: 'مرتجعات مبيعات', entry_count: 2, net: '-6880.37', refs: ['SRET-000001'], has_party: true },
+              { code: '1200', type: 'عكوس', entry_count: 2, net: '-1917.77', refs: [], has_party: false },
+            ],
+          });
+        if (sql.includes('reversed_by_entry_id'))
+          return Promise.resolve({ rows: sql.includes('sales_invoices') ? reversalRows : [] });
+        if (sql.includes('GROUP BY a.code') && sql.includes('2100'))
+          return Promise.resolve({
+            rows: [
+              { code: '1200', debit: '76622.37', credit: '75662.14' },
+              { code: '2100', debit: '0.00', credit: '0.00' },
+            ],
+          });
+        return Promise.resolve({ rows: [] });
+      }),
+    } as any;
+
+    const arWithReversedInvoice = {
+      getAgingReport: vi.fn().mockResolvedValue({
+        items: [
+          { invoiceId: 'ar-1', customerId: 'c1', remainingOpenAmount: 4468, bucket: '0-30' },
+          { invoiceId: 'ar-reversed', customerId: 'c2', remainingOpenAmount: 1140, bucket: '0-30' },
+        ],
+        customerSummaries: [
+          { customerId: 'c1', customerCode: 'C1', customerNameAr: 'عميل مدين', invoiceCount: 1, totalOpenAmount: 4468, creditBalance: 0, netBalance: 4468, bucket0To30: 4468, bucket31To60: 0, bucket61Plus: 0 },
+          { customerId: 'c2', customerCode: 'C2', customerNameAr: 'عميل معكوس', invoiceCount: 1, totalOpenAmount: 1140, creditBalance: 0, netBalance: 1140, bucket0To30: 1140, bucket31To60: 0, bucket61Plus: 0 },
+        ],
+        grandTotalOpen: 5608, grandTotal0To30: 5608, grandTotal31To60: 0, grandTotal61Plus: 0,
+        grandTotalCredit: 0, grandTotalNet: 5608,
+      }),
+    } as any;
+    const svc = new OperationalReportsService(cashRepo, bankRepo, arWithReversedInvoice, apService);
+    const aging = await svc.getArApAgingSummary(COMP_ID, tx);
+
+    // The reversal of SINV-000025 cancels its 1,140.00, so only the orphan reversal stays as a component.
+    expect(aging.ar.reversedInvoiceCount).toBe(1);
+    expect(aging.ar.components.map((c) => c.label)).toEqual(['عكوس بدون فاتورة مقابلة']);
+    expect(aging.ar.components[0].amount).toBe('-777.77');
+    expect(JSON.stringify(aging.ar.components)).not.toContain('فروق أخرى');
+    // Party layer drops the reversed invoice's 1,140.00: 5,608.00 - 1,140.00 = 4,468.00.
+    expect(aging.ar.reversedOpenAmount).toBe('1140.00');
+    expect(aging.ar.equation.partyNet).toBe('4468.00');
+    // 1,738.00 party-document ledger net (after the matched 1,140.00 reversal) against 4,468.00 open.
+    expect(aging.ar.unexplained).toBe('-2730.00');
+    expect(aging.ar.equation.holds).toBe(true);
+  });
+
   it('keeps a movement with no party document as a named component instead of a plug', async () => {
     const tx = ledgerTx(
       [
