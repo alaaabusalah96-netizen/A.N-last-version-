@@ -166,6 +166,7 @@
     "test:comparative-reports-1": "tsx scripts/verifyComparativeReports1.ts",
     "test:comparative-reports-ui-1": "tsx scripts/verifyComparativeReportsUi1.ts",
     "test:stock-account-guard-1": "tsx scripts/verifyStockAccountGuard1.ts",
+    "test:stock-contra-pnl-guard-1": "tsx scripts/verifyStockContraPnlGuard1.ts",
     "test:ui-no-tech-text-1": "tsx scripts/verifyUiNoTechText1.ts",
     "test:fixed-assets-ui-1": "tsx scripts/verifyFixedAssetsUi1.ts",
     "test:standards-ui-1": "tsx scripts/verifyStandardsUi1.ts",
@@ -289,7 +290,9 @@
     "test:csp-headers-1": "tsx scripts/verifyCspHeaders1.ts",
     "test:contrast-1": "tsx scripts/verifyContrast1.ts",
     "test:manifest-1": "tsx scripts/verifyManifest1.ts",
-    "test:purch-return-prefill-1": "tsx scripts/verifyPurchReturnPrefill1.ts"
+    "test:purch-return-prefill-1": "tsx scripts/verifyPurchReturnPrefill1.ts",
+    "test:login-a11y-1": "tsx scripts/verifyLoginA11y1.ts",
+    "test:pwa-installable-1": "tsx scripts/verifyPwaInstallable1.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
