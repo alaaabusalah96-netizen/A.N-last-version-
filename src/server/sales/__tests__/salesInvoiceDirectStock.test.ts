@@ -321,3 +321,95 @@ describe('SalesInvoiceService — the automatic delivery note carries the real d
     expect(noteInput.deliveryDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe('SalesInvoiceService — revenue recognition basis setting', () => {
+  it('refuses a basis other than DELIVERY_DATE with an Arabic message', async () => {
+    const invoice = {
+      id: INV_ID,
+      companyId: COMP_ID,
+      customerId: CUST_ID,
+      status: 'draft',
+      invoiceDate: '2026-12-02',
+      deliveryId: 'dn-9',
+      warehouseId: WH_ID,
+      subtotal: 100,
+      taxAmount: 0,
+      totalAmount: 100,
+      cogsPostedAt: null,
+      lines: [{ id: 'line-1', itemId: 'item-1', qty: 2, unitPrice: 50, taxRate: 0, deliveryLineId: 'dl-1' }],
+    };
+    const invoiceRepo = {
+      findByIdForUpdate: vi.fn().mockResolvedValue(invoice),
+      findById: vi.fn().mockResolvedValue(invoice),
+      linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
+      updateDraftTotals: vi.fn().mockResolvedValue(undefined),
+      markPosted: vi.fn().mockResolvedValue(undefined),
+    } as any;
+    const customerRepo = {
+      findById: vi.fn().mockResolvedValue({ id: CUST_ID, isActive: true, creditLimit: 0 }),
+    } as any;
+    const journalRepo = { allocateSequenceNumber: vi.fn().mockResolvedValue('JE-0001') } as any;
+    const journalService = {
+      createDraftEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+      postEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+    } as any;
+    const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
+    const deliveryService = {
+      createDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', lines: [{ id: 'dl-1', itemId: 'item-1' }] }),
+      postDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', status: 'posted' }),
+    } as any;
+    const tx = hoisted.tx;
+    tx.query.mockReset();
+    tx.query.mockImplementation(async (sql: string, params?: any[]) => {
+      if (/FROM company_settings/.test(sql)) {
+        return {
+          rows: [{
+            basis: 'INVOICE_DATE',
+            cogsAccountId: 'acc-cogs',
+            inventoryAccountId: 'acc-inv',
+            defaultVatAccountId: 'acc-vat',
+          }],
+        };
+      }
+      if (/FROM sales_delivery_notes/.test(sql)) return { rows: [{ delivery_date: '2026-12-02' }] };
+      if (/FROM sales_delivery_lines dl/.test(sql)) {
+        return {
+          rows: [
+            {
+              id: 'dl-1',
+              qty: '2',
+              unit_cost: '30',
+              frozen_total_cost: '60',
+              valuation_movement_id: 'vm-1',
+              dl_item_id: 'item-1',
+              dn_customer_id: CUST_ID,
+              dn_status: 'posted',
+            },
+          ],
+        };
+      }
+      if (/FROM inv_items/.test(sql)) return { rows: [{ id: 'item-1', code: 'IT-1', is_active: true }] };
+      if (/FROM accounts/.test(sql)) {
+        const ids = Array.isArray(params?.[1]) && params[1].length ? (params[1] as string[]) : ['acc-ar'];
+        return {
+          rows: ids.map((id) => ({
+            id,
+            code: '5100',
+            nameAr: 'حساب',
+            accountType: id.includes('cogs') ? 'expense' : 'asset',
+            isActive: true,
+            isPostable: true,
+          })),
+        };
+      }
+      return { rows: [] };
+    });
+    const service = new SalesInvoiceService(
+      invoiceRepo, customerRepo, journalRepo, journalService, auditService, deliveryService
+    );
+    await expect(service.postInvoice(COMP_ID, INV_ID, 'actor-1')).rejects.toThrow(
+      /أساس الاعتراف بالإيراد \(INVOICE_DATE\) غير مدعوم/
+    );
+    expect(journalService.postEntry).not.toHaveBeenCalled();
+  });
+});

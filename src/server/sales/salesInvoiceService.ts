@@ -438,6 +438,19 @@ export class SalesInvoiceService {
       // Revenue cut-off: the invoice date must agree with the delivery note it is linked to.
       // Before this guard the two dates were never compared, so an invoice could recognise
       // revenue on a date unrelated to when the goods actually left.
+      // The basis is explicit in settings. Only DELIVERY_DATE is implemented; anything else is
+      // refused with a clear message instead of being silently treated as a supported basis.
+      const basisRes = await tx.query<any>(
+        `SELECT revenue_recognition_basis as "basis" FROM company_settings WHERE company_id = $1`,
+        [companyId]
+      );
+      const revenueBasis = String(basisRes.rows[0]?.basis ?? 'DELIVERY_DATE');
+      if (revenueBasis !== 'DELIVERY_DATE') {
+        throw new ValidationError(
+          `أساس الاعتراف بالإيراد (${revenueBasis}) غير مدعوم. المدعوم حاليًا: DELIVERY_DATE (تاريخ التسليم).`
+        );
+      }
+
       let revenueRecognitionDate: string | null = null;
       if (invoice.deliveryId && isValidCalendarDate(invoice.invoiceDate)) {
         const deliveryDateRes = await tx.query<any>(
