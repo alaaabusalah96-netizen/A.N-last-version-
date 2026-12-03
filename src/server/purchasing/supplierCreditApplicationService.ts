@@ -12,6 +12,7 @@ import { defaultJournalService, JournalService } from '../accounting/journalServ
 import { defaultConfigService, ConfigService } from '../config-platform/configService.js';
 import { defaultAccountRepository, AccountRepository } from '../accounting/accountRepository.js';
 import { GlMappingService } from '../accounting/glMappingService.js';
+import { defaultInventoryValuationService, InventoryValuationService } from '../inventory/inventoryValuationService.js';
 
 export interface ApplySupplierCreditInput {
   sourceInvoiceId: string;
@@ -32,7 +33,13 @@ export interface RefundSupplierCreditInput {
 export interface IssueSupplierCreditNoteInput {
   invoiceId: string;
   amount: number;
-  counterAccountId: string;
+  /** Manual path: the single counter account the user picked. Required unless splitPriceDifference is true. */
+  counterAccountId?: string;
+  /**
+   * Price reduction on invoiced goods: split the note between inventory (goods still on hand) and COGS
+   * (goods already consumed) instead of booking it to one counter account.
+   */
+  splitPriceDifference?: boolean;
   noteDate?: string;
   reason?: string;
 }
@@ -44,7 +51,10 @@ export interface SupplierCreditNote {
   noteNo: string | null;
   noteDate: string;
   amount: number;
-  counterAccountId: string;
+  counterAccountId: string | null;
+  splitPriceDifference?: boolean | null;
+  inventoryAmount?: number | null;
+  cogsAmount?: number | null;
   reason: string | null;
   journalEntryId: string | null;
 }
@@ -85,7 +95,8 @@ export class SupplierCreditApplicationService {
     private journalRepo: JournalRepository = defaultJournalRepository,
     private journalService: Pick<JournalService, 'createDraftEntry' | 'postEntry'> = defaultJournalService,
     private configService: ConfigService = defaultConfigService,
-    private accountRepo: AccountRepository = defaultAccountRepository
+    private accountRepo: AccountRepository = defaultAccountRepository,
+    private valuationService: Pick<InventoryValuationService, 'allocateCreditNotePriceReduction'> = defaultInventoryValuationService
   ) {
     this.glMappingService = new GlMappingService(this.configService, this.accountRepo);
   }
@@ -103,6 +114,50 @@ export class SupplierCreditApplicationService {
       throw new ValidationError('يرجى ضبط حساب الدائنين (الموردون) في إعدادات الشركة لترحيل الاسترداد.');
     }
     return settings.accountsPayableAccountId;
+  }
+
+  /** Inventory account used when a credit note's price reduction is split (same resolution as the PPV posting). */
+  private async resolveSplitInventoryAccount(companyId: string, tx: DbExecutor): Promise<string> {
+    let inventoryAccountId = '';
+    try {
+      const grnCfg = await this.glMappingService.resolve(companyId, 'accounting.grn_mapping');
+      inventoryAccountId = (grnCfg.accounts.inventory_account_id || '').trim();
+    } catch {
+      // fall back to company settings below
+    }
+    if (!inventoryAccountId) {
+      const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
+      inventoryAccountId = (settings?.inventoryAccountId || '').trim();
+    }
+    if (!inventoryAccountId) {
+      throw new ValidationError('لا يمكن توزيع إشعار الدائن على المخزون قبل ضبط "حساب المخزون" في إعدادات الشركة.');
+    }
+    const acc = await this.accountRepo.findById(companyId, inventoryAccountId, tx);
+    if (!acc || !acc.isActive || !acc.isPostable || acc.accountType !== 'asset') {
+      throw new ValidationError('حساب المخزون المحدد غير صالح أو غير قابل للترحيل لتوزيع إشعار الدائن');
+    }
+    return acc.id;
+  }
+
+  /** COGS account used when a credit note's price reduction is split. */
+  private async resolveSplitCogsAccount(companyId: string, tx: DbExecutor): Promise<string> {
+    const settings = await this.settingsRepo.getByCompanyId(companyId, tx);
+    let cogsAccountId = ((settings as any)?.cogsAccountId || '').trim();
+    if (!cogsAccountId) {
+      const res = await tx.query<{ cogsAccountId?: string | null }>(
+        `SELECT cogs_account_id as "cogsAccountId" FROM company_settings WHERE company_id = $1`,
+        [companyId]
+      );
+      cogsAccountId = (res.rows[0]?.cogsAccountId || '').trim();
+    }
+    if (!cogsAccountId) {
+      throw new ValidationError('لا يمكن توزيع إشعار الدائن على تكلفة البضاعة المباعة قبل ضبط "حساب تكلفة البضاعة المباعة (COGS)" في إعدادات الشركة.');
+    }
+    const acc = await this.accountRepo.findById(companyId, cogsAccountId, tx);
+    if (!acc || !acc.isActive || !acc.isPostable || acc.accountType !== 'expense') {
+      throw new ValidationError('حساب تكلفة البضاعة المباعة المحدد غير صالح أو غير قابل للترحيل أو ليس من نوع مصروف (expense)');
+    }
+    return acc.id;
   }
 
   private async balances(companyId: string, ids: string[], tx: DbExecutor) {
@@ -291,7 +346,8 @@ export class SupplierCreditApplicationService {
   async issueCreditNote(companyId: string, input: IssueSupplierCreditNoteInput, actorId?: string): Promise<SupplierCreditNote> {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!input?.invoiceId) throw new ValidationError('فاتورة المورد مطلوبة');
-    if (!input?.counterAccountId) throw new ValidationError('الحساب المقابل مطلوب');
+    const split = input?.splitPriceDifference === true;
+    if (!split && !input?.counterAccountId) throw new ValidationError('الحساب المقابل مطلوب');
     if (typeof input.amount !== 'number' || !Number.isFinite(input.amount) || input.amount <= 0) {
       throw new ValidationError('مبلغ إشعار الدائن يجب أن يكون أكبر من الصفر');
     }
@@ -316,28 +372,74 @@ export class SupplierCreditApplicationService {
         throw new ValidationError(`مبلغ الإشعار الدائن أكبر من القيمة المتاحة في الفاتورة (${fromMinorUnits(maxAvailable, MONEY_SCALE)})`);
       }
 
-      const counterAcc = await this.accountRepo.findById(companyId, input.counterAccountId, tx);
-      if (!counterAcc || !counterAcc.isPostable) {
-        throw new ValidationError('الحساب المقابل غير موجود أو غير قابل للترحيل');
-      }
-
       const apAccountId = await this.resolveApAccount(companyId);
-      if (counterAcc.id === apAccountId || input.counterAccountId === apAccountId) {
-        throw new ValidationError('الحساب المقابل لا يمكن أن يكون حساب الدائنين (الموردون) نفسه، لأن القيد يصبح متوازنا بلا أي أثر محاسبي');
-      }
       const date = input.noteDate || (await resolveCompanyToday(companyId, tx));
       const noteNo = await this.journalRepo.allocateSequenceNumber(companyId, 'supplier_credit_note', 'SCN', tx);
       const amount = Number(fromMinorUnits(amountUnits, MONEY_SCALE));
+
+      const jeLines: Array<{ accountId: string; debit: number; credit: number; lineMemo: string }> = [
+        { accountId: apAccountId, debit: amount, credit: 0, lineMemo: `تسوية إشعار دائن مورد سند ${noteNo}` },
+      ];
+      let counterAccountId: string | null = null;
+      let inventoryAmount: number | null = null;
+      let cogsAmount: number | null = null;
+
+      if (split) {
+        // Price reduction: the part of the note that belongs to goods still on hand reduces inventory, and the
+        // part that belongs to goods already sold reduces cost of sales. The allocation reads the real remaining
+        // quantity per invoice line; it never guesses.
+        const allocation = await this.valuationService.allocateCreditNotePriceReduction(
+          companyId,
+          input.invoiceId,
+          amountUnits,
+          tx
+        );
+        const inventoryUnits = toMinorUnits(allocation.inventoryAmount, MONEY_SCALE);
+        const cogsUnits = toMinorUnits(allocation.cogsAmount, MONEY_SCALE);
+        if (inventoryUnits + cogsUnits !== amountUnits) {
+          throw new ValidationError('توزيع الإشعار بين المخزون والتكلفة لا يساوي مبلغ الإشعار؛ أُوقف الترحيل');
+        }
+        inventoryAmount = Number(fromMinorUnits(inventoryUnits, MONEY_SCALE));
+        cogsAmount = Number(fromMinorUnits(cogsUnits, MONEY_SCALE));
+        if (inventoryUnits > 0n) {
+          jeLines.push({
+            accountId: await this.resolveSplitInventoryAccount(companyId, tx),
+            debit: 0,
+            credit: inventoryAmount,
+            lineMemo: `تخفيض مخزون من إشعار دائن مورد سند ${noteNo}`,
+          });
+        }
+        if (cogsUnits > 0n) {
+          jeLines.push({
+            accountId: await this.resolveSplitCogsAccount(companyId, tx),
+            debit: 0,
+            credit: cogsAmount,
+            lineMemo: `تخفيض تكلفة بضاعة مباعة من إشعار دائن مورد سند ${noteNo}`,
+          });
+        }
+      } else {
+        const counterAcc = await this.accountRepo.findById(companyId, input.counterAccountId!, tx);
+        if (!counterAcc || !counterAcc.isPostable) {
+          throw new ValidationError('الحساب المقابل غير موجود أو غير قابل للترحيل');
+        }
+        if (counterAcc.id === apAccountId || input.counterAccountId === apAccountId) {
+          throw new ValidationError('الحساب المقابل لا يمكن أن يكون حساب الدائنين (الموردون) نفسه، لأن القيد يصبح متوازنا بلا أي أثر محاسبي');
+        }
+        counterAccountId = input.counterAccountId!;
+        jeLines.push({
+          accountId: counterAccountId,
+          debit: 0,
+          credit: amount,
+          lineMemo: `إشعار دائن مورد سند ${noteNo}`,
+        });
+      }
 
       const draftJe = await this.journalService.createDraftEntry(
         companyId,
         {
           entryDate: date,
           memo: `إشعار دائن مورد رقم ${noteNo}`,
-          lines: [
-            { accountId: apAccountId, debit: amount, credit: 0, lineMemo: `تسوية إشعار دائن مورد سند ${noteNo}` },
-            { accountId: input.counterAccountId, debit: 0, credit: amount, lineMemo: `إشعار دائن مورد سند ${noteNo}` },
-          ],
+          lines: jeLines,
         },
         actorId || '',
         false,
@@ -346,13 +448,19 @@ export class SupplierCreditApplicationService {
       const postedJe = await this.journalService.postEntry(companyId, draftJe.id, actorId || '', false, tx);
 
       const ins = await tx.query<any>(
-        `INSERT INTO purch_supplier_credit_notes (company_id, supplier_id, invoice_id, note_no, note_date, amount, counter_account_id, reason, journal_entry_id, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        `INSERT INTO purch_supplier_credit_notes (company_id, supplier_id, invoice_id, note_no, note_date, amount, counter_account_id,
+                                                  split_price_difference, inventory_amount, cogs_amount, reason, journal_entry_id, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          RETURNING id, supplier_id AS "supplierId", invoice_id AS "invoiceId",
                    note_no AS "noteNo", note_date::text AS "noteDate",
                    amount::float8 AS amount, counter_account_id AS "counterAccountId",
+                   split_price_difference AS "splitPriceDifference",
+                   inventory_amount::float8 AS "inventoryAmount",
+                   cogs_amount::float8 AS "cogsAmount",
                    reason, journal_entry_id AS "journalEntryId"`,
-        [companyId, inv.supplierId, input.invoiceId, noteNo, date, amount, input.counterAccountId, (input.reason || '').trim() || null, postedJe.id, actorId || null]
+        [companyId, inv.supplierId, input.invoiceId, noteNo, date, amount, counterAccountId,
+         split ? true : null, inventoryAmount, cogsAmount,
+         (input.reason || '').trim() || null, postedJe.id, actorId || null]
       );
       const row = ins.rows[0] as SupplierCreditNote;
       await this.auditService.record(
@@ -376,6 +484,9 @@ export class SupplierCreditApplicationService {
         `SELECT id, supplier_id AS "supplierId", invoice_id AS "invoiceId",
                 note_no AS "noteNo", note_date::text AS "noteDate",
                 amount::float8 AS amount, counter_account_id AS "counterAccountId",
+                split_price_difference AS "splitPriceDifference",
+                inventory_amount::float8 AS "inventoryAmount",
+                cogs_amount::float8 AS "cogsAmount",
                 reason, journal_entry_id AS "journalEntryId"
            FROM purch_supplier_credit_notes
           WHERE company_id = $1 AND ($2::uuid IS NULL OR supplier_id = $2::uuid)

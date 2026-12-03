@@ -363,7 +363,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const [creditApply, setCreditApply] = useState<{ source: any; targetId: string; amount: string } | null>(null);
   // Migration 111/112 screens: refunding supplier credit as cash, and standalone credit notes.
   const [creditRefund, setCreditRefund] = useState<{ source: any; registerId: string; amount: string; refundDate: string; memo: string } | null>(null);
-  const [creditNote, setCreditNote] = useState<{ invoice: any; amount: string; counterAccountId: string; noteDate: string; reason: string } | null>(null);
+  const [creditNote, setCreditNote] = useState<{ invoice: any; amount: string; counterAccountId: string; noteDate: string; reason: string; splitPriceDifference: boolean } | null>(null);
   const [creditRefunds, setCreditRefunds] = useState<any[]>([]);
   const [creditNotes, setCreditNotes] = useState<any[]>([]);
   const [counterAccounts, setCounterAccounts] = useState<any[]>([]);
@@ -613,7 +613,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
 
   const openCreditNoteModal = async (invoice: any) => {
     setCreditModalError(null);
-    setCreditNote({ invoice, amount: '', counterAccountId: '', noteDate: '', reason: '' });
+    setCreditNote({ invoice, amount: '', counterAccountId: '', noteDate: '', reason: '', splitPriceDifference: false });
     if (counterAccounts.length > 0 || !selectedCompanyId) return;
     try {
       const res = await apiFetch(`/api/accounting/accounts?companyId=${selectedCompanyId}`);
@@ -640,7 +640,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           companyId: selectedCompanyId,
           invoiceId: creditNote.invoice.invoiceId,
           amount: Number(creditNote.amount),
-          counterAccountId: creditNote.counterAccountId,
+          counterAccountId: creditNote.splitPriceDifference ? undefined : creditNote.counterAccountId,
+          splitPriceDifference: creditNote.splitPriceDifference,
           noteDate: creditNote.noteDate || undefined,
           reason: creditNote.reason || undefined,
         }),
@@ -2263,13 +2264,14 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       <th className="py-2.5 px-4 text-center">التاريخ</th>
                       <th className="py-2.5 px-4 text-center font-bold text-violet-300">المبلغ</th>
                       <th className="py-2.5 px-4">السبب</th>
+                      <th className="py-2.5 px-4 text-center">التوزيع</th>
                       <th className="py-2.5 px-4 text-center">قيد اليومية</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 text-slate-200">
                     {creditNotes.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-400">لا توجد إشعارات دائن مسجلة حتى الآن.</td>
+                        <td colSpan={7} className="py-6 text-center text-slate-400">لا توجد إشعارات دائن مسجلة حتى الآن.</td>
                       </tr>
                     ) : (
                       creditNotes.map((cn) => (
@@ -2279,6 +2281,17 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                           <td className="py-2.5 px-4 text-center font-mono">{cn.noteDate?.slice(0, 10)}</td>
                           <td className="py-2.5 px-4 text-center font-mono font-bold text-violet-300">{Number(cn.amount).toFixed(2)}</td>
                           <td className="py-2.5 px-4 text-slate-300">{cn.reason || '—'}</td>
+                          <td className="py-2.5 px-4 text-center" data-testid="credit-note-split-cell">
+                            {cn.splitPriceDifference ? (
+                              <span className="inline-flex flex-col items-center gap-0.5 text-[10px] font-mono text-cyan-300" title="فرق السعر موزّع بين المخزون وتكلفة البضاعة المباعة">
+                                <span className="font-bold">موزّع</span>
+                                <span>مخزون {Number(cn.inventoryAmount || 0).toFixed(2)}</span>
+                                <span>م.مباعة {Number(cn.cogsAmount || 0).toFixed(2)}</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
                           <td className="py-2.5 px-4 text-center font-mono text-slate-400">{cn.journalEntryId ? 'مرحّل' : '—'}</td>
                         </tr>
                       ))
@@ -3362,22 +3375,37 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
                 />
               </div>
+              <label className="flex items-start gap-2 px-3 py-2 rounded-xl bg-cyan-950/40 border border-cyan-800/60 cursor-pointer" data-testid="credit-note-split-toggle">
+                <input
+                  type="checkbox"
+                  checked={creditNote.splitPriceDifference}
+                  onChange={(e) => setCreditNote({ ...creditNote, splitPriceDifference: e.target.checked })}
+                  className="mt-0.5 accent-cyan-500 cursor-pointer"
+                />
+                <span className="text-[11px] text-cyan-200 leading-5">
+                  فرق سعر من المورد (تخفيض تكلفة الشراء) — يوزَّع تلقائياً: الجزء المتبقي في المخزون يُخصم من المخزون، والجزء المباع يُخصم من تكلفة البضاعة المباعة.
+                  <span className="block text-cyan-300/80">اتركه غير محدد للمرتجعات والخصومات التجارية وستُسجَّل على الحساب المقابل يدوياً.</span>
+                </span>
+              </label>
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">الحساب المقابل *</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  الحساب المقابل {creditNote.splitPriceDifference ? '' : '*'}
+                </label>
                 <select
-                  required
+                  required={!creditNote.splitPriceDifference}
+                  disabled={creditNote.splitPriceDifference}
                   value={creditNote.counterAccountId}
                   onChange={(e) => setCreditNote({ ...creditNote, counterAccountId: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white cursor-pointer"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white cursor-pointer disabled:opacity-40"
                 >
-                  <option value="">اختر الحساب</option>
+                  <option value="">{creditNote.splitPriceDifference ? 'لا يلزم — التوزيع تلقائي' : 'اختر الحساب'}</option>
                   {counterAccounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.code} - {a.nameAr || a.name}
                     </option>
                   ))}
                 </select>
-                {counterAccounts.length === 0 && (
+                {counterAccounts.length === 0 && !creditNote.splitPriceDifference && (
                   <p className="text-[10px] text-amber-300 mt-1">لا توجد حسابات متاحة للاختيار. تحتاج صلاحية قراءة دليل الحسابات لعرض الحسابات المقابلة.</p>
                 )}
               </div>
@@ -3407,7 +3435,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               )}
               <button
                 type="submit"
-                disabled={actionLoading || !creditNote.counterAccountId || !(Number(creditNote.amount) > 0)}
+                disabled={actionLoading || (!creditNote.splitPriceDifference && !creditNote.counterAccountId) || !(Number(creditNote.amount) > 0)}
                 className="px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 إصدار الإشعار

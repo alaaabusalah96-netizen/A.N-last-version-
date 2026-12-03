@@ -773,10 +773,10 @@ purchasingRoutes.post(
     const user = req.user!;
     const companyId = (req.body?.companyId as string) || '';
     await assertPurchasingPermission(user, PERMISSIONS.PURCHASING_WRITE, companyId);
-    const { invoiceId, amount, counterAccountId, noteDate, reason, memo } = req.body || {};
+    const { invoiceId, amount, counterAccountId, noteDate, reason, memo, splitPriceDifference } = req.body || {};
     const creditNote = await defaultSupplierCreditApplicationService.issueCreditNote(
       companyId,
-      { invoiceId, amount, counterAccountId, noteDate, reason: reason ?? memo },
+      { invoiceId, amount, counterAccountId, noteDate, reason: reason ?? memo, splitPriceDifference: splitPriceDifference === true },
       user.id
     );
     return res.status(201).json({ status: 'ok', creditNote });
