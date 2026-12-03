@@ -688,7 +688,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     {' · '}الفرق: <span className={`font-mono tabular-nums ${Number(opsAgingData.ar.unallocated ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400'}`} data-testid="ar-unallocated-diff">{opsAgingData.ar.unallocated ?? '—'}</span>
                   </div>
                   {(opsAgingData.ar.unallocatedComponents || []).map((c: any, i: number) => (
-                    <div key={`ar-unalloc-${i}`} className="text-[10px] text-slate-500 mt-0.5" data-testid="ar-unallocated-component">
+                    <div key={`ar-unalloc-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ar-unallocated-component">
                       غير مخصص: {c.label} <span className="font-mono tabular-nums">{c.amount}</span>
                     </div>
                   ))}
@@ -705,7 +705,7 @@ export function ReportsPanel({ companyId, canClassify = false }: ReportsPanelPro
                     {' · '}الفرق: <span className={`font-mono tabular-nums ${Number(opsAgingData.ap.unallocated ?? 0) === 0 ? 'text-emerald-400' : 'text-rose-400'}`} data-testid="ap-unallocated-diff">{opsAgingData.ap.unallocated ?? '—'}</span>
                   </div>
                   {(opsAgingData.ap.unallocatedComponents || []).map((c: any, i: number) => (
-                    <div key={`ap-unalloc-${i}`} className="text-[10px] text-slate-500 mt-0.5" data-testid="ap-unallocated-component">
+                    <div key={`ap-unalloc-${i}`} className="text-[10px] text-slate-400 mt-0.5" data-testid="ap-unallocated-component">
                       غير مخصص: {c.label} <span className="font-mono tabular-nums">{c.amount}</span>
                     </div>
                   ))}
