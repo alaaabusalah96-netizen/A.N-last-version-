@@ -1339,10 +1339,14 @@ async function run() {
       arOpen: s7ArOpen === S7_EXPECTED.arOpen,
       openPeriod: Boolean(openPeriod.id),
     };
-    console.log('[S7-DIAG] ' + JSON.stringify({ parts: s7Parts, closedSinvMsg: closedSinvRej.message, closedDeliveryMsg: closedDeliveryRej.message, sinvEntryDate: s7SinvEntryDate, todayStr, laterInMonthStr }));
+    const s7Failing = Object.entries(s7Parts).filter(([, v]) => v !== true).map(([k]) => k);
+    const s7Diag = s7Failing.length
+      ? ` [failing: ${s7Failing.join(',')} | sinvEntryDate=${s7SinvEntryDate} today=${todayStr} later=${laterInMonthStr} | closedSinvMsg=${String(closedSinvRej.message).replace(/\s+/g, ' ')} | closedDeliveryMsg=${String(closedDeliveryRej.message).replace(/\s+/g, ' ')}]`
+      : '';
+    console.log('[S7-DIAG] ' + JSON.stringify({ parts: s7Parts }));
 
     await check(
-      'Scenario 7 (Closed Period): a delivery inside a closed period is refused with zero mutation, while an invoice dated after the delivery posts with its entry dated at the delivery',
+      'Scenario 7 (Closed Period): a delivery inside a closed period is refused with zero mutation, while an invoice dated after the delivery posts with its entry dated at the delivery' + s7Diag,
       Object.values(s7Parts).every((v) => v === true)
     );
 
