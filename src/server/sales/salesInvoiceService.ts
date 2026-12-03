@@ -527,7 +527,9 @@ export class SalesInvoiceService {
             orgUnitId: (invoice as any).orgUnitId ?? null,
             customerId: invoice.customerId,
             warehouseId,
-            deliveryDate: invoice.invoiceDate,
+            // The goods leave when the note is created, not on the invoice date: stamping the
+            // invoice date here made the two dates equal by construction and hid the mismatch.
+            deliveryDate: await resolveCompanyToday(companyId, tx),
             memo: 'إذن تسليم تلقائي لفاتورة مبيعات مباشرة',
             lines: directLines.map((l: any) => ({
               itemId: l.itemId,

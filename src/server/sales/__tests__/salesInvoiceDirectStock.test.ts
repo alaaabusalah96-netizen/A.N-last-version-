@@ -265,3 +265,59 @@ describe('SalesInvoiceService — revenue cut-off guard on the invoice date', ()
     expect(header.entryDate).toBe('2026-12-02');
   });
 });
+
+describe('SalesInvoiceService — the automatic delivery note carries the real delivery date', () => {
+  it('stamps the automatic note with today, not with the invoice date', async () => {
+    const invoiceDate = '2026-12-02';
+    const directInvoice = {
+      id: INV_ID,
+      companyId: COMP_ID,
+      customerId: CUST_ID,
+      status: 'draft',
+      invoiceDate,
+      deliveryId: null,
+      warehouseId: WH_ID,
+      subtotal: 100,
+      taxAmount: 14,
+      totalAmount: 114,
+      cogsPostedAt: null,
+      lines: [{ id: 'line-1', itemId: 'item-1', qty: 2, unitPrice: 50, taxRate: 14, deliveryLineId: null }],
+    };
+    const invoiceRepo = {
+      findByIdForUpdate: vi.fn().mockResolvedValue(directInvoice),
+      findById: vi.fn().mockResolvedValue(directInvoice),
+      linkLineToDelivery: vi.fn().mockResolvedValue(undefined),
+      updateDraftTotals: vi.fn().mockResolvedValue(undefined),
+      markPosted: vi.fn().mockResolvedValue(undefined),
+    } as any;
+    const customerRepo = {
+      findById: vi.fn().mockResolvedValue({ id: CUST_ID, isActive: true, creditLimit: 0, nameAr: 'عميل' }),
+    } as any;
+    const journalRepo = { allocateSequenceNumber: vi.fn().mockResolvedValue('SINV-000001') } as any;
+    const journalService = {
+      createDraftEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+      postEntry: vi.fn().mockResolvedValue({ id: 'je-1' }),
+    } as any;
+    const auditService = { record: vi.fn().mockResolvedValue(undefined) } as any;
+    const deliveryService = {
+      createDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', lines: [{ id: 'dl-1', itemId: 'item-1' }] }),
+      postDelivery: vi.fn().mockResolvedValue({ id: 'dn-1', status: 'posted' }),
+    } as any;
+    const tx = hoisted.tx;
+    tx.query.mockReset();
+    tx.query.mockImplementation(async () => ({ rows: [] }));
+    const service = new SalesInvoiceService(
+      invoiceRepo,
+      customerRepo,
+      journalRepo,
+      journalService,
+      auditService,
+      deliveryService
+    );
+    await service.postInvoice(COMP_ID, INV_ID, 'actor-1').catch(() => undefined);
+    expect(deliveryService.createDelivery).toHaveBeenCalledTimes(1);
+    const noteInput = (deliveryService.createDelivery as any).mock.calls[0][1];
+    expect(noteInput.deliveryDate).not.toBe(invoiceDate);
+    expect(noteInput.deliveryDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
