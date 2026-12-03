@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 374
+- **Total Mounted Endpoints**: 384
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 353
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 363
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -288,6 +288,11 @@
 | `/api/inventory` | `GET` | `/api/inventory/warehouses` | `true` | `PERMISSIONS.INVENTORY_READ` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `POST` | `/api/inventory/warehouses` | `true` | `PERMISSIONS.INVENTORY_WRITE` | `src/server/routes/inventoryRoutes.ts` |
 | `/api/inventory` | `PUT` | `/api/inventory/warehouses/:id` | `true` | `PERMISSIONS.INVENTORY_WRITE` | `src/server/routes/inventoryRoutes.ts` |
+| `/api/purchasing` | `GET` | `/api/purchasing/adjustment-notes` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
+| `/api/purchasing` | `POST` | `/api/purchasing/adjustment-notes` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |
+| `/api/purchasing` | `DELETE` | `/api/purchasing/adjustment-notes/:id` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |
+| `/api/purchasing` | `GET` | `/api/purchasing/adjustment-notes/:id` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
+| `/api/purchasing` | `POST` | `/api/purchasing/adjustment-notes/:id/post` | `true` | `PERMISSIONS.PURCHASING_POST` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `GET` | `/api/purchasing/ap/credit-applications` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `POST` | `/api/purchasing/ap/credit-applications` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `GET` | `/api/purchasing/ap/credit-notes` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
@@ -332,6 +337,11 @@
 | `/api/purchasing` | `POST` | `/api/purchasing/suppliers` | `true` | `PERMISSIONS.PURCHASING_WRITE` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/purchasing` | `GET` | `/api/purchasing/three-way-match/policy` | `true` | `PERMISSIONS.PURCHASING_READ` | `src/server/routes/purchasingRoutes.ts` |
 | `/api/rbac` | `GET` | `/api/rbac/permissions` | `true` | `PERMISSIONS.ROLES_READ` | `src/server/routes/roleRoutes.ts` |
+| `/api/sales` | `GET` | `/api/sales/adjustment-notes` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `POST` | `/api/sales/adjustment-notes` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `DELETE` | `/api/sales/adjustment-notes/:id` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `GET` | `/api/sales/adjustment-notes/:id` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
+| `/api/sales` | `POST` | `/api/sales/adjustment-notes/:id/post` | `true` | `PERMISSIONS.SALES_POST` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/ar/aging` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `GET` | `/api/sales/collections` | `true` | `PERMISSIONS.SALES_READ` | `src/server/routes/salesRoutes.ts` |
 | `/api/sales` | `POST` | `/api/sales/collections` | `true` | `PERMISSIONS.SALES_WRITE` | `src/server/routes/salesRoutes.ts` |
