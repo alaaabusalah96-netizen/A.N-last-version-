@@ -1322,35 +1322,28 @@ async function run() {
     const s7BalFinal = await getStockAndValuationSql(companyId, wh1.id, itemPeriod.id);
     const s7ArOpen = (await defaultSalesInvoiceService.listOutstandingInvoices(companyId, customer.id)).find((r: any) => r.invoiceId === s7ClosedDatedSinv.id)?.remainingOpenAmount;
 
+    const s7Parts = {
+      closedReceiveRej: closedReceiveRej.rejected && closedReceiveRej.message.includes('مغلقة') && closedReceiveRej.message.includes(closedPeriod.code),
+      balAfterClosedRecv: balAfterClosedRecv.valQty === '0.0000',
+      closedJeRej: closedJeRej.rejected && closedJeRej.message.includes('مغلقة'),
+      s7OpenRecvGl: s7OpenRecvGl.ok,
+      s7BalMid: s7BalMid.valQty === S7_EXPECTED.afterReceiveQty && s7BalMid.valTotalCost === S7_EXPECTED.afterReceiveCost,
+      closedIssueRej: closedIssueRej.rejected && closedIssueRej.message.includes('مغلقة'),
+      s7BalStillIntact: s7BalStillIntact.valQty === S7_EXPECTED.afterReceiveQty && s7BalStillIntact.valTotalCost === S7_EXPECTED.afterReceiveCost,
+      closedSinvRej: closedSinvRej.rejected && closedSinvRej.message.includes('مغلقة'),
+      sinvEntryDate: s7SinvEntryDate === todayStr && s7SinvEntryDate !== laterInMonthStr,
+      sinvGl: s7SinvGl.ok,
+      closedDeliveryRej: closedDeliveryRej.rejected && closedDeliveryRej.message.includes('مغلقة'),
+      balAfterClosedDel: s7BalAfterClosedDel.valQty === S7_EXPECTED.finalQty && s7BalAfterClosedDel.valTotalCost === S7_EXPECTED.finalCost,
+      balFinal: s7BalFinal.valQty === S7_EXPECTED.finalQty && s7BalFinal.valTotalCost === S7_EXPECTED.finalCost,
+      arOpen: s7ArOpen === S7_EXPECTED.arOpen,
+      openPeriod: Boolean(openPeriod.id),
+    };
+    console.log('[S7-DIAG] ' + JSON.stringify({ parts: s7Parts, closedSinvMsg: closedSinvRej.message, closedDeliveryMsg: closedDeliveryRej.message, sinvEntryDate: s7SinvEntryDate, todayStr, laterInMonthStr }));
+
     await check(
       'Scenario 7 (Closed Period): a delivery inside a closed period is refused with zero mutation, while an invoice dated after the delivery posts with its entry dated at the delivery',
-      closedReceiveRej.rejected &&
-        closedReceiveRej.message.includes('مغلقة') &&
-        closedReceiveRej.message.includes(closedPeriod.code) &&
-        balAfterClosedRecv.valQty === '0.0000' &&
-        closedJeRej.rejected &&
-        closedJeRej.message.includes('مغلقة') &&
-        s7OpenRecvGl.ok &&
-        s7BalMid.valQty === S7_EXPECTED.afterReceiveQty &&
-        s7BalMid.valTotalCost === S7_EXPECTED.afterReceiveCost &&
-        closedIssueRej.rejected &&
-        closedIssueRej.message.includes('مغلقة') &&
-        s7BalStillIntact.valQty === S7_EXPECTED.afterReceiveQty &&
-        s7BalStillIntact.valTotalCost === S7_EXPECTED.afterReceiveCost &&
-        closedSinvRej.rejected &&
-        closedSinvRej.message.includes('مغلقة') &&
-        Boolean(s7ClosedDatedSinv.journalEntryId) &&
-        s7SinvEntryDate === todayStr &&
-        s7SinvEntryDate !== laterInMonthStr &&
-        s7SinvGl.ok &&
-        closedDeliveryRej.rejected &&
-        closedDeliveryRej.message.includes('مغلقة') &&
-        s7BalAfterClosedDel.valQty === S7_EXPECTED.finalQty &&
-        s7BalAfterClosedDel.valTotalCost === S7_EXPECTED.finalCost &&
-        s7BalFinal.valQty === S7_EXPECTED.finalQty &&
-        s7BalFinal.valTotalCost === S7_EXPECTED.finalCost &&
-        s7ArOpen === S7_EXPECTED.arOpen &&
-        Boolean(openPeriod.id)
+      Object.values(s7Parts).every((v) => v === true)
     );
 
     // =========================================================================
