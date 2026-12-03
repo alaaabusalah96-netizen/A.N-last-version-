@@ -631,6 +631,13 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
     expect(sql).not.toMatch(/orig_entry_date/);
   });
 
+  it('gives a return whose invoice is outside the window its own customer credit row (RED before the fix)', async () => {
+    const sql = await sqlOf('2026-11-30');
+    expect(sql).toMatch(/UNION ALL/i);
+    expect(sql).toMatch(/AND led\.invoice_id IS NULL/i);
+    expect(sql).toMatch(/ROUND\(\(0 - sr\.total_amount\)::numeric, 2\) as "remainingOpenAmount"/i);
+  });
+
   it('drops the NULL-entry branch for collections and returns (RED before م1)', async () => {
     const sql = await sqlOf('2026-11-30');
     expect(sql).toMatch(/WHERE ae\.id IS NOT NULL AND ae\.entry_date <= \$2::date/i);

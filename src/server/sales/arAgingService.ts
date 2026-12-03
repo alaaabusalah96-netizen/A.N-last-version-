@@ -75,7 +75,28 @@ export class ArAgingService {
         WHERE i.company_id = $1 AND i.status = 'posted'
           AND led.net IS NOT NULL
           AND ROUND((led.net - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) <> 0
-        ORDER BY "agingDays" DESC, i.invoice_date ASC
+        UNION ALL
+        SELECT
+          sr.id as "invoiceId",
+          sr.return_no as "invoiceNo",
+          sr.return_date::text as "invoiceDate",
+          NULL::text as "dueDate",
+          sr.customer_id as "customerId",
+          c.code as "customerCode",
+          c.name_ar as "customerNameAr",
+          sr.total_amount as "invoiceTotal",
+          0 as "collectedAmount",
+          0 as "returnedAmount",
+          ROUND((0 - sr.total_amount)::numeric, 2) as "remainingOpenAmount",
+          GREATEST(0, ($2::date - sr.return_date))::int as "agingDays"
+        FROM sales_returns sr
+        INNER JOIN sales_customers c ON c.id = sr.customer_id AND c.company_id = sr.company_id
+        LEFT JOIN journal_entries se ON se.id = sr.journal_entry_id AND se.company_id = $1
+        LEFT JOIN ledger led ON led.invoice_id = sr.invoice_id
+        WHERE sr.company_id = $1 AND sr.status = 'posted'
+          AND se.entry_date <= $2::date
+          AND led.invoice_id IS NULL
+        ORDER BY "agingDays" DESC, "invoiceDate" ASC
       `;
 
       const res = await executor.query<any>(sql, [companyId, cutOff]);
