@@ -10,6 +10,7 @@ import { defaultWarehouseService } from '../src/server/inventory/warehouseServic
 import { defaultSalesDocumentService as svc } from '../src/server/sales/salesDocumentService.js';
 import { closeAllExecutors } from '../src/server/db/index.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
+import { resolveCompanyToday } from '../src/server/lib/calendarDate.js';
 
 async function main() {
   if (process.env.NODE_ENV !== 'test') { console.error('REFUSED: NODE_ENV=test only'); process.exit(1); }
@@ -22,14 +23,20 @@ async function main() {
   const actor = (await new UserRepository().createUser({ username: `ord_${sfx}`, passwordHash: await hashPassword('Ord-Pass-12345'), role: 'platform_admin' as any })).id;
   const cid = (await new CompanyRepository().create({ code: `ORD_${sfx}`, nameAr: 'أوامر بيع', createdBy: actor })).id;
   await defaultAccountService.createAccount(cid, { code: '1200', nameAr: 'العملاء', accountType: 'asset' as any, isPostable: true }, actor);
-  const now = new Date(); const y = now.getUTCFullYear(); const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const last = new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate();
+  const now = new Date();
+  // Business date in the company calendar (Africa/Cairo by default), never the runner's UTC date:
+  // the quotation's validity is judged against the company's calendar day, so the past date below
+  // must be the day before that business date.
+  const today = await resolveCompanyToday(cid);
+  const y = Number(today.slice(0, 4));
+  const m = today.slice(5, 7);
+  const last = new Date(Date.UTC(y, Number(m), 0)).getUTCDate();
   await defaultPeriodService.createPeriod(cid, { code: `${y}-${m}-ORD`, startDate: `${y}-${m}-01`, endDate: `${y}-${m}-${String(last).padStart(2, '0')}` }, actor);
   const cust = await defaultCustomerService.createCustomer(cid, { code: 'C-ORD', nameAr: 'عميل أوامر' } as any, actor);
   const item = await defaultItemService.createItem(cid, { code: 'I-ORD', nameAr: 'صنف أوامر', uom: 'قطعة' }, actor);
   await defaultWarehouseService.createWarehouse(cid, { code: 'WH-ORD', nameAr: 'مستودع أوامر' } as any, actor);
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
-  const past = new Date(Date.UTC(y, now.getUTCMonth(), now.getUTCDate() - 1)).toISOString().slice(0, 10);
+  const [ty, tm, td] = today.split('-').map(Number);
+  const past = new Date(Date.UTC(ty, tm - 1, td - 1)).toISOString().slice(0, 10);
   const lines = [{ itemId: item.id, qty: 3, unitPrice: 40, discountRate: 0, taxRate: 0 }];
 
   const expired = await svc.create(cid, 'quotation', { customerId: cust.id, docDate: past, validUntil: past, lines }, actor);

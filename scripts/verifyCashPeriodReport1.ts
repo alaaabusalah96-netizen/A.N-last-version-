@@ -13,6 +13,7 @@ import { defaultCustodyService } from '../src/server/cash/custodyService.js';
 import { defaultVoucherService } from '../src/server/cash/voucherService.js';
 import { defaultVoucherRepository } from '../src/server/cash/voucherRepository.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
+import { resolveCompanyToday } from '../src/server/lib/calendarDate.js';
 
 console.log('==================================================================================');
 console.log('=== VERIFYING AN-CASH-REPORT-PERIOD-1 (Period-Aware Register Movement Report)  ===');
@@ -116,7 +117,9 @@ async function run() {
       custodyReceivableAccountId: custodyReceivable.id,
     });
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    // Company calendar day (Africa/Cairo by default), not the runner's UTC date: between 00:00 and
+    // 02:00 Cairo they differ, and every window below is built from this date.
+    const todayStr = await resolveCompanyToday(company.id);
     const periodStart = addDaysUtc(todayStr, -30);
     const periodEnd = addDaysUtc(todayStr, 30);
 

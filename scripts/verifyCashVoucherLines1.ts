@@ -14,6 +14,7 @@ import { defaultCustodyService } from '../src/server/cash/custodyService.js';
 import { defaultVoucherService } from '../src/server/cash/voucherService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
 import { NotFoundError, ValidationError } from '../src/server/http/errors.js';
+import { resolveCompanyToday } from '../src/server/lib/calendarDate.js';
 
 console.log('==================================================================================');
 console.log('=== VERIFYING MULTI-LINE CASH VOUCHERS (M1..M9) ===');
@@ -136,11 +137,13 @@ async function run() {
     });
 
     // Open accounting period covering today + full current month
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const lastDay = new Date(Date.UTC(year, now.getUTCMonth() + 1, 0)).getUTCDate();
-    const todayStr = now.toISOString().slice(0, 10);
+    // The business date is the company's calendar day (Africa/Cairo by default), never the runner's
+    // UTC date: between 00:00 and 02:00 Cairo the two are different days, and the date the voucher is
+    // posted with must fall inside the period opened below. Both come from the same business date.
+    const todayStr = await resolveCompanyToday(compA.id);
+    const year = Number(todayStr.slice(0, 4));
+    const month = todayStr.slice(5, 7);
+    const lastDay = new Date(Date.UTC(year, Number(month), 0)).getUTCDate();
     const startOfMonth = `${year}-${month}-01`;
     const endOfMonth = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
 

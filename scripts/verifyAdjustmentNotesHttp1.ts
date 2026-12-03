@@ -12,6 +12,7 @@ import { defaultMembershipStore } from '../src/server/org/membershipStore.js';
 import { AccountService } from '../src/server/accounting/accountService.js';
 import { PeriodService } from '../src/server/accounting/periodService.js';
 import { defaultCompanySettingsService } from '../src/server/org/companySettingsService.js';
+import { resolveCompanyToday } from '../src/server/lib/calendarDate.js';
 
 console.log('=========================================================================');
 console.log('=== VERIFYING INVOICE ADJUSTMENT NOTES OVER HTTP (N1..N9)             ===');
@@ -130,11 +131,13 @@ async function run() {
     const ap = accounts.find((a) => a.code === '2100')!;
     const salesReturns = accounts.find((a) => a.code === '4200')!;
 
-    const now = new Date();
-    const year = now.getUTCFullYear();
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const lastDay = new Date(Date.UTC(year, now.getUTCMonth() + 1, 0)).getUTCDate();
-    const todayStr = now.toISOString().slice(0, 10);
+    // The business date is the company's calendar day (Africa/Cairo by default), never the runner's
+    // UTC date: between 00:00 and 02:00 Cairo the two are different days, and the date the voucher is
+    // posted with must fall inside the period opened below. Both come from the same business date.
+    const todayStr = await resolveCompanyToday(comp.id);
+    const year = Number(todayStr.slice(0, 4));
+    const month = todayStr.slice(5, 7);
+    const lastDay = new Date(Date.UTC(year, Number(month), 0)).getUTCDate();
 
     await periodService.createPeriod(
       comp.id,
