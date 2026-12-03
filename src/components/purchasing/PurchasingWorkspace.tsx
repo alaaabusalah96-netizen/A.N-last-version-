@@ -21,6 +21,7 @@ import {
   Receipt,
   FileText,
 } from 'lucide-react';
+import { grnLineCostProblem } from '../../lib/grnLineCost.js';
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
 import { AdjustmentNotesPanel } from '../adjustments/AdjustmentNotesPanel.js';
@@ -1201,6 +1202,12 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
   const handleCreateGrn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canWrite) return;
+    const costProblem = grnLineCostProblem(grnLines, Boolean(grnPoId));
+    if (costProblem) {
+      setError(costProblem);
+      setSuccess(null);
+      return;
+    }
     setActionLoading(true);
     setError(null);
     setSuccess(null);
@@ -2713,6 +2720,23 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         setGrnLines(newLines);
                       }}
                       className="w-24 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
+                    />
+
+                    <input
+                      type="number"
+                      step="0.0001"
+                      min="0.0001"
+                      required={!grnPoId}
+                      disabled={Boolean(grnPoId)}
+                      placeholder={grnPoId ? 'من أمر الشراء' : 'تكلفة الوحدة *'}
+                      title={grnPoId ? 'تكلفة الوحدة تأتي من أمر الشراء' : 'مطلوبة عند الاستلام بدون أمر شراء'}
+                      value={line.unitCost}
+                      onChange={(e) => {
+                        const newLines = [...grnLines];
+                        newLines[idx].unitCost = e.target.value;
+                        setGrnLines(newLines);
+                      }}
+                      className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none disabled:opacity-60"
                     />
 
                     {!grnPoId && grnLines.length > 1 && (

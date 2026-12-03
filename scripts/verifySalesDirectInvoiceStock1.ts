@@ -239,6 +239,31 @@ async function run() {
         d5 = true;
       }
       await check('D5: unknown warehouse id is refused when creating the invoice', d5);
+
+      // D6: a direct invoice dated before the posting day must post its journal on the DELIVERY date.
+      // The goods leave today (the auto delivery note is dated today), so revenue is recognised today,
+      // not on the backdated invoice date - IFRS 15 recognises revenue when control transfers.
+      const today = new Date().toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const d6 = await defaultSalesInvoiceService.createInvoice(
+        companyId,
+        { customerId: customer.id, warehouseId: whAlx.id, invoiceDate: yesterday, lines: lineFor(1) },
+        user.id
+      );
+      const d6Posted = await defaultSalesInvoiceService.postInvoice(companyId, d6.id, user.id);
+      const jeDateRow = await checkClient.query<{ d: string }>(
+        'SELECT entry_date::text AS d FROM journal_entries WHERE company_id = $1 AND id = $2',
+        [companyId, d6Posted.journalEntryId]
+      );
+      const noteDateRow = await checkClient.query<{ d: string }>(
+        'SELECT max(delivery_date)::text AS d FROM sales_delivery_notes WHERE company_id = $1',
+        [companyId]
+      );
+      await check(
+        'D6: direct invoice journal is dated the delivery date (today), not the backdated invoice date',
+        jeDateRow.rows[0]?.d === today && noteDateRow.rows[0]?.d === today && today !== yesterday,
+        `je=${jeDateRow.rows[0]?.d} note=${noteDateRow.rows[0]?.d} invoice=${yesterday} today=${today}`
+      );
       void whCai;
     } finally {
       await checkClient.end();

@@ -16,6 +16,7 @@ export const ACCOUNT_MAPPING_FIELDS = [
   'custodyReceivableAccountId',
   'cogsAccountId',
   'salesReturnsAccountId',
+  'operatingExpenseAccountId',
   'vatPayableAccountId',
   'vatInputAccountId',
 ] as const;

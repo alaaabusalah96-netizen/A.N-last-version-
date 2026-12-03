@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS_ACCOUNT_CODES = {
   vatInputAccountId: '1500',
   cogsAccountId: '5200',
   salesReturnsAccountId: '4200',
+  operatingExpenseAccountId: '5100',
 } as const;
 
 export interface CompanyAccountingDefaultsDeps {

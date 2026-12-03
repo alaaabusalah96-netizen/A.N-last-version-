@@ -25,6 +25,7 @@ interface CompanySettings {
   accountsPayableAccountId: string | null;
   inventoryAdjustmentAccountId: string | null;
   openingBalanceEquityAccountId: string | null;
+  operatingExpenseAccountId?: string | null;
   enforceCustodySeparation?: boolean;
   vatEnabled?: boolean;
   defaultVatRate?: number;
@@ -382,6 +383,26 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
                     <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>
                   ))}
                 </select>
+              </div>
+
+              {/* Operating Expense Account (inventory consumption without a purchase order) */}
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-400">
+                  <Settings className="w-3.5 h-3.5 text-indigo-400" />
+                  حساب المصروف التشغيلي (استهلاك المخزون بدون أمر شراء)
+                </label>
+                <select
+                  value={settings.operatingExpenseAccountId || ''}
+                  onChange={(e) => updateField('operatingExpenseAccountId', e.target.value || null)}
+                  disabled={isReadOnly}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                >
+                  <option value="">— غير محدد —</option>
+                  {usableAccounts(accounts, 'operating_expense_account_id').map((a) => (
+                    <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500">مطلوب لصرف مخزون بدون أمر شراء. اتركه فارغاً وسيُرفض الصرف برسالة واضحة.</p>
               </div>
 
               {/* Opening Balance Equity Account */}

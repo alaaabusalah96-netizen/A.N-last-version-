@@ -27,6 +27,25 @@ function sanitizeErrorText(input: string): string {
   return redactSecrets(input);
 }
 
+
+/** Postgres SQLSTATE is five characters; anything else (Node errno strings like ECONNREFUSED) is not one. */
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+
+/**
+ * The parts of a server error that are safe to hand back: names of things, never values, SQL text or a stack.
+ * `detail` and `where` are deliberately excluded - the driver puts column values and the failing statement in them.
+ */
+function safeDiagnostic(err: any): Record<string, string> | null {
+  if (!err || typeof err !== 'object') return null;
+  const out: Record<string, string> = {};
+  if (typeof err.code === 'string' && SQLSTATE.test(err.code)) out.sqlState = err.code;
+  if (typeof err.table === 'string' && err.table) out.table = err.table;
+  if (typeof err.constraint === 'string' && err.constraint) out.constraint = err.constraint;
+  if (typeof err.column === 'string' && err.column) out.column = err.column;
+  if (typeof err.step === 'string' && err.step) out.step = err.step;
+  return Object.keys(out).length ? out : null;
+}
+
 export async function errorHandler(
   err: any,
   req: ExtendedRequest,
@@ -152,11 +171,17 @@ export async function errorHandler(
     return;
   }
 
-  // Generic internal server error (never leak internal details)
+  // Generic internal server error.
+  // The log gets everything; the response gets structure without values: a support ticket can name the
+  // SQLSTATE, table, constraint and failing step from the body alone, and nothing sensitive travels.
+  console.error(`[error] requestId=${requestId} ${(err as any)?.name || 'Error'}: ${safeMessage}`, err);
   emitOpsAlert({ severity: 'critical', event: 'internal_error', requestId, detail: safeMessage });
+  const diagnostic = safeDiagnostic(err);
   res.status(500).json({
     error: 'Internal Server Error',
+    message: 'خطأ غير متوقع على السيرفر، ولم يتم تنفيذ العملية.',
     code: 'INTERNAL',
     requestId,
+    ...(diagnostic ? { diagnostic } : {}),
   });
 }

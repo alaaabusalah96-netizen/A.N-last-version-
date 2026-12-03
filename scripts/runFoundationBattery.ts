@@ -316,6 +316,9 @@ const scripts = [
   'scripts/verifyPurchPriceExceptionDbGuards1.ts',
   'scripts/verifyTriggerSearchPath115.ts',
   'scripts/verifyEndpointPermissionMatrix.ts',
+  'scripts/verifyApiErrorMessage1.ts',
+  'scripts/verifyInternalErrorDiagnostics1.ts',
+  'scripts/verifyGroupMembersForceRls1.ts',
 ];
 
 export interface BatteryItemReport {

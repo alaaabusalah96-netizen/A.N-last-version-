@@ -292,7 +292,10 @@
     "test:manifest-1": "tsx scripts/verifyManifest1.ts",
     "test:purch-return-prefill-1": "tsx scripts/verifyPurchReturnPrefill1.ts",
     "test:login-a11y-1": "tsx scripts/verifyLoginA11y1.ts",
-    "test:pwa-installable-1": "tsx scripts/verifyPwaInstallable1.ts"
+    "test:pwa-installable-1": "tsx scripts/verifyPwaInstallable1.ts",
+    "test:api-error-message-1": "tsx scripts/verifyApiErrorMessage1.ts",
+    "test:internal-error-diagnostics-1": "tsx scripts/verifyInternalErrorDiagnostics1.ts",
+    "test:group-members-force-rls-1": "tsx scripts/verifyGroupMembersForceRls1.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

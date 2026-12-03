@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Building2, Plus, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { apiFetch } from '../lib/apiClient.js';
+import { apiErrorMessage } from '../lib/apiErrorMessage.js';
 import { EmptyState, ErrorBanner, LoadingState } from './ui/index.js';
 
 export interface CompanyItem {
@@ -38,7 +39,7 @@ export function CompaniesPanel({ userRole }: CompaniesPanelProps) {
       const res = await apiFetch('/api/companies');
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        throw new Error(apiErrorMessage(res.status, data, { action: 'جلب قائمة الشركات', requestId: res.headers.get('x-request-id') }));
       }
       const data = await res.json();
       setCompanies(data.companies || []);
@@ -68,9 +69,10 @@ export function CompaniesPanel({ userRole }: CompaniesPanelProps) {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.message || data.error || 'فشل إنشاء الشركة');
+        // A 500 must say the company was NOT created, in Arabic, with the request id that traces it.
+        throw new Error(apiErrorMessage(res.status, data, { action: 'إنشاء الشركة', requestId: res.headers.get('x-request-id') }));
       }
 
       setCode('');

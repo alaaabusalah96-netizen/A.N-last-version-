@@ -554,6 +554,14 @@ export class SalesInvoiceService {
           tx
         );
         const postedNote = await this.deliveryService.postDelivery(companyId, note.id, actorUserId, tx);
+        // Revenue is recognised when the goods leave, not when the paper is dated: the auto note is
+        // stamped with the posting day, so a backdated direct invoice must carry the same date on its
+        // journal entry. Without this the ledger said December 1 while the stock left on December 3.
+        const autoNoteDate = await tx.query<any>(
+          `SELECT delivery_date::text AS d FROM sales_delivery_notes WHERE company_id = $1 AND id = $2`,
+          [companyId, note.id]
+        );
+        if (autoNoteDate.rows[0]?.d) revenueRecognitionDate = String(autoNoteDate.rows[0].d).slice(0, 10);
         const noteLines: any[] = (postedNote as any)?.lines || (note as any)?.lines || [];
         for (let i = 0; i < directLines.length; i++) {
           const invoiceLine = directLines[i];

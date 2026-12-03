@@ -35,34 +35,47 @@ export class CompanyService {
 
     let createdCompany: Company | undefined;
 
-    await executor.withTransaction(async (tx) => {
+    // Every step carries a name: when the transaction fails, the error that reaches the handler says
+    // which step broke, so a 500 body names the failing step instead of "Internal Server Error" alone.
+    const step = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+      try {
+        return await fn();
+      } catch (e: any) {
+        if (e && typeof e === 'object' && !e.step) {
+          try { e.step = name; } catch { /* frozen error: the label is best effort */ }
+        }
+        throw e;
+      }
+    };
+
+    await step('transaction.commit', () => executor.withTransaction(async (tx) => {
       // 1. Create company record
-      createdCompany = await companyRepo.create(input, tx);
+      createdCompany = await step('company.insert', () => companyRepo.create(input, tx));
 
       // 2. Grant creator company_admin membership
-      await membershipRepo.addMember(actorUserId, createdCompany.id, 'company_admin', true, tx);
+      await step('membership.grant', () => membershipRepo.addMember(actorUserId, createdCompany!.id, 'company_admin', true, tx));
 
       // 3. Default chart of accounts + accounting role mapping, so a new company can post
       // receipts, invoices and cash movements immediately (same transaction: all or nothing).
-      await tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [createdCompany.id]);
-      await (deps.seedAccountingDefaults || seedCompanyAccountingDefaults)(tx, createdCompany.id, actorUserId);
+      await step('tenant.set', () => tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [createdCompany!.id]));
+      await step('accounts.seed', () => (deps.seedAccountingDefaults || seedCompanyAccountingDefaults)(tx, createdCompany!.id, actorUserId));
       // The chart of accounts alone does not let a company post: the ledger also needs an open period.
-      await (deps.seedAccountingPeriods || seedCompanyAccountingPeriods)(tx, createdCompany.id);
+      await step('periods.seed', () => (deps.seedAccountingPeriods || seedCompanyAccountingPeriods)(tx, createdCompany!.id));
 
       // 4. Record audit log (Required mode inside transaction)
-      await auditService.record(
+      await step('audit.record', () => auditService.record(
         {
           actorUserId,
-          companyId: createdCompany.id,
+          companyId: createdCompany!.id,
           action: 'company.create',
           entityType: 'company',
-          entityId: createdCompany.id,
+          entityId: createdCompany!.id,
           ipAddress: ipAddress || 'unknown',
-          metadata: { code: createdCompany.code, nameAr: createdCompany.nameAr },
+          metadata: { code: createdCompany!.code, nameAr: createdCompany!.nameAr },
         },
         { mode: 'required', executor: tx }
-      );
-    });
+      ));
+    }));
 
     return createdCompany!;
   }

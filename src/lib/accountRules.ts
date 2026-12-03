@@ -63,6 +63,13 @@ const DEFAULT_FIELD_RULES: Record<string, AccountRoleFieldRule> = {
     allowedTypes: ['revenue'],
     requirePostable: true,
   },
+  operating_expense_account_id: {
+    field: 'operating_expense_account_id',
+    labelAr: 'حساب المصروف التشغيلي',
+    allowedTypes: ['expense'],
+    requirePostable: true,
+    excludeNamePattern: /(تكلفة البضاعة|تسوي|جرد|فروق)/,
+  },
   accounts_payable_account_id: {
     field: 'accounts_payable_account_id',
     labelAr: 'حساب الدائنين (الموردون)',

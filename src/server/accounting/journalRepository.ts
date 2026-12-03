@@ -197,6 +197,7 @@ export class JournalRepository {
           l.debit::text as "debit", 
           l.credit::text as "credit", 
           l.line_memo as "lineMemo",
+          l.cost_center_id as "costCenterId",
           a.code as "accountCode",
           a.name_ar as "accountNameAr"
         FROM journal_lines l
