@@ -502,11 +502,12 @@ export class StockService {
         throw new ValidationError('رصيد غير كافٍ لإتمام عملية الصرف');
       }
 
+      const movementType = input.movementType ?? 'issue';
       const movement = await this.stockRepo.createMovement(
         companyId,
         input.warehouseId,
         input.itemId,
-        'issue',
+        movementType,
         qtyNum,
         input.memo ? `${reason} — ${input.memo}` : reason,
         actorId,
@@ -527,9 +528,9 @@ export class StockService {
           warehouseId: input.warehouseId,
           itemId: input.itemId,
           qty: fromMinorUnits(qtyUnits, QTY_SCALE),
-          sourceType: 'MANUAL_ISSUE',
+          sourceType: input.valuationSourceType ?? 'MANUAL_ISSUE',
           sourceId: movement.id,
-          movementType: 'ISSUE',
+          movementType: movementType === 'transfer_out' ? 'TRANSFER_OUT' : 'ISSUE',
           fromSource: input.fromReceiptMovementId ? { sourceType: 'MANUAL_RECEIPT', sourceId: input.fromReceiptMovementId } : undefined,
           reason,
           costSource: 'SYSTEM_VALUATION',
@@ -549,7 +550,7 @@ export class StockService {
         const postedJe = await this.emitJournal(companyId, tx, actorId, collector, {
             entryDate,
             orgUnitId: warehouse.orgUnitId || undefined,
-            memo: `صرف مخزني يدوي — ${item.code} (${reason})`,
+            memo: `${movementType === 'transfer_out' ? 'تحويل مخزون بين شركتين' : 'صرف مخزني يدوي'} — ${item.code} (${reason})`,
             lines: [
               { accountId: gl.contraAccountId, debit: glAmount, credit: 0, lineMemo: `صرف مخزني: ${reason}`, costCenterId: input.costCenterId ?? null },
               { accountId: gl.inventoryAccountId, debit: 0, credit: glAmount, lineMemo: `تخفيض مخزون: ${item.nameAr}`, costCenterId: input.costCenterId ?? null },

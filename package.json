@@ -199,6 +199,7 @@
     "test:number-input-arabic-1": "tsx scripts/verifyNumberInputArabic1.ts",
     "test:ar-adjustment-notes-1": "tsx scripts/verifyArAdjustmentNotes1.ts",
     "test:function-search-path-1": "tsx scripts/verifyFunctionSearchPath1.ts",
+    "test:group-transfer-rls-1": "tsx scripts/verifyGroupTransferRls1.ts",
     "test:purch-pay-1": "tsx scripts/verifyPurchPay1.ts",
     "test:inv-docno-1": "tsx scripts/verifyInvDocNo1.ts",
     "test:purch-ui-wire-1": "tsx scripts/verifyPurchUiWire1.ts",

@@ -115,6 +115,16 @@ export interface RecordMovementInput {
   expiryDate?: string;
   /** Issues only: issue at the cost of this original manual receipt movement (reversal of a receipt document). */
   fromReceiptMovementId?: string;
+  /**
+   * Issues only: the movement type written to inv_stock_movements. Default 'issue' (صرف مخزني يدوي).
+   * An intercompany shipment is NOT consumption, so it records 'transfer_out' and its journal memo
+   * says transfer rather than manual issue - otherwise every group transfer pollutes the issue and
+   * consumption reports with a document type it is not. 'transfer_out' is already allowed by the
+   * movement_type CHECK in migration 020, so this needs no migration.
+   */
+  movementType?: Extract<MovementType, 'issue' | 'transfer_out'>;
+  /** Issues only: the valuation source type. Default 'MANUAL_ISSUE'. */
+  valuationSourceType?: string;
 }
 
 export type StockAdjustmentKind = 'adjustment' | 'write_off' | 'damage' | 'internal_consumption';

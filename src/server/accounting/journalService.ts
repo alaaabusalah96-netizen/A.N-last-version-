@@ -7,6 +7,7 @@ import { defaultAuditService } from '../audit/auditService.js';
 import { defaultOrgUnitService } from '../org/orgUnitService.js';
 import { ValidationError, NotFoundError, ForbiddenError } from '../http/errors.js';
 import { assertValidCalendarDate, resolveCompanyToday } from '../lib/calendarDate.js';
+import { isUuid } from '../http/validators.js';
 import {
   JournalEntry,
   CreateDraftJournalEntryInput,
@@ -94,6 +95,31 @@ export class JournalService {
         if (!account.isPostable) {
           throw new ValidationError(`Account ${account.code} (${account.nameAr}) is a parent/header account and not postable`);
         }
+      }
+
+      // Cost center on a journal line. The stock-issue path already applies these four checks
+      // (stockService.issueStock); a manual entry that skips them lets a branch or department pass
+      // as a cost centre and turns a foreign id into a 500 from the composite FK instead of an
+      // Arabic validation error. One field, one rule, every writer.
+      const costCenterCache = new Map<string, { unitType: string; isActive: boolean }>();
+      for (const line of input.lines) {
+        const ccId = line.costCenterId;
+        if (!ccId) continue;
+        if (!isUuid(ccId)) {
+          throw new ValidationError('مركز التكلفة غير صالح');
+        }
+        let cc = costCenterCache.get(ccId);
+        if (cc === undefined) {
+          const r = await tx.query<any>(
+            `SELECT unit_type as "unitType", is_active as "isActive" FROM org_units WHERE company_id = $1 AND id = $2`,
+            [companyId, ccId]
+          );
+          cc = r.rows[0] as { unitType: string; isActive: boolean };
+          if (cc) costCenterCache.set(ccId, cc);
+        }
+        if (!cc) throw new NotFoundError('مركز التكلفة المحدد غير موجود');
+        if (cc.unitType !== 'cost_center') throw new ValidationError('الوحدة المحددة ليست مركز تكلفة');
+        if (!cc.isActive) throw new ValidationError('مركز التكلفة المحدد غير نشط');
       }
 
       // Validate orgUnitId if provided

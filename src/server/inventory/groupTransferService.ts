@@ -193,6 +193,10 @@ export class GroupTransferService {
             reason: `تحويل إلى شركة المجموعة (${reference})`,
             entryDate: input.entryDate,
             expenseAccountId: pre.receivableAccountId,
+            // A group transfer is not operational consumption: record it as a transfer movement
+            // and a transfer valuation source so issue/consumption reports stay truthful.
+            movementType: 'transfer_out',
+            valuationSourceType: 'INTERCOMPANY_TRANSFER',
           },
           actorId
         );
@@ -228,7 +232,8 @@ export class GroupTransferService {
       const acc = await this.readAccounts(toCompanyId, tx);
       if (!acc.payableAccountId) throw new ValidationError('MISSING_ACCOUNTING_MAPPING: اضبط حساب ذمم المجموعة الدائنة لشركتك قبل الاستلام');
       const lr = await tx.query<any>(
-        `SELECT id, to_item_id as "toItemId", item_code as "itemCode", qty_shipped::float8 as "qtyShipped", unit_cost::float8 as "unitCost"
+        `SELECT id, to_item_id as "toItemId", item_code as "itemCode", qty_shipped::float8 as "qtyShipped",
+                unit_cost::float8 as "unitCost", total_cost::float8 as "totalCost"
            FROM group_transfer_lines WHERE transfer_id = $1 ORDER BY id`,
         [transferId]
       );
@@ -237,13 +242,49 @@ export class GroupTransferService {
         if (!lr.rows.some((r: any) => r.id === o.lineId)) throw new ValidationError('سطر غير تابع لهذا التحويل');
         overrides.set(o.lineId, Number(o.qtyReceived));
       }
+      // A receipt of zero on every line closes the transfer with no stock and no journal on the
+      // receiving side: the goods stay booked as shipped forever and nothing is ever claimed.
+      // Refuse it outright; a real shortage needs a decision (carrier claim vs adjustment), not
+      // a silent closed document.
+      const anyQty = lr.rows.some((l: any) => {
+        const q = overrides.has(l.id) ? (overrides.get(l.id) as number) : l.qtyShipped;
+        return Number(q) > 0;
+      });
+      if (!anyQty) {
+        throw new ValidationError('لا يمكن استلام التحويل بكمية صفر في كل السطور. أدخل الكمية المستلمة فعليًا، أو ألغِ التحويل من الشركة المُرسلة');
+      }
+
+      // ONE conversion for the whole document. Converting each line's unit cost separately and then
+      // multiplying by quantity lets rounding drift, so the receiver's payable ends up a few piasters
+      // away from the sender's receivable with no account holding the difference. Here the document
+      // total is computed from the shipped value of what actually arrived, converted once, and any
+      // residual between that and the per-line provisional totals lands on the last posted line.
       let short = false;
-      let total = 0;
-      for (const l of lr.rows) {
+      const prepared = lr.rows.map((l: any) => {
         const qty = overrides.has(l.id) ? (overrides.get(l.id) as number) : l.qtyShipped;
-        if (!(qty >= 0) || qty > l.qtyShipped) throw new ValidationError(`الكمية المستلمة للصنف ${l.itemCode} يجب أن تكون بين 0 والكمية المشحونة (${l.qtyShipped})`);
+        if (!(qty >= 0) || qty > l.qtyShipped) {
+          throw new ValidationError(`الكمية المستلمة للصنف ${l.itemCode} يجب أن تكون بين 0 والكمية المشحونة (${l.qtyShipped})`);
+        }
         if (qty < l.qtyShipped) short = true;
-        const unitCost = round(l.unitCost * t.fxRate, 6);
+        const shippedPortion = l.qtyShipped > 0 ? round(l.totalCost * (qty / l.qtyShipped), 4) : 0;
+        const provisionalUnit = round(l.unitCost * t.fxRate, 6);
+        return { line: l, qty, shippedPortion, lineTotal: round(provisionalUnit * qty, 2) };
+      });
+
+      const targetTotal = round(prepared.reduce((sum, p) => sum + p.shippedPortion, 0) * t.fxRate, 2);
+      const provisionalTotal = round(prepared.reduce((sum, p) => sum + p.lineTotal, 0), 2);
+      const residual = round(targetTotal - provisionalTotal, 2);
+      if (residual !== 0) {
+        const last = [...prepared].reverse().find((p) => p.qty > 0);
+        if (last) last.lineTotal = round(last.lineTotal + residual, 2);
+      }
+
+      let total = 0;
+      for (const p of prepared) {
+        const { line: l, qty, lineTotal } = p;
+        // The unit cost handed to the stock receipt is derived from the line's final total so the
+        // posted amount is exactly the line total (round(total / qty, 6) reproduces it within 1e-6).
+        const unitCost = qty > 0 ? round(lineTotal / qty, 6) : round(l.unitCost * t.fxRate, 6);
         let jeId: string | null = null;
         if (qty > 0) {
           const rcv = await defaultStockService.receiveStock(

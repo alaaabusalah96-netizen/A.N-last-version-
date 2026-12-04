@@ -1186,6 +1186,14 @@ async function run() {
     const race2Fail = race2Results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     const winnerDel = race2Success[0]?.value;
     const dupDelRepost = winnerDel ? await expectValidationError(() => defaultSalesDeliveryService.postDelivery(companyId, winnerDel.id, user.id)) : { rejected: false, message: '' };
+    // 7ب: the period close now refuses to run while any draft sits dated inside the period, so every
+    // losing draft of this race is removed here instead of being left to trip the close later.
+    const race2WinnerId = race2Success[0]?.value.id;
+    for (const race2Draft of [r2DelA, r2DelB]) {
+      if (race2Draft.id !== race2WinnerId) {
+        await defaultSalesDeliveryService.deleteDelivery(companyId, race2Draft.id, user.id);
+      }
+    }
 
     const s6Sinv = winnerDel
       ? await defaultSalesInvoiceService.postInvoice(
@@ -1294,12 +1302,14 @@ async function run() {
     );
     // Closing the period after the goods left must block the revenue, because the recognition date
     // is the delivery date and it now sits inside a closed period.
+    // 7ب: a period no longer closes over drafts, so the invoice draft that proves "nothing posts into a
+    // closed period" is created after the close instead of before it.
+    await defaultPeriodService.closePeriod(companyId, openPeriod.id, user.id);
     const s7ClosedInvDraft = await defaultSalesInvoiceService.createInvoice(
       companyId,
       { customerId: customer.id, deliveryId: s7Del.id, invoiceDate: todayStr, lines: [{ itemId: itemPeriod.id, deliveryLineId: s7Del.lines![0].id, qty: 2, unitPrice: 50, taxRate: 0 }] },
       user.id
     );
-    await defaultPeriodService.closePeriod(companyId, openPeriod.id, user.id);
     const closedSinvRej = await expectValidationError(() => defaultSalesInvoiceService.postInvoice(companyId, s7ClosedInvDraft.id, user.id));
     await defaultPeriodService.reopenPeriod(companyId, openPeriod.id, user.id);
     await defaultSalesInvoiceService.deleteInvoice(companyId, s7ClosedInvDraft.id, user.id);

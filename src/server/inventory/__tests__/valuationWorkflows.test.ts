@@ -986,6 +986,47 @@ describe('Defect 5210 — a manual receipt must not credit a profit-and-loss acc
     expect(je.lines.some((l: any) => l.accountId === 'acct-adj')).toBe(false);
   });
 
+  it('GT-C1. An intercompany shipment records a transfer_out movement, not a manual issue', async () => {
+    const h = buildStatefulErpHarness();
+    await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');
+    postedJournals.length = 0;
+
+    const res = await h.stockService.issueStock(
+      'comp-1',
+      {
+        warehouseId: 'wh-1',
+        itemId: 'item-fifo',
+        qty: 4,
+        reason: 'تحويل إلى شركة المجموعة (GT-1)',
+        expenseAccountId: 'acct-op',
+        movementType: 'transfer_out',
+        valuationSourceType: 'INTERCOMPANY_TRANSFER',
+      },
+      'u1'
+    );
+
+    expect((res.movement as any).movementType).toBe('transfer_out');
+    const je = postedJournals[postedJournals.length - 1];
+    expect(je.memo).toContain('تحويل مخزون بين شركتين');
+    expect(je.memo).not.toContain('صرف مخزني يدوي');
+  });
+
+  it('GT-C2. A plain manual issue keeps movement type issue and its manual-issue memo', async () => {
+    const h = buildStatefulErpHarness();
+    await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');
+    postedJournals.length = 0;
+
+    const res = await h.stockService.issueStock(
+      'comp-1',
+      { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 1, reason: 'صرف تشغيلي' },
+      'u1'
+    );
+
+    expect((res.movement as any).movementType).toBe('issue');
+    const je = postedJournals[postedJournals.length - 1];
+    expect(je.memo).toContain('صرف مخزني يدوي');
+  });
+
   it('CC-B. Operational issue is refused when the operating-expense account is not configured (no silent fallback to 5300)', async () => {
     const h = buildStatefulErpHarness();
     await h.stockService.receiveStock('comp-1', { warehouseId: 'wh-1', itemId: 'item-fifo', qty: 10, unitCost: 25, costSource: 'APPROVED_VALUATION', reason: 'رصيد افتتاحي' }, 'u1');

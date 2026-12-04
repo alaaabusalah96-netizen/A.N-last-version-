@@ -233,6 +233,7 @@ const scripts = [
   'scripts/verifyApOpenItems1.ts',
   'scripts/verifyArAdjustmentNotes1.ts',
   'scripts/verifyFunctionSearchPath1.ts',
+  'scripts/verifyGroupTransferRls1.ts',
   'scripts/verifyNumberInputArabic1.ts',
   'scripts/verifyPurchPay1.ts',
   'scripts/verifyInvDocNo1.ts',
