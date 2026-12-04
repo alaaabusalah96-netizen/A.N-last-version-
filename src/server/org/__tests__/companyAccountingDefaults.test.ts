@@ -26,8 +26,11 @@ describe('company accounting defaults', () => {
 
   it('seeds the chart and links inventory, GRNI, AP, COGS, VAT roles in company_settings', async () => {
     const { accountRepo, settingsRepo } = makeRepos(0);
-    const r = await seedCompanyAccountingDefaults({} as any, COMP, 'u1', { accountRepo, settingsRepo });
+    const tx: any = { query: vi.fn().mockResolvedValue({ rows: [] }) };
+    const r = await seedCompanyAccountingDefaults(tx, COMP, 'u1', { accountRepo, settingsRepo });
     expect(r.createdCount).toBe(DEFAULT_ARABIC_COA.length);
+    const upd = tx.query.mock.calls.find((c: any[]) => String(c[0]).includes('accounts_receivable_account_id'));
+    expect(upd[1]).toEqual([COMP, 'id-1200', 'id-4100']);
     const [, mapping] = settingsRepo.upsert.mock.calls[0];
     expect(mapping.inventoryAccountId).toBe('id-1400');
     expect(mapping.purchasesClearingAccountId).toBe('id-2150');

@@ -19,6 +19,8 @@ export const DEFAULT_SETTINGS_ACCOUNT_CODES = {
   operatingExpenseAccountId: '5100',
 } as const;
 
+export const DEFAULT_SALES_ACCOUNT_CODES = { accountsReceivable: '1200', salesRevenue: '4100' } as const;
+
 export interface CompanyAccountingDefaultsDeps {
   accountRepo?: AccountRepository;
   settingsRepo?: CompanySettingsRepository;
@@ -73,6 +75,18 @@ export async function seedCompanyAccountingDefaults(
     mapping[field] = id;
   }
   await settingsRepo.upsert(companyId, mapping, actorId as string, tx);
+
+  // Sales roles are not part of the settings upsert input; link them directly so a new company
+  // does not depend on the posting-time fallback.
+  const arId = idByCode.get(DEFAULT_SALES_ACCOUNT_CODES.accountsReceivable);
+  const revId = idByCode.get(DEFAULT_SALES_ACCOUNT_CODES.salesRevenue);
+  if (!arId || !revId) {
+    throw new Error('Default chart does not contain the receivable or sales revenue account');
+  }
+  await tx.query(
+    `UPDATE company_settings SET accounts_receivable_account_id = $2, sales_revenue_account_id = $3 WHERE company_id = $1`,
+    [companyId, arId, revId]
+  );
 
   return { createdCount: created.length, accounts: created };
 }
