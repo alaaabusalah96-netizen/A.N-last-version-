@@ -8,12 +8,15 @@ import { defaultItemRepository } from './itemRepository.js';
 import { defaultWarehouseRepository } from './warehouseRepository.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
 import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
+import { defaultJournalService } from '../accounting/journalService.js';
 
 export const MAX_GROUP_TRANSFER_LINES = 100;
 
 export interface ShipLineInput { itemId: string; qty: number }
 export interface ShipInput {
   toCompanyId: string;
+  /** Set when this shipment is the return leg of an earlier received transfer. */
+  reversesTransferId?: string;
   fromWarehouseId: string;
   reference: string;
   memo?: string;
@@ -173,13 +176,31 @@ export class GroupTransferService {
     }
 
     return await withTenantTransaction(fromCompanyId, async (tx) => {
+      let reversesId: string | null = null;
+      if (input.reversesTransferId) {
+        if (!isUuid(input.reversesTransferId)) throw new ValidationError('التحويل الأصلي غير صالح');
+        const orig = await tx.query<any>(
+          `SELECT id, status, from_company_id as "fromCompanyId", to_company_id as "toCompanyId" FROM group_transfers WHERE id = $1`,
+          [input.reversesTransferId]
+        );
+        if (orig.rows.length === 0) throw new NotFoundError('التحويل الأصلي غير موجود');
+        const o = orig.rows[0];
+        // A return leg runs the other way: it goes back from the company that received the goods.
+        if (o.fromCompanyId !== input.toCompanyId || o.toCompanyId !== fromCompanyId) {
+          throw new ValidationError('التحويل العكسي يجب أن يكون من الشركة المستلمة إلى الشركة المُرسلة الأصلية');
+        }
+        if (o.status !== 'received' && o.status !== 'received_short') {
+          throw new ValidationError('لا يمكن ربط تحويل عكسي بتحويل لم يُستلم بعد');
+        }
+        reversesId = input.reversesTransferId;
+      }
       const dup = await tx.query<any>(`SELECT 1 FROM group_transfers WHERE from_company_id = $1 AND reference = $2`, [fromCompanyId, reference]);
       if (dup.rows.length > 0) throw new ValidationError('رقم المرجع مستخدم في تحويل سابق لنفس الشركة');
       const h = await tx.query<any>(
         `INSERT INTO group_transfers (group_id, from_company_id, to_company_id, from_warehouse_id, status, price_basis,
-            from_currency, to_currency, fx_rate, reference, memo, shipped_by)
-         VALUES ($1,$2,$3,$4,'shipped','cost',$5,$6,$7,$8,$9,$10) RETURNING id, transfer_no as "transferNo"`,
-        [pre.groupId, fromCompanyId, input.toCompanyId, input.fromWarehouseId, pre.fromCurrency, recv.toCurrency, fx, reference, input.memo || null, actorId]
+            from_currency, to_currency, fx_rate, reference, memo, shipped_by, reverses_transfer_id)
+         VALUES ($1,$2,$3,$4,'shipped','cost',$5,$6,$7,$8,$9,$10,$11) RETURNING id, transfer_no as "transferNo"`,
+        [pre.groupId, fromCompanyId, input.toCompanyId, input.fromWarehouseId, pre.fromCurrency, recv.toCurrency, fx, reference, input.memo || null, actorId, reversesId]
       );
       const transferId: string = h.rows[0].id;
       let total = 0;
@@ -320,6 +341,76 @@ export class GroupTransferService {
         { executor: tx }
       );
       return { id: transferId, status, totalCost: round(total, 4) };
+    });
+  }
+
+  /**
+   * Cancel a transfer the sender shipped and nobody has received.
+   * Reverses exactly what the ship leg did: the stock comes back in at the issued cost (the
+   * sanctioned REVERSAL cost source, which returns the same contra the issue posted) and each ship
+   * journal entry is reversed. The transfer is then closed as 'canceled'.
+   * A transfer that was already received is NOT cancellable here: the goods are in the receiver's
+   * books, so the only correct undo is a return transfer (reverses_transfer_id).
+   */
+  async cancel(fromCompanyId: string, transferId: string, reason: string, actorId: string) {
+    if (!isUuid(transferId)) throw new ValidationError('معرّف التحويل غير صالح');
+    const why = (reason || '').trim();
+    if (!why) throw new ValidationError('سبب إلغاء التحويل مطلوب');
+    return await withTenantTransaction(fromCompanyId, async (tx) => {
+      const hr = await tx.query<any>(
+        `SELECT id, status, reference, from_warehouse_id as "fromWarehouseId" FROM group_transfers
+          WHERE id = $1 AND from_company_id = $2 FOR UPDATE`,
+        [transferId, fromCompanyId]
+      );
+      if (hr.rows.length === 0) throw new NotFoundError('التحويل غير موجود لهذه الشركة المُرسلة');
+      const t = hr.rows[0];
+      if (t.status === 'canceled') throw new ValidationError('هذا التحويل ملغى بالفعل');
+      if (t.status !== 'shipped') {
+        throw new ValidationError('لا يمكن إلغاء تحويل تم استلامه. أنشئ تحويلًا عكسيًا من الشركة المستلمة');
+      }
+      const acc = await this.readAccounts(fromCompanyId, tx);
+      if (!acc.receivableAccountId) throw new ValidationError('MISSING_ACCOUNTING_MAPPING: اضبط حساب ذمم المجموعة المدينة قبل الإلغاء');
+      const lr = await tx.query<any>(
+        `SELECT id, from_item_id as "fromItemId", qty_shipped::float8 as "qtyShipped", unit_cost::float8 as "unitCost",
+                ship_journal_id as "shipJournalId"
+           FROM group_transfer_lines WHERE transfer_id = $1 ORDER BY id`,
+        [transferId]
+      );
+      for (const l of lr.rows) {
+        await defaultStockService.receiveStock(
+          fromCompanyId,
+          {
+            warehouseId: t.fromWarehouseId,
+            itemId: l.fromItemId,
+            qty: l.qtyShipped,
+            unitCost: l.unitCost,
+            costSource: 'REVERSAL',
+            reason: `إلغاء تحويل إلى شركة المجموعة (${t.reference}): ${why}`,
+            expenseAccountId: acc.receivableAccountId,
+          },
+          actorId
+        );
+        if (l.shipJournalId) {
+          await defaultJournalService.reverseEntry(
+            fromCompanyId,
+            l.shipJournalId,
+            actorId,
+            `عكس قيد شحن تحويل إلى شركة المجموعة (${t.reference}): ${why}`,
+            false,
+            tx
+          );
+        }
+      }
+      await tx.query(
+        `UPDATE group_transfers SET status = 'canceled', canceled_by = $1, canceled_at = now() WHERE id = $2`,
+        [actorId, transferId]
+      );
+      await defaultAuditService.record(
+        { actorUserId: actorId, companyId: fromCompanyId, action: 'GROUP_TRANSFER_CANCEL', entityType: 'group_transfer', entityId: transferId,
+          metadata: { reference: t.reference, reason: why, lines: lr.rows.length } },
+        { executor: tx }
+      );
+      return { id: transferId, status: 'canceled' as const };
     });
   }
 

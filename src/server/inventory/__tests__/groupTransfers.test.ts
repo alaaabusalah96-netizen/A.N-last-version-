@@ -19,6 +19,10 @@ const { txRef, issued, received } = vi.hoisted(() => ({
 vi.mock('../../db/transactionManager.js', () => ({
   withTenantTransaction: vi.fn(async (_c: string, fn: (tx: any) => Promise<any>) => fn(txRef.current)),
 }));
+vi.mock('../../accounting/journalService.js', () => ({
+  defaultJournalService: { reverseEntry: vi.fn(async () => ({ id: 'je-rev', status: 'posted' })) },
+  JournalService: vi.fn(),
+}));
 vi.mock('../../audit/auditService.js', () => ({
   defaultAuditService: { record: vi.fn(async () => undefined) },
   AuditService: vi.fn(() => ({ record: vi.fn(async () => undefined) })),
@@ -59,6 +63,7 @@ interface Opts {
   transferStatus?: string;
   transferLines?: any[];
   fx?: number;
+  cancelStatus?: string;
 }
 
 function build(opts: Opts = {}) {
@@ -77,6 +82,12 @@ function build(opts: Opts = {}) {
       if (/FROM group_transfers WHERE from_company_id/.test(sql)) return { rows: [] };
       if (/INSERT INTO group_transfers/.test(sql)) return { rows: [{ id: TRANSFER, transferNo: 7 }] };
       if (/INSERT INTO group_transfer_lines/.test(sql)) return { rows: [] };
+      if (/FROM group_transfers\s+WHERE id = \$1 AND from_company_id/.test(sql)) {
+        return { rows: opts.cancelStatus === 'missing' ? [] : [{ id: TRANSFER, status: opts.cancelStatus || 'shipped', reference: 'GT-1', fromWarehouseId: WH }] };
+      }
+      if (/from_item_id as "fromItemId"/.test(sql)) {
+        return { rows: [{ id: 'l1', fromItemId: ITEM, qtyShipped: 10, unitCost: 25, shipJournalId: 'je-ship' }] };
+      }
       if (/FROM group_transfers WHERE id = \$1 AND to_company_id/.test(sql)) {
         return { rows: opts.transferStatus === 'missing' ? [] : [{ id: TRANSFER, status: opts.transferStatus || 'shipped', reference: 'GT-1', fxRate: opts.fx ?? 1 }] };
       }
@@ -212,6 +223,36 @@ describe('intercompany transfer — receive leg', () => {
     const posted = received.reduce((sum, r) => sum + Math.round(r.input.unitCost * r.input.qty * 100) / 100, 0);
     expect(Math.round(posted * 100) / 100).toBe(6.67);
     expect(res.totalCost).toBe(6.67);
+  });
+
+  it('GT-15 cancelling a shipped transfer returns the stock at the issued cost, reverses the ship journal and closes it as canceled', async () => {
+    const { svc } = build();
+    const res = await svc.cancel(FRO, TRANSFER, 'شُحن بالغلط', 'u1');
+    expect(res.status).toBe('canceled');
+    expect(received).toHaveLength(1);
+    expect(received[0].input.costSource).toBe('REVERSAL');
+    expect(received[0].input.qty).toBe(10);
+    expect(received[0].input.unitCost).toBe(25);
+    expect(received[0].input.expenseAccountId).toBe(RECV);
+    const { defaultJournalService } = await import('../../accounting/journalService.js');
+    expect(defaultJournalService.reverseEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('GT-16 refuses to cancel a transfer that was already received', async () => {
+    const { svc } = build({ cancelStatus: 'received' });
+    await expect(svc.cancel(FRO, TRANSFER, 'سبب', 'u1')).rejects.toThrow(/تم استلامه/);
+    expect(received).toHaveLength(0);
+  });
+
+  it('GT-17 refuses to cancel a transfer that is not the sender\'s', async () => {
+    const { svc } = build({ cancelStatus: 'missing' });
+    await expect(svc.cancel(FRO, TRANSFER, 'سبب', 'u1')).rejects.toThrow(/غير موجود لهذه الشركة المُرسلة/);
+  });
+
+  it('GT-18 refuses a cancellation with no typed reason', async () => {
+    const { svc } = build();
+    await expect(svc.cancel(FRO, TRANSFER, '   ', 'u1')).rejects.toThrow(/سبب إلغاء التحويل مطلوب/);
+    expect(received).toHaveLength(0);
   });
 
   it('GT-12 refuses a transfer that does not belong to the receiving company', async () => {
