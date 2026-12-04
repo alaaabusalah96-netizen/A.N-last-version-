@@ -3,6 +3,7 @@ import { Users, Plus, RefreshCw, AlertCircle, CheckCircle, UserCheck, UserX, Key
 import { apiFetch } from '../../lib/apiClient.js';
 import { UserScopesPanel } from '../org/UserScopesPanel.js';
 import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
+import { resolveCreateUserPayload } from './createUserPayload.js';
 
 interface CompanyDynamicRole {
   id: string;
@@ -185,32 +186,21 @@ export function UsersAdminWorkspace({ userRole }: { userRole?: string } = {}) {
     setError(null);
     setSuccess(null);
     try {
-      let resolvedRole: 'platform_admin' | 'company_admin' | 'company_user' = 'company_user';
-      let resolvedRoleId: string | null = null;
-
-      if (createRoleSelection === 'legacy:platform_admin') {
-        resolvedRole = 'platform_admin';
-      } else if (createRoleSelection === 'legacy:company_admin') {
-        resolvedRole = 'company_admin';
-      } else if (createRoleSelection === 'legacy:company_user') {
-        resolvedRole = 'company_user';
-      } else if (createRoleSelection.startsWith('dyn:')) {
-        const chosenId = createRoleSelection.slice(4);
-        const found = dynamicRoles.find((r) => r.id === chosenId);
-        resolvedRole = found?.code === 'company_admin' ? 'company_admin' : 'company_user';
-        resolvedRoleId = chosenId;
+      const resolved = resolveCreateUserPayload({
+        username,
+        password,
+        roleSelection: createRoleSelection,
+        selectedCompanyId,
+        dynamicRoles,
+      });
+      if (!resolved.ok) {
+        setError(resolved.error);
+        return;
       }
 
       const res = await apiFetch('/api/users', {
         method: 'POST',
-        body: JSON.stringify({
-          username,
-          password,
-          role: resolvedRole,
-          ...(selectedCompanyId && resolvedRole !== 'platform_admin'
-            ? { companyId: selectedCompanyId, roleId: resolvedRoleId }
-            : {}),
-        }),
+        body: JSON.stringify(resolved.body),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

@@ -60,6 +60,14 @@ export class UserAdminService {
       throw new ValidationError('companyId is required for user creation by non-platform admins');
     }
 
+    // F-06: a company role (legacy company roles or a dynamic roleId) is meaningless without
+    // a company. Reject for EVERY actor - previously a platform admin got a global user with
+    // no membership and the requested company role was silently dropped.
+    const wantsCompanyRole = input.role === 'company_admin' || input.role === 'company_user' || !!input.roleId;
+    if (wantsCompanyRole && !input.companyId) {
+      throw new ValidationError('يلزم تحديد الشركة عند تعيين دور شركة');
+    }
+
     const isAllowed = await this.rbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, input.companyId);
     if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
