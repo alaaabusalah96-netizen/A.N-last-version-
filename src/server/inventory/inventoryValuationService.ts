@@ -2583,7 +2583,17 @@ export class InventoryValuationService {
    */
   async applySupplierAdjustmentNote(
     companyId: string,
-    input: { noteId: string; invoiceId: string; signedNetMoneyUnits: bigint; reason?: string | null; createdBy?: string | null },
+    input: {
+      noteId: string;
+      invoiceId: string;
+      signedNetMoneyUnits: bigint;
+      reason?: string | null;
+      createdBy?: string | null;
+      /** Source type written on the cost adjustments. Default SUPPLIER_ADJUSTMENT_NOTE; a supplier credit note passes SUPPLIER_CREDIT_NOTE. */
+      sourceType?: string;
+      /** Share the amount over receipt-linked (stock) lines only, so nothing is left for non-stock lines. */
+      stockLinesOnly?: boolean;
+    },
     tx: DbExecutor
   ): Promise<{
     inventoryMoneyUnits: bigint;
@@ -2623,7 +2633,8 @@ export class InventoryValuationService {
         stockLineCount: 0,
       };
     }
-    const totalLineUnits = lines.reduce((acc: bigint, l: any) => acc + (l.amountUnits > 0n ? l.amountUnits : 0n), 0n);
+    const weightOf = (l: any): bigint => (input.stockLinesOnly && !l.isStock ? 0n : l.amountUnits);
+    const totalLineUnits = lines.reduce((acc: bigint, l: any) => acc + (weightOf(l) > 0n ? weightOf(l) : 0n), 0n);
     if (totalLineUnits === 0n) {
       return {
         inventoryMoneyUnits: 0n,
@@ -2636,7 +2647,7 @@ export class InventoryValuationService {
 
     const shares = allocateProportionalUnits(
       input.signedNetMoneyUnits,
-      lines.map((l: any) => l.amountUnits)
+      lines.map((l: any) => weightOf(l))
     );
     let inventoryMoneyUnits = 0n;
     let cogsMoneyUnits = 0n;
@@ -2661,7 +2672,7 @@ export class InventoryValuationService {
           reason: input.reason || 'تسوية إشعار مورد على فاتورة المورد',
           createdBy: input.createdBy ?? null,
           totalVarianceMoneyUnitsOverride: share,
-          source: { type: 'SUPPLIER_ADJUSTMENT_NOTE', id: input.noteId, lineId: line.row.lineId },
+          source: { type: input.sourceType ?? 'SUPPLIER_ADJUSTMENT_NOTE', id: input.noteId, lineId: line.row.lineId },
         },
         tx
       );

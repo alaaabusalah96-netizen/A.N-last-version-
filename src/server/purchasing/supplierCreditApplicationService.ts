@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import type { DbExecutor } from '../db/types.js';
 import { NotFoundError, ValidationError } from '../http/errors.js';
@@ -96,7 +97,10 @@ export class SupplierCreditApplicationService {
     private journalService: Pick<JournalService, 'createDraftEntry' | 'postEntry'> = defaultJournalService,
     private configService: ConfigService = defaultConfigService,
     private accountRepo: AccountRepository = defaultAccountRepository,
-    private valuationService: Pick<InventoryValuationService, 'allocateCreditNotePriceReduction'> = defaultInventoryValuationService
+    private valuationService: Pick<
+      InventoryValuationService,
+      'allocateCreditNotePriceReduction' | 'applySupplierAdjustmentNote' | 'linkCostAdjustmentsJournal'
+    > = defaultInventoryValuationService
   ) {
     this.glMappingService = new GlMappingService(this.configService, this.accountRepo);
   }
@@ -369,19 +373,37 @@ export class SupplierCreditApplicationService {
       let counterAccountId: string | null = null;
       let inventoryAmount: number | null = null;
       let cogsAmount: number | null = null;
+      const noteId = randomUUID();
+      let costAdjustmentIds: string[] = [];
 
       if (split) {
         // Price reduction: the part of the note that belongs to goods still on hand reduces inventory, and the
         // part that belongs to goods already sold reduces cost of sales. The allocation reads the real remaining
         // quantity per invoice line; it never guesses.
-        const allocation = await this.valuationService.allocateCreditNotePriceReduction(
+        // The same engine that moves the cost layers / moving-average sources decides the split, so the ledger
+        // and the inventory valuation cannot drift apart. Only receipt-linked lines carry a valuation.
+        const applied = await this.valuationService.applySupplierAdjustmentNote(
           companyId,
-          input.invoiceId,
-          amountUnits,
+          {
+            noteId,
+            invoiceId: input.invoiceId,
+            signedNetMoneyUnits: -amountUnits,
+            reason: (input.reason || '').trim() || 'إشعار دائن مورد',
+            createdBy: actorId || null,
+            sourceType: 'SUPPLIER_CREDIT_NOTE',
+            stockLinesOnly: true,
+          },
           tx
         );
-        const inventoryUnits = toMinorUnits(allocation.inventoryAmount, MONEY_SCALE);
-        const cogsUnits = toMinorUnits(allocation.cogsAmount, MONEY_SCALE);
+        if (applied.stockLineCount === 0) {
+          throw new ValidationError('لا توجد سطور مفوترة على فاتورة المورد لتوزيع الإشعار عليها');
+        }
+        costAdjustmentIds = applied.adjustmentIds;
+        const inventoryUnits = -applied.inventoryMoneyUnits;
+        const cogsUnits = -applied.cogsMoneyUnits;
+        if (inventoryUnits < 0n || cogsUnits < 0n) {
+          throw new ValidationError('توزيع الإشعار على المخزون وتكلفة البضاعة عكس اتجاه الإشعار؛ أُوقف الترحيل');
+        }
         if (inventoryUnits + cogsUnits !== amountUnits) {
           throw new ValidationError('توزيع الإشعار بين المخزون والتكلفة لا يساوي مبلغ الإشعار؛ أُوقف الترحيل');
         }
@@ -433,10 +455,14 @@ export class SupplierCreditApplicationService {
       );
       const postedJe = await this.journalService.postEntry(companyId, draftJe.id, actorId || '', false, tx);
 
+      if (costAdjustmentIds.length > 0) {
+        await this.valuationService.linkCostAdjustmentsJournal(companyId, costAdjustmentIds, postedJe.id, tx);
+      }
+
       const ins = await tx.query<any>(
-        `INSERT INTO purch_supplier_credit_notes (company_id, supplier_id, invoice_id, note_no, note_date, amount, counter_account_id,
+        `INSERT INTO purch_supplier_credit_notes (id, company_id, supplier_id, invoice_id, note_no, note_date, amount, counter_account_id,
                                                   split_price_difference, inventory_amount, cogs_amount, reason, journal_entry_id, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+         VALUES ($14,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
          RETURNING id, supplier_id AS "supplierId", invoice_id AS "invoiceId",
                    note_no AS "noteNo", note_date::text AS "noteDate",
                    amount::float8 AS amount, counter_account_id AS "counterAccountId",
@@ -446,7 +472,7 @@ export class SupplierCreditApplicationService {
                    reason, journal_entry_id AS "journalEntryId"`,
         [companyId, inv.supplierId, input.invoiceId, noteNo, date, amount, counterAccountId,
          split ? true : null, inventoryAmount, cogsAmount,
-         (input.reason || '').trim() || null, postedJe.id, actorId || null]
+         (input.reason || '').trim() || null, postedJe.id, actorId || null, noteId]
       );
       const row = ins.rows[0] as SupplierCreditNote;
       await this.auditService.record(

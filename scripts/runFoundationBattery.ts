@@ -320,6 +320,7 @@ const scripts = [
   'scripts/verifySupplierCreditRefund1.ts',
   'scripts/verifySupplierCreditNote1.ts',
   'scripts/verifySupplierAdjustmentValuation1.ts',
+  'scripts/verifyScnValuation1.ts',
   'scripts/verifyTbUnassigned1.ts',
 
   'scripts/verifyPurchCreditUi1.ts',
