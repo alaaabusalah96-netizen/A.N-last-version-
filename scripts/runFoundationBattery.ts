@@ -62,6 +62,50 @@ async function runBatteryPreflight() {
 
 await runBatteryPreflight();
 
+// Every FAIL of the run, kept so the last lines of the log can list them all by name. A foundation
+// run prints thousands of lines; the interesting ones used to be buried in the middle of it.
+type BatteryFailure = { script: string; outputLine: number; sourceLine: number | null; text: string };
+const batteryFailures: BatteryFailure[] = [];
+
+function findSourceLine(fullPath: string, failText: string): number | null {
+  try {
+    const src = fs.readFileSync(fullPath, 'utf8').split('\n');
+    const name = failText.split(' - ')[0].trim();
+    // The check name may contain template parts; match on its longest literal stretch.
+    const literal = name.split(/\$\{[^}]*\}|\([^)]*status=[^)]*\)/).sort((x, y) => y.length - x.length)[0].trim();
+    if (literal.length < 8) return null;
+    const idx = src.findIndex((l) => l.includes(literal));
+    return idx >= 0 ? idx + 1 : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectBatteryFailures(script: string, fullPath: string, output: string, exitCode: number | null, status: string) {
+  if (status === 'PASS' || status === 'SKIPPED') return;
+  const lines = output.split(/\r?\n/);
+  let found = 0;
+  lines.forEach((line, i) => {
+    const m = line.match(/^\[FAIL\]\s*(.*)$/);
+    if (m) {
+      found++;
+      batteryFailures.push({ script, outputLine: i + 1, sourceLine: findSourceLine(fullPath, m[1]), text: m[1].trim().slice(0, 400) });
+    }
+  });
+  if (found === 0) {
+    const last = lines.map((l) => l.trim()).filter(Boolean).slice(-1)[0] || '(no output)';
+    batteryFailures.push({ script, outputLine: lines.length, sourceLine: null, text: `${status}: exit ${exitCode}, no [FAIL] line. Last output line: ${last.slice(0, 300)}` });
+  }
+}
+
+function printBatteryFailureSummary() {
+  console.error('\n=== FAILURE SUMMARY (' + batteryFailures.length + ' entries) ===');
+  for (const f of batteryFailures) {
+    console.error(`${f.script} | output line ${f.outputLine} | source line ${f.sourceLine ?? '?'} | ${f.text}`);
+  }
+  console.error('=== END FAILURE SUMMARY ===');
+}
+
 const scripts = [
   'scripts/verifyP01Scaffold.ts',
   'scripts/verifyP02aDbFoundation.ts',
@@ -393,6 +437,7 @@ for (const script of scripts) {
 
   const exitCode = result.status;
   const status = mapExitCodeToStatus(exitCode);
+  collectBatteryFailures(script, fullPath, combinedOutput, exitCode, status);
   let failureReason: string | undefined = undefined;
 
   if (status === 'PASS') {
@@ -493,11 +538,13 @@ console.log(`\nArtifact reports generated in .test-reports/\n- report.json\n- ba
 
 if (failedScripts > 0) {
   console.error('\n[BATTERY ERROR] One or more test scripts FAILED.');
+  printBatteryFailureSummary();
   process.exit(1);
 }
 
 if (isDbRequired && (blockedScripts > 0 || skippedScripts > 0)) {
   console.error('\n[BATTERY ERROR] REQUIRE_DB=1 or CI=true is set, but test scripts reported BLOCKED or SKIPPED.');
+  printBatteryFailureSummary();
   process.exit(1);
 }
 

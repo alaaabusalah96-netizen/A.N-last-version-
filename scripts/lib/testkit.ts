@@ -259,3 +259,23 @@ export async function setTestMembershipStatus(
     : await withTenantTransaction(companyId, (tx) => store.setStatusById(membershipId, companyId, isActive, userId, tx));
   if (!changed) throw new Error(`setTestMembershipStatus: no row updated for membership ${membershipId}`);
 }
+
+/**
+ * Same as setTestMembershipStatus, for callers that identify the membership by (user, company) -
+ * MembershipRepository.setMembershipStatus. Runs inside a tenant transaction for that company, and
+ * throws when no row changed, so a silent 0-row UPDATE under 135 cannot pass as a deactivation.
+ */
+export async function setTestMembershipStatusByUser(
+  repo: { setMembershipStatus: (userId: string, companyId: string, isActive: boolean, customExecutor?: any) => Promise<boolean> },
+  userId: string,
+  companyId: string,
+  isActive: boolean
+): Promise<void> {
+  const { tenantContextStorage } = await import('../../src/server/db/tenantContext.js');
+  const { withTenantTransaction } = await import('../../src/server/db/transactionManager.js');
+  const current = tenantContextStorage.getCurrentExecutor();
+  const changed = current
+    ? await repo.setMembershipStatus(userId, companyId, isActive, current)
+    : await withTenantTransaction(companyId, (tx) => repo.setMembershipStatus(userId, companyId, isActive, tx));
+  if (!changed) throw new Error(`setTestMembershipStatusByUser: no row updated for user ${userId} in company ${companyId}`);
+}

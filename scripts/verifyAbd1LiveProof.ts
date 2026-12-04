@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { check, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
+import { check, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership, setTestMembershipStatusByUser } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -112,7 +112,7 @@ async function runProof() {
         await check(`RBAC A cross-company query returns 403 FORBIDDEN (${rbacResults.detailsA})`, rbacResults.A);
 
         // Case B: User with inactive membership on Company A -> GET /api/companies/<compA.id> => 403 FORBIDDEN
-        await defaultMembershipRepository.setMembershipStatus(compAUser.id, compA.id, false);
+        await setTestMembershipStatusByUser(defaultMembershipRepository, compAUser.id, compA.id, false);
         const resB = await jarA.fetch(`${baseUrl}/api/companies/${compA.id}`);
         const dataB = await resB.json().catch(() => ({}));
         rbacResults.detailsB = `status=${resB.status} code=${dataB.code || 'NONE'}`;
@@ -120,7 +120,7 @@ async function runProof() {
         await check(`RBAC B inactive membership query returns 403 FORBIDDEN (${rbacResults.detailsB})`, rbacResults.B);
 
         // Restore membership for Case C
-        await defaultMembershipRepository.setMembershipStatus(compAUser.id, compA.id, true);
+        await setTestMembershipStatusByUser(defaultMembershipRepository, compAUser.id, compA.id, true);
 
         // Case C: Active member -> GET /api/companies/<compA.id> => 200 OK
         const resC = await jarA.fetch(`${baseUrl}/api/companies/${compA.id}`);

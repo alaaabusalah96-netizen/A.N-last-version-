@@ -1,5 +1,5 @@
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
-import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership, setTestMembershipStatusByUser } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -154,7 +154,7 @@ async function runTests() {
     );
 
     // Test H: Membership isActive = false hides company and returns 403
-    await defaultMembershipRepository.setMembershipStatus(compAUser.id, compA.id, false);
+    await setTestMembershipStatusByUser(defaultMembershipRepository, compAUser.id, compA.id, false);
     const listResInact = await jarA.fetch(`${baseUrl}/api/companies`);
     const listDataInact = await listResInact.json();
     const compIdsInact = (listDataInact.companies || []).map((c: any) => c.id);

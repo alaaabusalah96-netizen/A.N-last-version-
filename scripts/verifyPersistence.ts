@@ -4,6 +4,7 @@ import { UserRepository } from '../src/server/auth/userRepository.js';
 import { SessionRepository } from '../src/server/auth/sessionRepository.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
 import { MembershipRepository } from '../src/server/org/membershipRepository.js';
+import { addTestMembership } from './lib/testkit.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
 
 async function runPersistenceVerification() {
@@ -88,7 +89,7 @@ async function runPersistenceVerification() {
     }
 
     // 4) Add membership
-    const membership = await membershipRepo.addMember(user.id, company.id, 'company_admin', true);
+    const membership = await addTestMembership(membershipRepo, user.id, company.id, 'company_admin', true);
     if (membership && membership.userId === user.id) {
       console.log('[PASS] Company membership added successfully');
       passed++;
