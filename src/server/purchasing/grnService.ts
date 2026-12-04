@@ -1,3 +1,4 @@
+import { normalizeNumericFields } from '../../lib/numberInput.js';
 import { defaultGrnRepository, GrnRepository } from './grnRepository.js';
 import { assertNoConflictingRoleAccounts } from '../accounting/reservedRoleAccounts.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
@@ -99,6 +100,8 @@ export class GrnService {
     if (!Array.isArray(input.lines) || input.lines.length === 0) {
       throw new ValidationError('يجب إضافة صنف واحد على الأقل في سند الاستلام');
     }
+    // 5د: read Arabic-Indic quantities and costs before validation (see src/lib/numberInput.ts).
+    normalizeNumericFields(input.lines);
 
     const extendedInput = input as any;
     const rawPoId = extendedInput.poId ?? extendedInput.purchaseOrderId;

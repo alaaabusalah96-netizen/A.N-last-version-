@@ -1,4 +1,5 @@
 import { formatDate } from '../../lib/displayDate.js';
+import { parseNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { BranchSelect } from '../ui/BranchSelect.js';
 import {
@@ -2878,13 +2879,12 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         <div className="w-24">
                           <label className="block text-[10px] text-slate-400 mb-0.5">الكمية</label>
                           <input
-                            type="number"
-                            step="0.0001"
-                            min="0"
-                            max={line.maxQty}
+                            type="text"
+                            inputMode="decimal"
                             value={line.qty}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
+                              const val = parseNumericInput(e.target.value);
+                              if (val === null) return;
                               const updated = [...selectedOutstandingLines];
                               updated[idx].qty = Math.min(Math.max(0, val), line.maxQty);
                               setSelectedOutstandingLines(updated);
@@ -2895,12 +2895,12 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         <div className="w-28">
                           <label className="block text-[10px] text-slate-400 mb-0.5">سعر الوحدة</label>
                           <input
-                            type="number"
-                            step="0.0001"
-                            min="0"
+                            type="text"
+                            inputMode="decimal"
                             value={line.unitCost}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
+                              const val = parseNumericInput(e.target.value);
+                              if (val === null) return;
                               const updated = [...selectedOutstandingLines];
                               updated[idx].unitCost = val;
                               setSelectedOutstandingLines(updated);
@@ -3046,13 +3046,12 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         <div className="w-32">
                           <label className="block text-[10px] text-slate-400 mb-0.5">كمية المرتجع</label>
                           <input
-                            type="number"
-                            step="0.0001"
-                            min="0"
-                            max={line.maxQty}
+                            type="text"
+                            inputMode="decimal"
                             value={line.qty}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
+                              const val = parseNumericInput(e.target.value);
+                              if (val === null) return;
                               const updated = [...selectedReturnLines];
                               updated[idx].qty = Math.min(Math.max(0, val), line.maxQty);
                               setSelectedReturnLines(updated);

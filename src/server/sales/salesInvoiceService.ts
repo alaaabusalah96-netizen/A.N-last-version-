@@ -1,3 +1,4 @@
+import { normalizeNumericFields } from '../../lib/numberInput.js';
 import {
   SalesInvoiceRepository,
   defaultSalesInvoiceRepository,
@@ -78,6 +79,9 @@ export class SalesInvoiceService {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!input.customerId) throw new ValidationError('العميل مطلوب');
     assertMaxDocumentLines(input.lines);
+    // 5د: an API client may post an Arabic-Indic price or quantity; read it before validation so the
+    // existing per-line rules see a number. A value that cannot be read stays as sent and is rejected.
+    normalizeNumericFields(input.lines);
     if (!input.lines || input.lines.length === 0) {
       throw new ValidationError('يجب إضافة بند واحد على الأقل في فاتورة المبيعات');
     }

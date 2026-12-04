@@ -1,3 +1,4 @@
+import { normalizeNumericFields } from '../../lib/numberInput.js';
 import { setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { SalesDeliveryRepository, defaultSalesDeliveryRepository } from './salesDeliveryRepository.js';
 import { CustomerRepository, defaultCustomerRepository } from './customerRepository.js';
@@ -56,6 +57,8 @@ export class SalesDeliveryService {
     if (!input.lines || input.lines.length === 0) {
       throw new ValidationError('يجب إضافة بند واحد على الأقل في إذن التسليم');
     }
+    // 5د: read Arabic-Indic quantities before validation (see src/lib/numberInput.ts).
+    normalizeNumericFields(input.lines);
     const validatedDeliveryDate = assertOptionalCalendarDate(input.deliveryDate, 'تاريخ التسليم');
 
     const runCreate = async (tx: DbExecutor) => {

@@ -34,6 +34,31 @@ async function run() {
   assert(content.includes('الذمم') || content.includes('المستحقات'), 'Arabic label for AP open items');
   assert(content.includes('السداد') || content.includes('سداد'), 'Arabic label for payments');
 
+  // S5 (بند 5د): حقول المال والكمية بقت نصية بتطبيع عربي بدل type=number اللي بيرمي الأرقام العربي-هندية
+  const salesPath = path.join(rootDir, 'src/components/sales/SalesWorkspace.tsx');
+  assert(fs.existsSync(salesPath), 'SalesWorkspace.tsx exists');
+  const sales = fs.readFileSync(salesPath, 'utf8');
+  assert(
+    content.includes("from '../../lib/numberInput.js'") && sales.includes("from '../../lib/numberInput.js'"),
+    'both workspaces import parseNumericInput'
+  );
+  assert(
+    content.includes('parseNumericInput(e.target.value)') && sales.includes('parseNumericInput(e.target.value)'),
+    'money/quantity handlers go through parseNumericInput'
+  );
+  assert(!sales.includes('updated[idx].unitPrice = parseFloat(e.target.value) || 0'), 'no silent-zero price handler in sales invoice lines');
+  assert(!sales.includes('updated[idx].qty = parseFloat(e.target.value) || 0'), 'no silent-zero quantity handler in sales lines');
+  assert(!content.includes('const val = parseFloat(e.target.value) || 0'), 'no silent-zero quantity/cost handler in purchasing lines');
+
+  // S6: السلوك نفسه — العربي-هندي يتقري، والفاضي بيرجع null مش صفر، والصفر المقصود يفضل صفر
+  const { parseNumericInput } = await import('../src/lib/numberInput.js');
+  assert(parseNumericInput('١٢٥') === 125, 'Arabic-Indic digits parse to 125');
+  assert(parseNumericInput('١٢٫٥') === 12.5, 'Arabic decimal separator parses to 12.5');
+  assert(parseNumericInput('12,5') === 12.5, 'comma decimal parses to 12.5');
+  assert(parseNumericInput('1,250') === 1250, 'comma thousands parses to 1250');
+  assert(parseNumericInput('') === null && parseNumericInput('abc') === null, 'empty or garbage returns null, never 0');
+  assert(parseNumericInput('0') === 0 && parseNumericInput('٠') === 0, 'a deliberate zero stays zero');
+
   console.log('PASS: verifyPurchUiWire1 static checks passed successfully.');
 }
 

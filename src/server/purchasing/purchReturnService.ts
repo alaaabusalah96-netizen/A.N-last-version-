@@ -1,3 +1,4 @@
+import { normalizeNumericFields } from '../../lib/numberInput.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { defaultPurchReturnRepository, PurchReturnRepository, PurchReturnHeader, CreatePurchReturnInput } from './purchReturnRepository.js';
 import { defaultSupplierRepository, SupplierRepository } from './supplierRepository.js';
@@ -121,6 +122,8 @@ export class PurchReturnService {
     if (!Array.isArray(input.lines) || input.lines.length === 0) {
       throw new ValidationError('يجب إضافة بند واحد على الأقل في المرتجع');
     }
+    // 5د: read Arabic-Indic quantities and costs before validation (see src/lib/numberInput.ts).
+    normalizeNumericFields(input.lines);
     const validatedReturnDate = assertOptionalCalendarDate(input.returnDate, 'تاريخ المرتجع');
 
     return await withTenantTransaction(companyId, async (tx) => {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { parseNumericInput } from '../../lib/numberInput.js';
 import { BranchSelect, BranchField } from '../ui/BranchSelect.js';
 import {
   Users,
@@ -1573,15 +1574,15 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       ))}
                     </select>
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
-                      required
+                      type="text"
+                      inputMode="decimal"
                       placeholder="الكمية"
                       value={line.qty}
                       onChange={(e) => {
+                        const parsed = parseNumericInput(e.target.value);
+                        if (parsed === null) return;
                         const updated = [...delLines];
-                        updated[idx].qty = parseFloat(e.target.value) || 0;
+                        updated[idx].qty = parsed;
                         setDelLines(updated);
                       }}
                       className="w-24 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
@@ -1738,44 +1739,44 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       ))}
                     </select>
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
-                      required
+                      type="text"
+                      inputMode="decimal"
                       placeholder="الكمية"
                       value={line.qty}
                       onChange={(e) => {
+                        const parsed = parseNumericInput(e.target.value);
+                        if (parsed === null) return;
                         const updated = [...invLines];
-                        updated[idx].qty = parseFloat(e.target.value) || 0;
+                        updated[idx].qty = parsed;
                         setInvLines(updated);
                       }}
                       className="w-20 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
                     />
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      required
+                      type="text"
+                      inputMode="decimal"
                       placeholder="السعر"
                       value={line.unitPrice}
                       onChange={(e) => {
+                        const parsed = parseNumericInput(e.target.value);
+                        if (parsed === null) return;
                         const updated = [...invLines];
-                        updated[idx].unitPrice = parseFloat(e.target.value) || 0;
+                        updated[idx].unitPrice = parsed;
                         setInvLines(updated);
                       }}
                       className="w-24 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
                     />
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="100"
+                      type="text"
+                      inputMode="decimal"
                       placeholder="خصم %"
                       title="نسبة خصم البند (%) من سعر القائمة"
                       value={line.discountRate ?? 0}
                       onChange={(e) => {
+                        const parsed = parseNumericInput(e.target.value);
+                        if (parsed === null) return;
                         const updated = [...invLines];
-                        updated[idx].discountRate = parseFloat(e.target.value) || 0;
+                        updated[idx].discountRate = Math.min(Math.max(0, parsed), 100);
                         setInvLines(updated);
                       }}
                       className="w-20 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"
@@ -1800,16 +1801,16 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                       ))}
                     </select>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="100"
+                      type="text"
+                      inputMode="decimal"
                       placeholder="ضريبة %"
                       title="نسبة ضريبة القيمة المضافة للبند (%)"
                       value={line.taxRate}
                       onChange={(e) => {
+                        const parsed = parseNumericInput(e.target.value);
+                        if (parsed === null) return;
                         const updated = [...invLines];
-                        updated[idx].taxRate = parseFloat(e.target.value) || 0;
+                        updated[idx].taxRate = Math.min(Math.max(0, parsed), 100);
                         setInvLines(updated);
                       }}
                       className="w-20 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono"

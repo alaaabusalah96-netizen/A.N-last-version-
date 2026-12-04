@@ -1,3 +1,4 @@
+import { normalizeNumericFields } from '../../lib/numberInput.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { SalesReturnRepository, defaultSalesReturnRepository, PersistSalesReturnLineData } from './salesReturnRepository.js';
 import { resolveInventoryAccountId } from '../accounting/inventoryAccountResolver.js';
@@ -230,6 +231,8 @@ export class SalesReturnService {
     if (!Array.isArray(input.lines) || input.lines.length === 0) {
       throw new ValidationError('يجب إضافة بند واحد على الأقل في مرتجع المبيعات');
     }
+    // 5د: read Arabic-Indic quantities before validation (see src/lib/numberInput.ts).
+    normalizeNumericFields(input.lines);
     const validatedReturnDate = assertOptionalCalendarDate(input.returnDate, 'تاريخ المرتجع');
 
     return await withTenantTransaction(companyId, async (tx: DbExecutor) => {
