@@ -59,7 +59,7 @@ async function main() {
   await seed(S, S.items.A, 100); await seed(S, S.items.B, 100);
   const qtyOf = (c: typeof S, item: string) => withTenantTransaction(c.cid, async (tx) => Number((await tx.query<any>(`SELECT COALESCE(sum(qty),0)::text q FROM inv_stock_balances WHERE company_id=$1 AND item_id=$2`, [c.cid, item])).rows[0].q));
   const jl = (c: typeof S, jeId: string) => withTenantTransaction(c.cid, async (tx) => (await tx.query<any>(`SELECT account_id as a, debit::float8 d, credit::float8 c FROM journal_lines WHERE company_id=$1 AND entry_id=$2`, [c.cid, jeId])).rows);
-  const rowCount = () => ex.query<any>(`SELECT count(*)::int n FROM group_transfers WHERE from_company_id=$1`, [S.cid]).then((r) => r.rows[0].n);
+  const rowCount = () => withTenantTransaction(S.cid, async (tx) => (await tx.query<any>(`SELECT count(*)::int n FROM group_transfers WHERE from_company_id=$1`, [S.cid])).rows[0].n);
   const shipIn = (ref: string, lines: any[], to = R.cid, extra: any = {}) => svc.ship(S.cid, { toCompanyId: to, fromWarehouseId: S.wh, reference: ref, lines, ...extra }, actor);
 
   const e1 = await rejects(() => shipIn(`R1_${sfx}`, [{ itemId: S.items.A, qty: 1 }]));
@@ -84,7 +84,8 @@ async function main() {
   await check('GT-6 ship 10 units at cost: status shipped, total cost 50', t1.status === 'shipped' && t1.totalCost === 50, JSON.stringify(t1));
   await check('GT-7 sender stock fell 100 to 90; receiver stock still 0', (await qtyOf(S, S.items.A)) === 90 && (await qtyOf(R, R.items.A)) === 0);
   const d1 = await svc.get(S.cid, t1.id);
-  const sj = await jl(S, (await ex.query<any>(`SELECT ship_journal_id j FROM group_transfer_lines WHERE transfer_id=$1`, [t1.id])).rows[0].j);
+  const shipJe = await withTenantTransaction(S.cid, async (tx) => (await tx.query<any>(`SELECT ship_journal_id j FROM group_transfer_lines WHERE transfer_id=$1`, [t1.id])).rows[0]?.j);
+  const sj = shipJe ? await jl(S, shipJe) : [];
   await check('GT-8 sender journal: debit receivable 50, credit inventory 50',
     sj.some((l: any) => l.a === S.rec && l.d === 50) && sj.some((l: any) => l.a === S.inv && l.c === 50), JSON.stringify(sj));
   await check('GT-9 transfer line carries both item ids by code', d1.lines.length === 1 && d1.lines[0].unitCost === 5 && d1.direction === 'out');
@@ -96,7 +97,8 @@ async function main() {
   const r1 = await svc.receive(R.cid, t1.id, { warehouseId: R.wh }, actor);
   await check('GT-12 receive in full: status received, cost 50', r1.status === 'received' && r1.totalCost === 50, JSON.stringify(r1));
   await check('GT-13 receiver stock is 10', (await qtyOf(R, R.items.A)) === 10);
-  const rj = await jl(R, (await ex.query<any>(`SELECT receive_journal_id j FROM group_transfer_lines WHERE transfer_id=$1`, [t1.id])).rows[0].j);
+  const recvJe = await withTenantTransaction(R.cid, async (tx) => (await tx.query<any>(`SELECT receive_journal_id j FROM group_transfer_lines WHERE transfer_id=$1`, [t1.id])).rows[0]?.j);
+  const rj = recvJe ? await jl(R, recvJe) : [];
   await check('GT-14 receiver journal: debit inventory 50, credit payable 50',
     rj.some((l: any) => l.a === R.inv && l.d === 50) && rj.some((l: any) => l.a === R.pay && l.c === 50), JSON.stringify(rj));
   const again = await rejects(() => svc.receive(R.cid, t1.id, { warehouseId: R.wh }, actor));

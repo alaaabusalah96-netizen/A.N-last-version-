@@ -1591,6 +1591,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 <input
                   type="text" inputMode="decimal"
                   required
+                  data-testid="movement-qty"
                   placeholder="مثال: 10"
                   value={movementQty}
                   onChange={(e) => setMovementQty(normalizeNumericInput(e.target.value))}
@@ -1605,6 +1606,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                     <input
                       type="text" inputMode="decimal"
                       required
+                      data-testid="movement-unit-cost"
                       placeholder="مثال: 100.00"
                       value={movementUnitCost}
                       onChange={(e) => setMovementUnitCost(normalizeNumericInput(e.target.value))}
@@ -1648,6 +1650,7 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 <input
                   type="text"
                   required
+                  data-testid="movement-reason"
                   placeholder="مثال: استلام رصيد تكميلي معتمد / صرف للتشغيل"
                   value={movementReason}
                   onChange={(e) => setMovementReason(e.target.value)}
