@@ -1,3 +1,4 @@
+import { computeOutstandingRemaining } from './salesInvoiceRepository.js';
 import { resolveDocOrgUnit, setDocOrgUnit } from '../org/documentOrgUnit.js';
 import { SalesCollectionRepository, defaultSalesCollectionRepository } from './salesCollectionRepository.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
@@ -133,7 +134,11 @@ export class SalesCollectionService {
     const res = await tx.query<any>(
       `SELECT i.id, i.status, i.customer_id, i.total_amount::float AS total,
          COALESCE((SELECT SUM(a.amount) FROM ${POSTED_COLLECTION_ALLOCATIONS_SQL} a WHERE a.invoice_id = i.id AND a.collection_id <> $3), 0)::float AS paid,
-         COALESCE((SELECT SUM(r.total_amount) FROM sales_returns r WHERE r.company_id = $1 AND r.invoice_id = i.id AND r.status = 'posted'), 0)::float AS returned
+         COALESCE((SELECT SUM(r.total_amount) FROM sales_returns r WHERE r.company_id = $1 AND r.invoice_id = i.id AND r.status = 'posted'), 0)::float AS returned,
+         COALESCE((SELECT SUM(CASE WHEN an.direction = 'increase' THEN an.total_amount ELSE -an.total_amount END)
+                     FROM adjustment_notes an
+                    WHERE an.company_id = $1 AND an.sales_invoice_id = i.id
+                      AND an.status = 'posted' AND an.party_type = 'customer'), 0)::float AS adjustment_net
        FROM sales_invoices i
        WHERE i.company_id = $1 AND i.id = ANY($2::uuid[])
        ${opts.lock ? 'ORDER BY i.id FOR UPDATE OF i' : ''}`,
@@ -141,7 +146,14 @@ export class SalesCollectionService {
     );
     const m = new Map<string, { status: string; customerId: string; totalAmount: number; open: number }>();
     for (const r of res.rows) {
-      m.set(r.id, { status: r.status, customerId: r.customer_id, totalAmount: r.total, open: Math.max(0, r.total - r.paid - r.returned) });
+      // 5c: the same balance rule as the outstanding list and the aging report, so a note cannot let a
+      // collection exceed the invoice's real open amount.
+      m.set(r.id, {
+        status: r.status,
+        customerId: r.customer_id,
+        totalAmount: r.total,
+        open: computeOutstandingRemaining(r.total, r.paid, r.returned, r.adjustment_net),
+      });
     }
     return m;
   }

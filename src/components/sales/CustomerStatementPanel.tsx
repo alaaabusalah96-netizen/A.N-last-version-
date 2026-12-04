@@ -8,7 +8,13 @@ interface Props {
   customers: Array<{ id: string; code: string; nameAr: string }>;
 }
 
-const TYPE_LABELS: Record<string, string> = { invoice: 'فاتورة', collection: 'تحصيل', return: 'مرتجع' };
+const TYPE_LABELS: Record<string, string> = {
+  invoice: 'فاتورة',
+  collection: 'تحصيل',
+  return: 'مرتجع',
+  adjustment_increase: 'إشعار إضافة',
+  adjustment_decrease: 'إشعار خصم',
+};
 
 export function CustomerStatementPanel({ companyId, customers }: Props) {
   const [customerId, setCustomerId] = useState('');

@@ -414,7 +414,7 @@ export class SalesInvoiceService {
       if (creditLimit > 0) {
         const openRes = await tx.query<any>(
           `SELECT COALESCE(SUM(
-              GREATEST(0, i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))
+              GREATEST(0, i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0) + COALESCE(adj.total, 0))
             ), 0)::text AS open_total
            FROM sales_invoices i
            LEFT JOIN (
@@ -425,6 +425,14 @@ export class SalesInvoiceService {
              SELECT invoice_id, SUM(total_amount) AS total FROM sales_returns
              WHERE company_id = $1 AND status = 'posted' GROUP BY invoice_id
            ) ret ON ret.invoice_id = i.id
+           LEFT JOIN (
+             -- 5c: a posted customer adjustment note moves the open exposure in its own direction
+             SELECT sales_invoice_id AS invoice_id,
+                    SUM(CASE WHEN direction = 'increase' THEN total_amount ELSE -total_amount END) AS total
+             FROM adjustment_notes
+             WHERE company_id = $1 AND status = 'posted' AND party_type = 'customer'
+             GROUP BY sales_invoice_id
+           ) adj ON adj.invoice_id = i.id
            WHERE i.company_id = $1 AND i.customer_id = $2 AND i.status = 'posted' AND i.id <> $3`,
           [companyId, invoice.customerId, invoice.id]
         );

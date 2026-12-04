@@ -5,7 +5,7 @@ import { toCalendarDate } from '../lib/calendarDate.js';
 
 export interface CustomerStatementLine {
   date: string;
-  type: 'invoice' | 'collection' | 'return';
+  type: 'invoice' | 'collection' | 'return' | 'adjustment_increase' | 'adjustment_decrease';
   docNo: string | null;
   debit: number;
   credit: number;
@@ -39,6 +39,15 @@ const MOVEMENTS_SQL = `
   UNION ALL
   SELECT 'return', r.return_date::text, r.return_no, 0, r.total_amount, r.created_at
     FROM sales_returns r WHERE r.company_id = $1 AND r.customer_id = $2 AND r.status = 'posted'
+  UNION ALL
+  -- 5c: a posted customer adjustment note is a movement in its own direction (increase = debit, decrease = credit)
+  SELECT CASE WHEN an.direction = 'increase' THEN 'adjustment_increase' ELSE 'adjustment_decrease' END,
+         an.note_date::text, an.note_no,
+         CASE WHEN an.direction = 'increase' THEN an.total_amount ELSE 0 END,
+         CASE WHEN an.direction = 'decrease' THEN an.total_amount ELSE 0 END,
+         an.created_at
+    FROM adjustment_notes an
+   WHERE an.company_id = $1 AND an.customer_id = $2 AND an.party_type = 'customer' AND an.status = 'posted'
 `;
 
 export class CustomerStatementService {

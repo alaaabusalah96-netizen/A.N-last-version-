@@ -444,7 +444,7 @@ export class SalesInvoiceRepository {
           i.total_amount as "invoiceTotal",
           COALESCE(col.total, 0) as "collectedAmount",
           COALESCE(ret.total, 0) as "returnedAmount",
-          GREATEST(0, ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2)) as "remainingOpenAmount"
+          COALESCE(adj.total, 0) as "adjustmentNet"
         FROM sales_invoices i
         INNER JOIN sales_customers c ON c.id = i.customer_id AND c.company_id = i.company_id
         LEFT JOIN (
@@ -458,25 +458,66 @@ export class SalesInvoiceRepository {
           WHERE company_id = $1 AND status = 'posted'
           GROUP BY invoice_id
         ) ret ON ret.invoice_id = i.id
+        LEFT JOIN (
+          -- 5c: a posted customer adjustment note moves the invoice balance in its own direction
+          SELECT sales_invoice_id AS invoice_id,
+                 SUM(CASE WHEN direction = 'increase' THEN total_amount ELSE -total_amount END) as total
+          FROM adjustment_notes
+          WHERE company_id = $1 AND status = 'posted' AND party_type = 'customer'
+          GROUP BY sales_invoice_id
+        ) adj ON adj.invoice_id = i.id
         WHERE i.company_id = $1 AND i.status = 'posted' ${customerFilter}
-          AND ROUND((i.total_amount - COALESCE(col.total, 0) - COALESCE(ret.total, 0))::numeric, 2) > 0
         ORDER BY i.invoice_date ASC
       `;
       const res = await executor.query<any>(sql, params);
-      return res.rows.map((r) => ({
-        ...r,
-        invoiceDate: toCalendarDate(r.invoiceDate),
-        dueDate: r.dueDate ? (toCalendarDate(r.dueDate) || null) : null,
-        invoiceTotal: toMoney(r.invoiceTotal ?? 0),
-        collectedAmount: toMoney(r.collectedAmount ?? 0),
-        returnedAmount: toMoney(r.returnedAmount ?? 0),
-        remainingOpenAmount: toMoney(r.remainingOpenAmount ?? 0),
-      }));
+      return res.rows
+        .map((r) => {
+          const remaining = computeOutstandingRemaining(r.invoiceTotal, r.collectedAmount, r.returnedAmount, r.adjustmentNet);
+          return {
+            ...r,
+            invoiceDate: toCalendarDate(r.invoiceDate),
+            dueDate: r.dueDate ? (toCalendarDate(r.dueDate) || null) : null,
+            invoiceTotal: toMoney(r.invoiceTotal ?? 0),
+            collectedAmount: toMoney(r.collectedAmount ?? 0),
+            returnedAmount: toMoney(r.returnedAmount ?? 0),
+            adjustmentNet: toMoney(r.adjustmentNet ?? 0),
+            remainingOpenAmount: toMoney(remaining),
+          };
+        })
+        .filter((r) => Number(r.remainingOpenAmount) > 0);
     };
 
     if (customExecutor) return await run(customExecutor);
     return await withTenantTransaction(companyId, run);
   }
+}
+
+/**
+ * 5c: THE ONE RULE for a customer's open balance on an invoice.
+ *
+ * Collections and returns reduce what is owed; a posted customer adjustment note moves it in the
+ * direction it was posted (increase adds, decrease subtracts); the result never goes below zero.
+ *
+ * Every consumer must call this function instead of re-deriving the balance. Any new place that needs
+ * an invoice's open amount - a report, a guard, a limit, a statement - adds its components to the SQL
+ * and passes them here. Do not copy the arithmetic: five consumers already drifted apart once
+ * (outstanding list, customer statement, collection allocation guard, credit-limit exposure, aging)
+ * and each one disagreed with the ledger in its own way.
+ */
+export function computeOutstandingRemaining(
+  invoiceTotal: unknown,
+  collected: unknown,
+  returned: unknown,
+  adjustmentNet: unknown
+): number {
+  const toNum = (v: unknown) => {
+    if (v === null || v === undefined || v === '') return 0;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const open = toNum(invoiceTotal) - toNum(collected) - toNum(returned) + toNum(adjustmentNet);
+  const rounded = Math.round(open * 100) / 100;
+  return rounded > 0 ? rounded : 0;
 }
 
 export const defaultSalesInvoiceRepository = new SalesInvoiceRepository();
