@@ -162,6 +162,15 @@ async function run() {
       userId
     );
 
+    // A9/A10 read the AR+AP aging summary, which resolves the receivables account even for a
+    // company that has no AR documents. Give the test company the conventional receivables
+    // account (code 1200) so the aging report reads a real account instead of refusing to guess.
+    await defaultAccountService.createAccount(
+      companyAId,
+      { code: '1200', nameAr: 'العملاء', accountType: 'asset', isPostable: true },
+      userId
+    );
+
     const now = new Date();
     const y = now.getUTCFullYear();
     const m = String(now.getUTCMonth() + 1).padStart(2, '0');

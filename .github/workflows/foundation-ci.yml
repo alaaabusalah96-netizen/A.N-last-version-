@@ -336,6 +336,9 @@ jobs:
 
       - name: Run Foundation Test Battery
         id: battery
+        # The battery must run even when a browser E2E step fails. An e2e-only failure used to skip
+        # it entirely, so a battery regression could reach main unseen (commit 8aa2613 did).
+        if: always()
         run: npm run test:foundation
         env:
           DATABASE_URL: postgresql://an_app:AppRoleSecurePass123!@localhost:5432/an_foundation

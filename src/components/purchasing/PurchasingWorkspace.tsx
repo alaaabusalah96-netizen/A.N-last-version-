@@ -3049,6 +3049,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                           <input
                             type="text"
                             inputMode="decimal"
+                            data-testid="return-line-qty"
                             value={line.qty}
                             onChange={(e) => {
                               const val = parseNumericInput(e.target.value);
@@ -3131,6 +3132,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {maxAmt.toFixed(2)}) *</label>
                     <input
                       required
+                      data-testid="apply-credit-amount"
                       type="number"
                       step="0.01"
                       min="0.01"
@@ -3328,6 +3330,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {Number(creditRefund.source.supplierCreditAmount).toFixed(2)}) *</label>
                 <input
                   required
+                  data-testid="credit-refund-amount"
                   type="number"
                   step="0.01"
                   min="0.01"
@@ -3391,6 +3394,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>
                 <input
                   required
+                  data-testid="credit-note-amount"
                   type="number"
                   step="0.01"
                   min="0.01"

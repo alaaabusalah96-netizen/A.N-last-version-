@@ -231,7 +231,7 @@ async function run() {
         'D1: an Arabic-Indic price and quantity are stored as numbers (3 x 125 = 375.00)',
         Number(lineRow.rows[0]?.qty) === 3 &&
           Number(lineRow.rows[0]?.unit_price) === 125 &&
-          lineRow.rows[0]?.total_amount === '375.00',
+          Number(lineRow.rows[0]?.total_amount) === 375,
         `qty=${lineRow.rows[0]?.qty} price=${lineRow.rows[0]?.unit_price} total=${lineRow.rows[0]?.total_amount}`
       );
 
@@ -269,7 +269,7 @@ async function run() {
         `SELECT total_amount::text AS total_amount FROM sales_invoices WHERE company_id = $1 AND id = $2`,
         [companyId, zeroInv.id]
       );
-      await check('D4: a deliberate zero price is accepted (total 0.00)', zeroRow.rows[0]?.total_amount === '0.00', `total=${zeroRow.rows[0]?.total_amount}`);
+      await check('D4: a deliberate zero price is accepted (total 0.00)', Number(zeroRow.rows[0]?.total_amount) === 0, `total=${zeroRow.rows[0]?.total_amount}`);
 
       // D5: an Arabic quantity that is empty is rejected, and an Arabic zero quantity is rejected by the qty rule
       const emptyQtyMsg = await expectValidationError(

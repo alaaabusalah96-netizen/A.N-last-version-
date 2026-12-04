@@ -126,7 +126,7 @@ async function run() {
     await page.waitForTimeout(400);
 
     // U3: every prefilled line starts at zero, not at the returnable quantity
-    const qtyInputs = modal.locator('input[type="number"]');
+    const qtyInputs = modal.getByTestId('return-line-qty');
     const values = await qtyInputs.evaluateAll((els: Element[]) => els.map((e) => (e as HTMLInputElement).value));
     assert(values.length === 2, 'U2: both receipt lines are listed', JSON.stringify(values));
     assert(values.every((v: string) => Number(v) === 0), 'U3: every return line prefills with quantity 0', JSON.stringify(values));

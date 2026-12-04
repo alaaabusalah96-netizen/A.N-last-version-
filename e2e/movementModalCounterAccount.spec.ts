@@ -31,9 +31,9 @@ test('receipt modal lists only eligible counter accounts and shows a server erro
   );
   await page.locator('select[required]').first().selectOption({ index: 1 });
   await page.locator('select[required]').nth(1).selectOption({ index: 1 });
-  await page.locator('input[type="number"][required]').first().fill('1');
-  await page.locator('input[type="number"][required]').nth(1).fill('5');
-  await page.locator('input[required]:not([type="number"])').first().fill('اختبار');
+  await page.getByTestId('movement-qty').fill('1');
+  await page.getByTestId('movement-unit-cost').fill('5');
+  await page.getByTestId('movement-reason').fill('اختبار');
   await page.getByRole('button', { name: 'تأكيد الاستلام' }).click();
   const err = page.getByTestId('movement-modal-error');
   await expect(err).toBeVisible({ timeout: 10_000 });

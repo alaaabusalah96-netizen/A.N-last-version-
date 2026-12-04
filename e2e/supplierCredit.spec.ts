@@ -26,7 +26,7 @@ test('accountant applies a supplier credit to another invoice through the screen
   await page.getByTestId('apply-supplier-credit').click();
   const modal = page.getByTestId('apply-credit-modal');
   await expect(modal).toContainText('تطبيق رصيد المورد على فاتورة أخرى');
-  await expect(modal.locator('input[type="number"]')).toHaveValue('200');
+  await expect(modal.getByTestId('apply-credit-amount')).toHaveValue('200');
   await page.screenshot({ path: `${SHOTS}/2-apply-modal.png`, fullPage: false });
   await modal.getByRole('button', { name: 'تطبيق الرصيد' }).click();
   await expect.poll(() => banner(page), { timeout: 15_000 }).toContain('تم تطبيق رصيد المورد');

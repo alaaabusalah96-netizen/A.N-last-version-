@@ -307,7 +307,7 @@ async function run() {
     // U3: refund modal prefills the register and the available credit
     await refundBtn.click();
     await page.getByTestId('credit-refund-modal').waitFor({ state: 'visible', timeout: 5000 });
-    const prefilledAmount = await page.getByTestId('credit-refund-modal').locator('input[type="number"]').inputValue();
+    const prefilledAmount = await page.getByTestId('credit-refund-modal').getByTestId('credit-refund-amount').inputValue();
     assert(prefilledAmount === '300', 'U3: refund modal prefills the full supplier credit', `got ${prefilledAmount}`);
 
     // U4: the server Arabic rejection is shown inside the modal, not behind it
@@ -339,7 +339,7 @@ async function run() {
     assert(!accountOptions.some((t: string) => t.includes('ذمم الموردين')), 'U9: counter account picker hides the supplier control account', accountOptions.join('|'));
 
     // U10: issuing the note posts the chosen account and shows the note row
-    await page.getByTestId('credit-note-modal').locator('input[type="number"]').fill('150');
+    await page.getByTestId('credit-note-modal').getByTestId('credit-note-amount').fill('150');
     await page.getByTestId('credit-note-modal').locator('select').selectOption('acc-exp');
     await page.getByTestId('credit-note-modal').getByRole('button', { name: 'إصدار الإشعار' }).click();
     await page.getByTestId('credit-note-row').first().waitFor({ state: 'visible', timeout: 8000 });
