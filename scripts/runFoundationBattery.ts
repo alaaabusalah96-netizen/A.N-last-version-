@@ -85,6 +85,7 @@ const scripts = [
   'scripts/verifyDbPrivileges.ts',
   'scripts/verifyForbiddenPatterns.ts',
   'scripts/verifyBatteryIntegrity.ts',
+  'scripts/verifyUiContractRefs1.ts',
   'scripts/verifyDbConfig.ts',
   'scripts/verifyProvisioning.ts',
   'scripts/verifyRoleGuard.ts',

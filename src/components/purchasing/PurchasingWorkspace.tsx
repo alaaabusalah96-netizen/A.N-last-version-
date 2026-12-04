@@ -2869,6 +2869,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         <div className="w-24">
                           <label className="block text-[10px] text-slate-400 mb-0.5">الكمية</label>
                           <input
+                            data-testid="invoice-line-qty"
                             type="text"
                             inputMode="decimal"
                             value={line.qty}
@@ -3036,6 +3037,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                         <div className="w-32">
                           <label className="block text-[10px] text-slate-400 mb-0.5">كمية المرتجع</label>
                           <input
+                            data-testid="return-line-qty"
                             type="text"
                             inputMode="decimal"
                             value={line.qty}
@@ -3119,6 +3121,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {maxAmt.toFixed(2)}) *</label>
                     <input
+                      data-testid="apply-credit-amount"
                       required
                       type="text" inputMode="decimal"
                       value={creditApply.amount}
@@ -3313,6 +3316,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {Number(creditRefund.source.supplierCreditAmount).toFixed(2)}) *</label>
                 <input
+                  data-testid="credit-refund-amount"
                   required
                   type="text" inputMode="decimal"
                   value={creditRefund.amount}
@@ -3373,6 +3377,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>
                 <input
+                  data-testid="credit-note-amount"
                   required
                   type="text" inputMode="decimal"
                   value={creditNote.amount}
