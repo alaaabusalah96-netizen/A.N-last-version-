@@ -187,6 +187,8 @@ export class StandardsService {
     const value = input.value && typeof input.value === 'object' && !Array.isArray(input.value) ? input.value : {};
     const e = await this.exec();
     return e.withTransaction(async (tx: DbExecutor) => {
+      // 135: the accounting catalog accepts writes only from a verified platform admin.
+      await tx.query("SELECT set_config('app.current_admin_user_id', $1, true)", [actor.id]);
       const fw = (await tx.query<any>(`SELECT kind, country_code as "countryCode" FROM accounting_frameworks WHERE code = $1 AND is_active`, [input.frameworkCode])).rows[0];
       if (!fw) throw new ValidationError('الإطار المحاسبي غير معرّف أو غير نشط');
       if (fw.kind === 'country' && country && country !== fw.countryCode) throw new ValidationError('الدولة لا تطابق الإطار المحاسبي');
@@ -278,6 +280,8 @@ export class StandardsService {
     if (toInsert.length) {
       try {
         await e.withTransaction(async (tx: DbExecutor) => {
+          // 135: the accounting catalog accepts writes only from a verified platform admin.
+          await tx.query("SELECT set_config('app.current_admin_user_id', $1, true)", [actor.id]);
           const params: any[] = []; const vals: string[] = [];
           toInsert.forEach((t, n) => {
             const o = n * 10;

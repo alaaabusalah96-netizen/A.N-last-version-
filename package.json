@@ -34,6 +34,7 @@
     "test:forbidden-patterns": "tsx scripts/verifyForbiddenPatterns.ts",
     "test:battery-integrity": "tsx scripts/verifyBatteryIntegrity.ts",
     "test:ui-contract-refs-1": "tsx scripts/verifyUiContractRefs1.ts",
+    "test:rls-policy-scope-1": "tsx scripts/verifyRlsPolicyScope1.ts",
     "test:db-config": "tsx scripts/verifyDbConfig.ts",
     "test:provisioning": "tsx scripts/verifyProvisioning.ts",
     "test:role-guard": "tsx scripts/verifyRoleGuard.ts",

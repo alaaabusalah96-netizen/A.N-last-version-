@@ -52,12 +52,15 @@ export class CompanyService {
       // 1. Create company record
       createdCompany = await step('company.insert', () => companyRepo.create(input, tx));
 
-      // 2. Grant creator company_admin membership
+      // 2. Scope the transaction to the new company before anything tenant-bound runs. 135 limits
+      // company_memberships writes to app.current_tenant_id, so the tenant is set before the grant.
+      await step('tenant.set', () => tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [createdCompany!.id]));
+
+      // 3. Grant creator company_admin membership
       await step('membership.grant', () => membershipRepo.addMember(actorUserId, createdCompany!.id, 'company_admin', true, tx));
 
-      // 3. Default chart of accounts + accounting role mapping, so a new company can post
+      // 4. Default chart of accounts + accounting role mapping, so a new company can post
       // receipts, invoices and cash movements immediately (same transaction: all or nothing).
-      await step('tenant.set', () => tx.query("SELECT set_config('app.current_tenant_id', $1, true)", [createdCompany!.id]));
       await step('accounts.seed', () => (deps.seedAccountingDefaults || seedCompanyAccountingDefaults)(tx, createdCompany!.id, actorUserId));
       // The chart of accounts alone does not let a company post: the ledger also needs an open period.
       await step('periods.seed', () => (deps.seedAccountingPeriods || seedCompanyAccountingPeriods)(tx, createdCompany!.id));

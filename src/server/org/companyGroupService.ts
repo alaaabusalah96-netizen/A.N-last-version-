@@ -60,6 +60,8 @@ export class CompanyGroupService {
     const e = await this.exec();
     let created: CompanyGroup | undefined;
     await e.withTransaction(async (tx) => {
+      // 135: company_groups INSERT is limited to the verified platform admin.
+      await tx.query("SELECT set_config('app.current_admin_user_id', $1, true)", [actor.id]);
       const dup = await tx.query<any>('SELECT 1 FROM company_groups WHERE lower(code) = lower($1)', [code]);
       if (dup.rows.length) throw new ValidationError('كود المجموعة مستخدم بالفعل');
       const r = await tx.query<any>(
@@ -124,6 +126,8 @@ export class CompanyGroupService {
     const nameAr = patch.nameAr === undefined ? undefined : patch.nameAr.trim();
     if (nameAr !== undefined && !nameAr) throw new ValidationError('اسم المجموعة بالعربية مطلوب');
     await e.withTransaction(async (tx) => {
+      // 135: company_groups UPDATE is limited to the group the server verified above.
+      await tx.query("SELECT set_config('app.current_group_id', $1, true)", [groupId]);
       await tx.query(
         `UPDATE company_groups SET name_ar = COALESCE($2, name_ar),
            name_en = CASE WHEN $3::boolean THEN $4 ELSE name_en END,
@@ -143,6 +147,8 @@ export class CompanyGroupService {
     if (actor.role !== 'platform_admin') throw new ForbiddenError('إضافة الشركات للمجموعة لمدير المنصة فقط');
     const e = await this.exec();
     await e.withTransaction(async (tx) => {
+      // 135: company_group_members writes are limited to this group.
+      await tx.query("SELECT set_config('app.current_group_id', $1, true)", [groupId]);
       const g = await tx.query<any>('SELECT is_active FROM company_groups WHERE id = $1', [groupId]);
       if (!g.rows[0]) throw new NotFoundError('المجموعة غير موجودة');
       if (!g.rows[0].is_active) throw new ValidationError('المجموعة موقوفة');
@@ -165,6 +171,8 @@ export class CompanyGroupService {
     if (actor.role !== 'platform_admin') throw new ForbiddenError('إزالة الشركات من المجموعة لمدير المنصة فقط');
     const e = await this.exec();
     await e.withTransaction(async (tx) => {
+      // 135: company_group_members writes are limited to this group.
+      await tx.query("SELECT set_config('app.current_group_id', $1, true)", [groupId]);
       const r = await tx.query<any>('DELETE FROM company_group_members WHERE group_id = $1 AND company_id = $2 RETURNING 1', [groupId, companyId]);
       if (!r.rows[0]) throw new NotFoundError('الشركة ليست ضمن هذه المجموعة');
       await defaultAuditService.record(
@@ -184,6 +192,8 @@ export class CompanyGroupService {
     if (!mine) throw new NotFoundError('المجموعة غير موجودة');
     if (mine === 'group_viewer') throw new ForbiddenError('صلاحية قراءة فقط على المجموعة');
     await e.withTransaction(async (tx) => {
+      // 135: company_group_users writes are limited to this group.
+      await tx.query("SELECT set_config('app.current_group_id', $1, true)", [groupId]);
       const u = await tx.query<any>('SELECT 1 FROM platform_users WHERE id = $1', [userId]);
       if (!u.rows[0]) throw new NotFoundError('المستخدم غير موجود');
       if (userId === actor.id && mine === 'group_admin' && (role !== 'group_admin' || !isActive)) {
@@ -223,6 +233,8 @@ export class CompanyGroupService {
     if (mine === 'group_viewer') throw new ForbiddenError('صلاحية قراءة فقط على المجموعة');
     if (userId === actor.id && mine === 'group_admin') throw new ValidationError('لا يمكنك إزالة نفسك');
     await e.withTransaction(async (tx) => {
+      // 135: company_group_users writes are limited to this group.
+      await tx.query("SELECT set_config('app.current_group_id', $1, true)", [groupId]);
       const r = await tx.query<any>('DELETE FROM company_group_users WHERE group_id = $1 AND user_id = $2 RETURNING 1', [groupId, userId]);
       if (!r.rows[0]) throw new NotFoundError('المستخدم ليس ضمن المجموعة');
       await defaultAuditService.record(
