@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership, setTestMembershipStatus } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -107,7 +107,7 @@ async function run() {
     await addTestMembership(defaultMembershipStore, requesterA.id, compA.id, 'company_admin', true);
     await addTestMembership(defaultMembershipStore, approverA.id, compA.id, 'company_admin', true);
     const revokedMembership = await addTestMembership(defaultMembershipStore, revokedUserA.id, compA.id, 'company_user', true);
-    await defaultMembershipStore.setStatusById(revokedMembership.id, compA.id, false, revokedUserA.id);
+    await setTestMembershipStatus(defaultMembershipStore, revokedMembership.id, compA.id, false, revokedUserA.id);
     await addTestMembership(defaultMembershipStore, userB.id, compB.id, 'company_admin', true);
 
     const { accounts: accountsA } = await accountService.seedDefaultCoa(compA.id);

@@ -67,12 +67,21 @@ async function main() {
   check('other company without profile => NO_PROFILE', (await svc.resolvePolicy(c2, key, '2027-03-01')).status === 'NO_PROFILE');
 
   // DB-level append-only guard
-  const delErr = await rejects(() => ex.query(`DELETE FROM accounting_policies WHERE id = $1`, [d1.id]));
-  check('DB blocks delete of a policy (no grant or trigger)', !!delErr);
-  const updErr = await rejects(() => ex.query(`UPDATE accounting_policies SET value = '{}'::jsonb WHERE id = $1`, [a2.id]));
-  check('DB blocks editing a policy value', !!updErr && /append-only/.test(updErr));
-  const actErr = await rejects(() => ex.query(`UPDATE accounting_policies SET status = 'ACTIVE' WHERE id = $1`, [d1.id]));
-  check('DB blocks ACTIVE without verified source', !!actErr);
+  // 135: UPDATE and DELETE on accounting_policies pass RLS only for a verified platform admin. Run each
+  // statement inside its own transaction with that flag set, so RLS lets the row through and the
+  // append-only trigger (or the grant) is the thing that refuses it. The error text is logged.
+  const asAdmin = (sql: string, params: unknown[]) => ex.withTransaction(async (tx) => {
+    await tx.query("SELECT set_config('app.current_admin_user_id', $1, true)", [adminId]);
+    const r = await tx.query(sql, params);
+    if ((r.rowCount ?? 0) === 0) throw new Error('ZERO_ROWS_AFFECTED (filtered by RLS, not blocked by the DB)');
+    return r;
+  });
+  const delErr = await rejects(() => asAdmin(`DELETE FROM accounting_policies WHERE id = $1`, [d1.id]));
+  check('DB blocks delete of a policy (no grant or trigger)', !!delErr && !/ZERO_ROWS_AFFECTED/.test(delErr), String(delErr));
+  const updErr = await rejects(() => asAdmin(`UPDATE accounting_policies SET value = '{}'::jsonb WHERE id = $1`, [a2.id]));
+  check('DB blocks editing a policy value', !!updErr && /append-only/.test(updErr), String(updErr));
+  const actErr = await rejects(() => asAdmin(`UPDATE accounting_policies SET status = 'ACTIVE' WHERE id = $1`, [d1.id]));
+  check('DB blocks ACTIVE without verified source', !!actErr && !/ZERO_ROWS_AFFECTED/.test(actErr), String(actErr));
   const dk = `T ${sfx.replace(/\D/g, '')}`;
   const rowsD: any[] = [
     { id: dk + ' A', framework: 'IFRS', jurisdiction: 'INTL', title: 'verified', effective_from: '2026-01-01', source_url: 'https://example.org/official', verification_status: 'OPENED' },

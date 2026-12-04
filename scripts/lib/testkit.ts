@@ -238,3 +238,24 @@ export async function addTestMembership(
   if (current) return store.addMember(userId, companyId, role, isActive, null, current);
   return withTenantTransaction(companyId, (tx) => store.addMember(userId, companyId, role, isActive, null, tx));
 }
+
+/**
+ * Same as addTestMembership, for an UPDATE of is_active on an existing membership. 135 limits
+ * company_memberships updates to app.current_tenant_id; outside a tenant transaction the UPDATE
+ * matches 0 rows without an error. This throws when no row changed, so a silent miss cannot pass.
+ */
+export async function setTestMembershipStatus(
+  store: { setStatusById: (membershipId: string, companyId: string, isActive: boolean, userId?: string, customExecutor?: any) => Promise<boolean> },
+  membershipId: string,
+  companyId: string,
+  isActive: boolean,
+  userId?: string
+): Promise<void> {
+  const { tenantContextStorage } = await import('../../src/server/db/tenantContext.js');
+  const { withTenantTransaction } = await import('../../src/server/db/transactionManager.js');
+  const current = tenantContextStorage.getCurrentExecutor();
+  const changed = current
+    ? await store.setStatusById(membershipId, companyId, isActive, userId, current)
+    : await withTenantTransaction(companyId, (tx) => store.setStatusById(membershipId, companyId, isActive, userId, tx));
+  if (!changed) throw new Error(`setTestMembershipStatus: no row updated for membership ${membershipId}`);
+}
