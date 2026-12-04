@@ -214,7 +214,15 @@ export async function assertOpenPeriodForDate(
     [companyId, entryDate]
   );
   const period = res.rows[0];
-  if (period && period.isClosed) {
+  // 7: a date outside every period is refused, not waved through. A movement with no period behind it
+  // never appears in a period report, so the stock and the ledger disagree until someone creates the
+  // month afterwards. Same rule as a closed period, said plainly so the user knows what to create.
+  if (!period) {
+    throw new ValidationError(
+      `لا توجد فترة محاسبية تغطي تاريخ ${entryDate}. أنشئ الفترة المحاسبية أولاً قبل ترحيل أي حركة مخزون أو تقييم أو تسليم بتاريخ ${entryDate}.`
+    );
+  }
+  if (period.isClosed) {
     throw new ValidationError(
       `الفترة المحاسبية (${period.code}) مغلقة. لا يمكن ترحيل حركة مخزون أو تقييم بتاريخ ${entryDate} إلى فترة مالية مغلقة.`
     );

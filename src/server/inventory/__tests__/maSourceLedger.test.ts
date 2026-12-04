@@ -423,6 +423,10 @@ function createMaTestHarness() {
 
   const fakeTx: any = {
     query: vi.fn(async (sql: string, params: any[]) => {
+      // 7: a stock movement now requires an open accounting period covering its date.
+      if (sql.includes('FROM accounting_periods')) {
+        return { rows: [{ code: 'TEST-PERIOD', isClosed: false }] };
+      }
       if (sql.includes('FROM inv_opening_valuations WHERE company_id') && sql.includes("status = 'approved'")) {
         const [cid, wh, it] = params;
         return { rows: openings.filter((o) => o.companyId === cid && o.warehouseId === wh && o.itemId === it && o.status === 'approved').map((o) => ({ id: o.id })) };
