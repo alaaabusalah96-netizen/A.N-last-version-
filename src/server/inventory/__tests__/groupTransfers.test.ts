@@ -225,7 +225,7 @@ describe('intercompany transfer — receive leg', () => {
     expect(res.totalCost).toBe(6.67);
   });
 
-  it('GT-15 cancelling a shipped transfer returns the stock at the issued cost, reverses the ship journal and closes it as canceled', async () => {
+  it('GT-15 cancelling a shipped transfer returns the stock at the issued cost, posts the reversal once (no second reverseEntry) and closes it as canceled', async () => {
     const { svc } = build();
     const res = await svc.cancel(FRO, TRANSFER, 'شُحن بالغلط', 'u1');
     expect(res.status).toBe('canceled');
@@ -235,7 +235,7 @@ describe('intercompany transfer — receive leg', () => {
     expect(received[0].input.unitCost).toBe(25);
     expect(received[0].input.expenseAccountId).toBe(RECV);
     const { defaultJournalService } = await import('../../accounting/journalService.js');
-    expect(defaultJournalService.reverseEntry).toHaveBeenCalledTimes(1);
+    expect(defaultJournalService.reverseEntry).not.toHaveBeenCalled();
   });
 
   it('GT-16 refuses to cancel a transfer that was already received', async () => {

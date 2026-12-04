@@ -65,7 +65,7 @@ async function run() {
       /from_company_id = \$2 FOR UPDATE/.test(serviceSrc) &&
       /t\.status !== 'shipped'/.test(serviceSrc) &&
       /costSource: 'REVERSAL'/.test(serviceSrc) &&
-      /reverseEntry\(/.test(serviceSrc)
+      !/reverseEntry\(/.test(serviceSrc)
   );
 
   const raw = process.env.MIGRATION_DATABASE_URL || '';

@@ -8,7 +8,6 @@ import { defaultItemRepository } from './itemRepository.js';
 import { defaultWarehouseRepository } from './warehouseRepository.js';
 import { defaultAccountRepository } from '../accounting/accountRepository.js';
 import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
-import { defaultJournalService } from '../accounting/journalService.js';
 
 export const MAX_GROUP_TRANSFER_LINES = 100;
 
@@ -377,6 +376,10 @@ export class GroupTransferService {
         [transferId]
       );
       for (const l of lr.rows) {
+        // One reversal only: this receipt (costSource REVERSAL, counter-account = the group receivable the ship
+        // credited) posts the entry that undoes the ship journal. Reversing the ship journal as well
+        // double-counted inventory and the receivable. It runs inside this transaction (withTenantTransaction
+        // reuses the open tenant transaction), so the cancel stays atomic.
         await defaultStockService.receiveStock(
           fromCompanyId,
           {
@@ -390,16 +393,6 @@ export class GroupTransferService {
           },
           actorId
         );
-        if (l.shipJournalId) {
-          await defaultJournalService.reverseEntry(
-            fromCompanyId,
-            l.shipJournalId,
-            actorId,
-            `عكس قيد شحن تحويل إلى شركة المجموعة (${t.reference}): ${why}`,
-            false,
-            tx
-          );
-        }
       }
       await tx.query(
         `UPDATE group_transfers SET status = 'canceled', canceled_by = $1, canceled_at = now() WHERE id = $2`,

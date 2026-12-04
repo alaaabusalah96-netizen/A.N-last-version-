@@ -281,6 +281,7 @@ const scripts = [
   'scripts/verifyGroupTransferRls1.ts',
   'scripts/verifyRlsPolicyScope1.ts',
   'scripts/verifyGroupTransferCancel1.ts',
+  'scripts/verifyGroupTransferCancelPg1.ts',
   'scripts/verifyNumberInputArabic1.ts',
   'scripts/verifyPurchPay1.ts',
   'scripts/verifyInvDocNo1.ts',
