@@ -173,6 +173,13 @@ export interface PurchasePriceVarianceInput {
   journalEntryId?: string | null;
   approvedBy?: string | null;
   createdBy?: string | null;
+  /**
+   * A supplier adjustment note allocates a fixed signed money amount, not a unit-cost difference.
+   * When set, this amount (MONEY_SCALE units, negative = reduction) is the total variance.
+   */
+  totalVarianceMoneyUnitsOverride?: bigint;
+  /** Source recorded on the cost adjustment rows. Default: the supplier invoice price variance. */
+  source?: { type: string; id: string; lineId: string };
 }
 
 export interface PurchasePriceVarianceResult {
@@ -1835,7 +1842,12 @@ export class InventoryValuationService {
       throw new ValidationError('معرّفات إذن الاستلام وفاتورة المورد مطلوبة لتسوية فرق السعر');
     }
 
-    const existingAdjs = prefetched?.noExistingAdjustment
+    const srcType = input.source?.type ?? 'SUPPLIER_INVOICE_PPV';
+    const srcId = input.source?.id ?? input.invoiceId;
+    const srcLineId = input.source?.lineId ?? input.invoiceLineId;
+    const override = input.totalVarianceMoneyUnitsOverride;
+
+    const existingAdjs = prefetched?.noExistingAdjustment || input.source
       ? []
       : await this.valuationRepo.findCostAdjustmentsByInvoiceLine(companyId, input.invoiceLineId, tx);
     if (existingAdjs.length > 0) {
@@ -1852,16 +1864,20 @@ export class InventoryValuationService {
     }
 
     const origUnitCostUnits = parseExactUnits(input.grnUnitCost, COST_SCALE, 'grnUnitCost');
-    const finalUnitCostUnits = parseExactUnits(input.invoiceUnitCost, COST_SCALE, 'invoiceUnitCost');
+    const totalVarianceUnitsFixed = override !== undefined ? rescaleUnits(override, MONEY_SCALE, COST_SCALE) : undefined;
+    const finalUnitCostUnits =
+      totalVarianceUnitsFixed !== undefined
+        ? origUnitCostUnits + divExactUnits(totalVarianceUnitsFixed, COST_SCALE, qtyBasisUnits, QTY_SCALE, COST_SCALE)
+        : parseExactUnits(input.invoiceUnitCost, COST_SCALE, 'invoiceUnitCost');
     const unitVarianceUnits = finalUnitCostUnits - origUnitCostUnits;
 
     const grnTotalUnits = mulExactUnits(qtyBasisUnits, QTY_SCALE, origUnitCostUnits, COST_SCALE, COST_SCALE);
     const invoiceTotalUnits = mulExactUnits(qtyBasisUnits, QTY_SCALE, finalUnitCostUnits, COST_SCALE, COST_SCALE);
-    const totalVarianceUnits = invoiceTotalUnits - grnTotalUnits;
+    const totalVarianceUnits = totalVarianceUnitsFixed ?? invoiceTotalUnits - grnTotalUnits;
 
     const grnMoneyUnits = rescaleUnits(grnTotalUnits, COST_SCALE, MONEY_SCALE);
     const invoiceMoneyUnits = rescaleUnits(invoiceTotalUnits, COST_SCALE, MONEY_SCALE);
-    const totalVarianceMoneyUnits = invoiceMoneyUnits - grnMoneyUnits;
+    const totalVarianceMoneyUnits = override ?? invoiceMoneyUnits - grnMoneyUnits;
 
     if (totalVarianceUnits === 0n && totalVarianceMoneyUnits === 0n) {
       return {
@@ -1956,9 +1972,9 @@ export class InventoryValuationService {
             const adj = await this.valuationRepo.createCostAdjustment(
               companyId,
               {
-                sourceType: 'SUPPLIER_INVOICE_PPV',
-                sourceId: input.invoiceId,
-                sourceLineId: input.invoiceLineId,
+                sourceType: srcType,
+                sourceId: srcId,
+                sourceLineId: srcLineId,
                 grnId: input.grnId,
                 grnLineId: input.grnLineId,
                 invoiceId: input.invoiceId,
@@ -2028,9 +2044,9 @@ export class InventoryValuationService {
         const firstAdj = await this.valuationRepo.createCostAdjustment(
           companyId,
           {
-            sourceType: 'SUPPLIER_INVOICE_PPV',
-            sourceId: input.invoiceId,
-            sourceLineId: input.invoiceLineId,
+            sourceType: srcType,
+            sourceId: srcId,
+            sourceLineId: srcLineId,
             grnId: input.grnId,
             grnLineId: input.grnLineId,
             invoiceId: input.invoiceId,
@@ -2062,9 +2078,9 @@ export class InventoryValuationService {
         const adj = await this.valuationRepo.createCostAdjustment(
           companyId,
           {
-            sourceType: 'SUPPLIER_INVOICE_PPV',
-            sourceId: input.invoiceId,
-            sourceLineId: input.invoiceLineId,
+            sourceType: srcType,
+            sourceId: srcId,
+            sourceLineId: srcLineId,
             grnId: input.grnId,
             grnLineId: input.grnLineId,
             invoiceId: input.invoiceId,
@@ -2246,9 +2262,9 @@ export class InventoryValuationService {
               {
                 warehouseId: whId,
                 itemId: input.itemId,
-                sourceType: 'SUPPLIER_INVOICE_PPV',
-                sourceId: input.invoiceId,
-                sourceLineId: input.invoiceLineId,
+                sourceType: srcType,
+                sourceId: srcId,
+                sourceLineId: srcLineId,
                 originSourceType: 'GRN',
                 originSourceId: input.grnId,
                 originSourceLineId: input.grnLineId,
@@ -2270,9 +2286,9 @@ export class InventoryValuationService {
           const adj = await this.valuationRepo.createCostAdjustment(
             companyId,
             {
-              sourceType: 'SUPPLIER_INVOICE_PPV',
-              sourceId: input.invoiceId,
-              sourceLineId: input.invoiceLineId,
+              sourceType: srcType,
+              sourceId: srcId,
+              sourceLineId: srcLineId,
               grnId: input.grnId,
               grnLineId: input.grnLineId,
               invoiceId: input.invoiceId,
@@ -2304,9 +2320,9 @@ export class InventoryValuationService {
         const firstAdj = await this.valuationRepo.createCostAdjustment(
           companyId,
           {
-            sourceType: 'SUPPLIER_INVOICE_PPV',
-            sourceId: input.invoiceId,
-            sourceLineId: input.invoiceLineId,
+            sourceType: srcType,
+            sourceId: srcId,
+            sourceLineId: srcLineId,
             grnId: input.grnId,
             grnLineId: input.grnLineId,
             invoiceId: input.invoiceId,
@@ -2337,9 +2353,9 @@ export class InventoryValuationService {
         const adj = await this.valuationRepo.createCostAdjustment(
           companyId,
           {
-            sourceType: 'SUPPLIER_INVOICE_PPV',
-            sourceId: input.invoiceId,
-            sourceLineId: input.invoiceLineId,
+            sourceType: srcType,
+            sourceId: srcId,
+            sourceLineId: srcLineId,
             grnId: input.grnId,
             grnLineId: input.grnLineId,
             invoiceId: input.invoiceId,
@@ -2370,9 +2386,9 @@ export class InventoryValuationService {
           {
             warehouseId: input.warehouseId,
             itemId: input.itemId,
-            sourceType: 'SUPPLIER_INVOICE_PPV',
-            sourceId: input.invoiceId,
-            sourceLineId: input.invoiceLineId,
+            sourceType: srcType,
+            sourceId: srcId,
+            sourceLineId: srcLineId,
             originSourceType: 'GRN',
             originSourceId: input.grnId,
             originSourceLineId: input.grnLineId,
@@ -2552,6 +2568,114 @@ export class InventoryValuationService {
     return {
       inventoryAmount: fromMinorUnits(split.inventoryUnits, MONEY_SCALE),
       cogsAmount: fromMinorUnits(split.cogsUnits, MONEY_SCALE),
+    };
+  }
+
+  /**
+   * Applies a posted supplier adjustment note (a price change on a supplier invoice) to the inventory valuation,
+   * so the ledger inventory account and the valuation cannot drift apart.
+   * The signed net amount is shared over the invoice lines by line value. For each line that came from a receipt,
+   * the allocation reuses the purchase price variance engine: the part that belongs to goods still on hand moves the
+   * cost layers / moving-average sources and the warehouse balance, the part that belongs to goods already consumed
+   * is returned as cost of sales. Invoice lines without a receipt (nothing to value) keep their share in
+   * `nonStockMoneyUnits`; the caller books it as before.
+   * Money units are MONEY_SCALE; negative means the cost went down.
+   */
+  async applySupplierAdjustmentNote(
+    companyId: string,
+    input: { noteId: string; invoiceId: string; signedNetMoneyUnits: bigint; reason?: string | null; createdBy?: string | null },
+    tx: DbExecutor
+  ): Promise<{
+    inventoryMoneyUnits: bigint;
+    cogsMoneyUnits: bigint;
+    nonStockMoneyUnits: bigint;
+    adjustmentIds: string[];
+    stockLineCount: number;
+  }> {
+    const res = await tx.query<any>(
+      `SELECT l.id AS "lineId", l.qty::text AS qty, l.unit_cost::text AS "unitCost",
+              l.item_id AS "itemId", l.grn_line_id AS "grnLineId",
+              gl.grn_id AS "grnId", g.warehouse_id AS "warehouseId"
+         FROM purch_supplier_invoice_lines l
+         LEFT JOIN purch_grn_lines gl ON gl.id = l.grn_line_id AND gl.company_id = l.company_id
+         LEFT JOIN purch_grn g ON g.id = gl.grn_id AND g.company_id = gl.company_id
+        WHERE l.company_id = $1 AND l.invoice_id = $2
+        ORDER BY l.line_no, l.id`,
+      [companyId, input.invoiceId]
+    );
+    const lines = res.rows.map((row: any) => {
+      const qtyUnits = parseExactUnits(row.qty, QTY_SCALE, 'qty');
+      const unitCostUnits = parseExactUnits(row.unitCost, COST_SCALE, 'unitCost');
+      const amountUnits = rescaleUnits(
+        mulExactUnits(qtyUnits, QTY_SCALE, unitCostUnits, COST_SCALE, COST_SCALE),
+        COST_SCALE,
+        MONEY_SCALE
+      );
+      return { row, amountUnits, isStock: Boolean(row.grnLineId && row.grnId && row.itemId) };
+    });
+    const stockLines = lines.filter((l: any) => l.isStock);
+    if (stockLines.length === 0 || input.signedNetMoneyUnits === 0n) {
+      return {
+        inventoryMoneyUnits: 0n,
+        cogsMoneyUnits: 0n,
+        nonStockMoneyUnits: input.signedNetMoneyUnits,
+        adjustmentIds: [],
+        stockLineCount: 0,
+      };
+    }
+    const totalLineUnits = lines.reduce((acc: bigint, l: any) => acc + (l.amountUnits > 0n ? l.amountUnits : 0n), 0n);
+    if (totalLineUnits === 0n) {
+      return {
+        inventoryMoneyUnits: 0n,
+        cogsMoneyUnits: 0n,
+        nonStockMoneyUnits: input.signedNetMoneyUnits,
+        adjustmentIds: [],
+        stockLineCount: 0,
+      };
+    }
+
+    const shares = allocateProportionalUnits(
+      input.signedNetMoneyUnits,
+      lines.map((l: any) => l.amountUnits)
+    );
+    let inventoryMoneyUnits = 0n;
+    let cogsMoneyUnits = 0n;
+    let stockShareUnits = 0n;
+    const adjustmentIds: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const share = shares[i];
+      if (!line.isStock || share === 0n) continue;
+      const result = await this.applyPurchasePriceVariance(
+        companyId,
+        {
+          grnId: line.row.grnId,
+          grnLineId: line.row.grnLineId,
+          invoiceId: input.invoiceId,
+          invoiceLineId: line.row.lineId,
+          warehouseId: line.row.warehouseId,
+          itemId: line.row.itemId,
+          invoicedQty: line.row.qty,
+          grnUnitCost: line.row.unitCost,
+          invoiceUnitCost: line.row.unitCost,
+          reason: input.reason || 'تسوية إشعار مورد على فاتورة المورد',
+          createdBy: input.createdBy ?? null,
+          totalVarianceMoneyUnitsOverride: share,
+          source: { type: 'SUPPLIER_ADJUSTMENT_NOTE', id: input.noteId, lineId: line.row.lineId },
+        },
+        tx
+      );
+      inventoryMoneyUnits += result.remainingMoneyUnits;
+      cogsMoneyUnits += result.consumedMoneyUnits;
+      stockShareUnits += share;
+      for (const adj of result.adjustments) adjustmentIds.push(adj.id);
+    }
+    return {
+      inventoryMoneyUnits,
+      cogsMoneyUnits,
+      nonStockMoneyUnits: input.signedNetMoneyUnits - stockShareUnits,
+      adjustmentIds,
+      stockLineCount: stockLines.length,
     };
   }
 

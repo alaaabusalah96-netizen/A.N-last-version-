@@ -319,6 +319,7 @@ const scripts = [
   'scripts/verifyBankReferenceNormalize1.ts',
   'scripts/verifySupplierCreditRefund1.ts',
   'scripts/verifySupplierCreditNote1.ts',
+  'scripts/verifySupplierAdjustmentValuation1.ts',
   'scripts/verifyTbUnassigned1.ts',
 
   'scripts/verifyPurchCreditUi1.ts',

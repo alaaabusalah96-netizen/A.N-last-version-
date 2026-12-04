@@ -31,11 +31,17 @@ export function buildAdjustmentJournalLines(p: {
   tax: number;
   accounts: AdjustmentAccounts;
   label: string;
+  /**
+   * Supplier notes only: the part of the net amount that belongs to goods already consumed.
+   * It goes to cost of sales instead of inventory so the ledger matches the inventory valuation.
+   */
+  cogs?: { accountId: string; amount: number };
 }): AdjustmentJournalLine[] {
   const net = r2(p.net);
   const tax = r2(p.tax);
   const gross = r2(net + tax);
   const a = p.accounts;
+  const cogsAmount = p.partyType === 'supplier' && p.cogs ? r2(Math.abs(p.cogs.amount)) : 0;
   const lines: AdjustmentJournalLine[] = [];
   const push = (accountId: string, debit: number, credit: number, lineMemo: string) => {
     if (debit > 0 || credit > 0) lines.push({ accountId, debit, credit, lineMemo });
@@ -52,12 +58,14 @@ export function buildAdjustmentJournalLines(p: {
       push(a.receivable, 0, gross, `تخفيض ذمة العميل ${p.label}`);
     }
   } else if (p.direction === 'increase') {
-    push(a.purchaseCost, net, 0, `زيادة تكلفة الشراء ${p.label}`);
+    push(a.purchaseCost, r2(net - cogsAmount), 0, `زيادة تكلفة الشراء ${p.label}`);
+    if (p.cogs) push(p.cogs.accountId, cogsAmount, 0, `زيادة تكلفة البضاعة المباعة ${p.label}`);
     push(a.inputVat, tax, 0, `ضريبة مدخلات ${p.label}`);
     push(a.payable, 0, gross, `زيادة ذمة المورد ${p.label}`);
   } else {
     push(a.payable, gross, 0, `تخفيض ذمة المورد ${p.label}`);
-    push(a.purchaseCost, 0, net, `تخفيض تكلفة الشراء ${p.label}`);
+    push(a.purchaseCost, 0, r2(net - cogsAmount), `تخفيض تكلفة الشراء ${p.label}`);
+    if (p.cogs) push(p.cogs.accountId, 0, cogsAmount, `تخفيض تكلفة البضاعة المباعة ${p.label}`);
     push(a.inputVat, 0, tax, `عكس ضريبة مدخلات ${p.label}`);
   }
   return lines;

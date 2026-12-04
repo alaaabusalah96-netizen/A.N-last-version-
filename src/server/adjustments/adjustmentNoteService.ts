@@ -18,6 +18,8 @@ import { JournalService, defaultJournalService } from '../accounting/journalServ
 import { AuditService, defaultAuditService } from '../audit/auditService.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
+import { InventoryValuationService, defaultInventoryValuationService } from '../inventory/inventoryValuationService.js';
+import { fromMinorUnits, toMinorUnits, MONEY_SCALE } from '../lib/numeric.js';
 import { DbExecutor } from '../db/types.js';
 import { assertOptionalCalendarDate, isValidCalendarDate, resolveCompanyToday } from '../lib/calendarDate.js';
 
@@ -54,7 +56,11 @@ export class AdjustmentNoteService {
     private noteRepo: AdjustmentNoteRepository = defaultAdjustmentNoteRepository,
     private journalRepo: JournalRepository = defaultJournalRepository,
     private journalService: Pick<JournalService, 'createDraftEntry' | 'postEntry'> = defaultJournalService,
-    private auditService: AuditService = defaultAuditService
+    private auditService: AuditService = defaultAuditService,
+    private valuationService: Pick<
+      InventoryValuationService,
+      'applySupplierAdjustmentNote' | 'linkCostAdjustmentsJournal'
+    > = defaultInventoryValuationService
   ) {}
 
   async listNotes(companyId: string): Promise<AdjustmentNote[]> {
@@ -367,6 +373,25 @@ export class AdjustmentNoteService {
     return resolved;
   }
 
+  /** Cost of sales account for the consumed part of a supplier note. Never guessed: refuses when not set. */
+  private async resolveCogsAccount(companyId: string, tx: DbExecutor): Promise<string> {
+    const res = await tx.query<any>(`SELECT cogs_account_id AS cogs FROM company_settings WHERE company_id = $1`, [companyId]);
+    const id = (res.rows[0]?.cogs || '').trim();
+    if (!id) {
+      throw new ValidationError(
+        'لا يمكن ترحيل إشعار مورد على بضاعة مستهلكة قبل ضبط "حساب تكلفة البضاعة المباعة (COGS)" في إعدادات الشركة'
+      );
+    }
+    const acc = await tx.query<any>(
+      `SELECT id FROM accounts WHERE company_id = $1 AND id = $2 AND is_active = true AND is_postable = true AND account_type = 'expense'`,
+      [companyId, id]
+    );
+    if (acc.rows.length === 0) {
+      throw new ValidationError('حساب تكلفة البضاعة المباعة المحدد غير صالح أو غير قابل للترحيل أو ليس من نوع مصروف (expense)');
+    }
+    return id;
+  }
+
   private async resolveAccounts(
     companyId: string,
     partyType: AdjustmentPartyType,
@@ -446,6 +471,34 @@ export class AdjustmentNoteService {
       const noteNo = await this.journalRepo.allocateSequenceNumber(companyId, 'adjustment_note', 'ADJN', tx);
       const label = adjustmentNoteLabelAr(locked.direction);
 
+      // A supplier note changes the cost of goods. The part that belongs to goods still on hand is applied to the
+      // inventory valuation (cost layers / moving average and the warehouse balance); the part that belongs to goods
+      // already consumed goes to cost of sales. Without this the ledger inventory account drifts from the valuation.
+      let cogs: { accountId: string; amount: number } | undefined;
+      let costAdjustmentIds: string[] = [];
+      if (locked.partyType === 'supplier' && net > 0) {
+        const signedNet = locked.direction === 'increase' ? net : -net;
+        const applied = await this.valuationService.applySupplierAdjustmentNote(
+          companyId,
+          {
+            noteId: id,
+            invoiceId: invoice.info.id,
+            signedNetMoneyUnits: toMinorUnits(signedNet, MONEY_SCALE),
+            reason: locked.reason,
+            createdBy: actorUserId || null,
+          },
+          tx
+        );
+        costAdjustmentIds = applied.adjustmentIds;
+        if (applied.cogsMoneyUnits !== 0n) {
+          const cogsAmount = Number(fromMinorUnits(applied.cogsMoneyUnits, MONEY_SCALE));
+          if ((locked.direction === 'increase') !== cogsAmount > 0) {
+            throw new ValidationError('توزيع الإشعار على تكلفة البضاعة المباعة عكس اتجاه الإشعار؛ أُوقف الترحيل');
+          }
+          cogs = { accountId: await this.resolveCogsAccount(companyId, tx), amount: Math.abs(cogsAmount) };
+        }
+      }
+
       const jeLines = buildAdjustmentJournalLines({
         direction: locked.direction,
         partyType: locked.partyType,
@@ -453,6 +506,7 @@ export class AdjustmentNoteService {
         tax,
         accounts,
         label: `${label} ${noteNo}`,
+        cogs,
       });
 
       const debit = r2(jeLines.reduce((s, l) => s + l.debit, 0));
@@ -479,6 +533,10 @@ export class AdjustmentNoteService {
         tx
       );
       const postedJe = await this.journalService.postEntry(companyId, draftJe.id, actorUserId || '', false, tx);
+
+      if (costAdjustmentIds.length > 0) {
+        await this.valuationService.linkCostAdjustmentsJournal(companyId, costAdjustmentIds, postedJe.id, tx);
+      }
 
       const posted = await this.noteRepo.markPosted(companyId, id, noteNo, postedJe.id, actorUserId || null, tx);
 
