@@ -61,9 +61,7 @@ test('purchase cycle through the screens', async ({ page }) => {
     await page.getByRole('button', { name: 'فاتورة مورد جديدة' }).click();
     await field(modal(page), 'المورد').selectOption({ index: 1 });
     await field(modal(page), 'رقم فاتورة المورد').fill(no);
-    // The quantity field is type=text with inputMode=decimal so Arabic-Indic digits are accepted;
-    // select it by its test id instead of by input type.
-    const q = modal(page).getByTestId('invoice-line-qty').first();
+    const q = modal(page).locator('input[type=number]').first();
     await expect(q).toBeVisible({ timeout: 10_000 });
     if (no === 'SUP-INV-1') {
       expect(await q.inputValue(), 'nothing is pre-selected: quantity starts at 0').toBe('0');
