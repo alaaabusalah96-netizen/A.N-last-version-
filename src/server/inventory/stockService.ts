@@ -336,7 +336,8 @@ export class StockService {
         input.memo ? `${reason} — ${input.memo}` : reason,
         actorId,
         undefined,
-        tx
+        tx,
+        gl.contraAccountId
       );
       if (expiryDate) {
         await tx.query(
@@ -512,7 +513,8 @@ export class StockService {
         input.memo ? `${reason} — ${input.memo}` : reason,
         actorId,
         undefined,
-        tx
+        tx,
+        gl.contraAccountId
       );
       if (input.costCenterId) {
         await tx.query(
@@ -704,7 +706,8 @@ export class StockService {
           input.memo ? `${reason} — ${input.memo}` : reason,
           actorId,
           undefined,
-          tx
+          tx,
+          gl.contraAccountId
         );
 
         const postedJe = await this.emitJournal(companyId, tx, actorId, collector, {
@@ -799,7 +802,8 @@ export class StockService {
         input.memo ? `${reason} — ${input.memo}` : reason,
         actorId,
         undefined,
-        tx
+        tx,
+        gl.contraAccountId
       );
 
       const valResult = await this.valuationService.processIssue(

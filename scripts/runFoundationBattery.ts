@@ -283,6 +283,8 @@ const scripts = [
   'scripts/verifyGroupTransferCancel1.ts',
   'scripts/verifyGroupTransferCancelPg1.ts',
   'scripts/verifyGroupTransferUpdateGuardPg1.ts',
+  'scripts/verifyStockContraPg1.ts',
+  'scripts/verifyDefaultChartPg1.ts',
   'scripts/verifyNumberInputArabic1.ts',
   'scripts/verifyPurchPay1.ts',
   'scripts/verifyInvDocNo1.ts',

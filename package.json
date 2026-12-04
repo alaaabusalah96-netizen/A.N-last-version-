@@ -60,6 +60,8 @@
     "test:pg-smoke-1": "tsx scripts/verifyPgIntegrationSmoke1.ts",
     "test:gt-cancel-pg-1": "tsx scripts/verifyGroupTransferCancelPg1.ts",
     "test:gt-update-guard-pg-1": "tsx scripts/verifyGroupTransferUpdateGuardPg1.ts",
+    "test:stock-contra-pg-1": "tsx scripts/verifyStockContraPg1.ts",
+    "test:default-chart-pg-1": "tsx scripts/verifyDefaultChartPg1.ts",
     "test:pg-smoke-live-ci-1": "tsx scripts/verifyPgSmokeLiveCi1.ts",
     "test:inv-core-1": "tsx scripts/verifyInvCore1.ts",
     "test:inv-transfer-1": "tsx scripts/verifyInvTransfer1.ts",

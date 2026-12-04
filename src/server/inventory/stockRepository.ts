@@ -144,7 +144,8 @@ export class StockRepository {
     movementType: MovementType,
     memo: string | null,
     createdBy: string | null,
-    executor: DbExecutor
+    executor: DbExecutor,
+    contraAccountId: string | null = null
   ): Promise<void> {
     if (rows.length === 0) return;
     for (const r of rows) {
@@ -153,11 +154,11 @@ export class StockRepository {
       }
     }
     await executor.query(
-      `INSERT INTO inv_stock_movements (company_id, warehouse_id, item_id, movement_type, qty, memo, created_by, transfer_id)
-       SELECT $1, $2, v.item_id, $3, v.qty, $4, $5, NULL
+      `INSERT INTO inv_stock_movements (company_id, warehouse_id, item_id, movement_type, qty, memo, created_by, transfer_id, contra_account_id)
+       SELECT $1, $2, v.item_id, $3, v.qty, $4, $5, NULL, $8::uuid
        FROM unnest($6::uuid[], $7::numeric[]) WITH ORDINALITY AS v(item_id, qty, ord)
        ORDER BY v.ord`,
-      [companyId, warehouseId, movementType, memo, createdBy, rows.map((r) => r.itemId), rows.map((r) => r.qty)]
+      [companyId, warehouseId, movementType, memo, createdBy, rows.map((r) => r.itemId), rows.map((r) => r.qty), contraAccountId]
     );
   }
 
@@ -221,7 +222,8 @@ export class StockRepository {
     memo?: string,
     createdBy?: string,
     transferId?: string,
-    customExecutor?: DbExecutor
+    customExecutor?: DbExecutor,
+    contraAccountId?: string | null
   ): Promise<StockMovement> {
     const run = async (executor: DbExecutor) => {
       if (!Number.isFinite(qty) || qty <= 0) {
@@ -230,8 +232,8 @@ export class StockRepository {
         );
       }
       const sql = `
-        INSERT INTO inv_stock_movements (company_id, warehouse_id, item_id, movement_type, qty, memo, created_by, transfer_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO inv_stock_movements (company_id, warehouse_id, item_id, movement_type, qty, memo, created_by, transfer_id, contra_account_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING 
           id, 
           company_id as "companyId", 
@@ -242,7 +244,8 @@ export class StockRepository {
           memo, 
           transfer_id as "transferId",
           created_by as "createdBy", 
-          created_at as "createdAt"
+          created_at as "createdAt",
+          contra_account_id as "contraAccountId"
       `;
       const res = await executor.query<any>(sql, [
         companyId,
@@ -253,6 +256,7 @@ export class StockRepository {
         memo || null,
         createdBy || null,
         transferId || null,
+        contraAccountId || null,
       ]);
       const row = res.rows[0];
       return { ...row, qty: toDecimal(row.qty) };

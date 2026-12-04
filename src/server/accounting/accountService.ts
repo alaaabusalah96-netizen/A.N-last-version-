@@ -17,6 +17,8 @@ export const DEFAULT_ARABIC_COA: Array<{
   { code: '1300', nameAr: 'عهد الموظفين', nameEn: 'Employee Custody Receivable', accountType: 'asset', isPostable: true },
   { code: '1400', nameAr: 'المخزون', nameEn: 'Inventory', accountType: 'asset', isPostable: true },
   { code: '1500', nameAr: 'ضريبة المدخلات', nameEn: 'Input VAT', accountType: 'asset', isPostable: true },
+  { code: '1600', nameAr: 'الأصول الثابتة', nameEn: 'Fixed Assets', accountType: 'asset', isPostable: true },
+  { code: '1650', nameAr: 'مجمع إهلاك الأصول الثابتة', nameEn: 'Accumulated Depreciation', accountType: 'asset', isPostable: true },
   { code: '2000', nameAr: 'الخصوم / الالتزامات', nameEn: 'Liabilities', accountType: 'liability', isPostable: false },
   { code: '2100', nameAr: 'الموردون / الذمم الدائنة', nameEn: 'Accounts Payable', accountType: 'liability', isPostable: true },
   { code: '2150', nameAr: 'مشتريات معلّقة (بضاعة مستلمة لم تُفوتر)', nameEn: 'Goods Received Not Invoiced', accountType: 'liability', isPostable: true },
@@ -32,6 +34,7 @@ export const DEFAULT_ARABIC_COA: Array<{
   { code: '5100', nameAr: 'المصروفات العمومية والإدارية', nameEn: 'General & Administrative Expenses', accountType: 'expense', isPostable: true },
   { code: '5200', nameAr: 'تكلفة البضاعة المباعة', nameEn: 'Cost of Goods Sold', accountType: 'expense', isPostable: true },
   { code: '5300', nameAr: 'تسويات المخزون', nameEn: 'Inventory Adjustments', accountType: 'expense', isPostable: true },
+  { code: '5400', nameAr: 'مصروف الإهلاك', nameEn: 'Depreciation Expense', accountType: 'expense', isPostable: true },
 ];
 
 export class AccountService {
