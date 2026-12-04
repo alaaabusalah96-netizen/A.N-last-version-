@@ -2881,6 +2881,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                           <input
                             type="text"
                             inputMode="decimal"
+                            data-testid="invoice-line-qty"
                             value={line.qty}
                             onChange={(e) => {
                               const val = parseNumericInput(e.target.value);
