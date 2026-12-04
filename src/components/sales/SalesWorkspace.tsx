@@ -102,6 +102,7 @@ const CollectionLineRow = React.memo(function CollectionLineRow({
         ))}
       </select>
       <input
+        data-testid="collection-line-amount"
         name={`colAmount-${idx}`}
         type="text" inputMode="decimal"
         required

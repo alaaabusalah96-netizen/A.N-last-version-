@@ -68,7 +68,7 @@ test('sales cycle through the screens', async ({ page }) => {
   await page.getByRole('button', { name: 'سند تحصيل نقدي' }).click();
   await modal(page).locator('select').nth(0).selectOption({ index: 1 });
   await modal(page).locator('[data-testid=collection-lines-section] select').first().selectOption({ index: 1 });
-  await modal(page).locator('[data-testid=collection-lines-section] input[type=number]').first().fill('600');
+  await modal(page).locator('[data-testid=collection-lines-section] [data-testid=collection-line-amount]').first().fill('600');
   await modal(page).locator('select').last().selectOption({ index: 1 });
   await modal(page).locator('button[type=submit]').click();
   await expect.poll(() => banner(page)).toContain('تم إنشاء مسودة سند التحصيل النقدي بنجاح');

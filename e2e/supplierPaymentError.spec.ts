@@ -79,7 +79,7 @@ test('A127: a rejected payment shows its error inside the payment modal, as an a
   await page.getByRole('button', { name: 'فاتورة مورد جديدة' }).click();
   await field(modal(page), 'المورد').selectOption({ index: 1 });
   await field(modal(page), 'رقم فاتورة المورد').fill('SUP-A127-INV');
-  await expect(modal(page).locator('input[type=number]').first()).toBeVisible({ timeout: 10_000 });
+  await expect(modal(page).locator('input[inputmode=decimal]').first()).toBeVisible({ timeout: 10_000 });
   await page.getByTestId('invoice-select-all').click();
   await modal(page).locator('button[type=submit]').click();
   await expect.poll(() => banner(page)).toContain('مسودة');
@@ -99,7 +99,7 @@ test('A127: a rejected payment shows its error inside the payment modal, as an a
   await expect(selects.nth(1).locator('option').nth(1)).toContainText('الرصيد المتبقي: 60.00', { timeout: 10_000 });
   await selects.nth(1).selectOption({ index: 1 });
   await selects.nth(2).selectOption({ index: 1 });
-  await dialog.locator('input[type=number]').first().fill('61');
+  await dialog.getByTestId('payment-line-amount').first().fill('61');
   await dialog.locator('button[type=submit]').click();
 
   // the rejection must live inside the modal and be announced as an alert

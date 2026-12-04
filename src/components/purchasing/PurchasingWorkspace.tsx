@@ -217,6 +217,7 @@ const PaymentLineRow = React.memo(function PaymentLineRow({
         ))}
       </select>
       <input
+        data-testid="payment-line-amount"
         type="text" inputMode="decimal"
         required
         name={`payAmount-${idx}`}

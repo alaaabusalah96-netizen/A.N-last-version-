@@ -131,6 +131,19 @@ async function run() {
     unresolved.length === 0,
     unresolved.slice(0, 8).join(' | ') || 'all resolved');
 
+  // C5 - the app renders every amount field as a text input with inputMode="decimal" (so Arabic-Indic
+  // digits work), never as input[type=number]. A test that still locates one by input[type=number]
+  // times out - run 47295995282 failed exactly there. Locate those fields by testid, or by
+  // input[inputmode=decimal] when any amount field will do.
+  const numberLocators: string[] = [];
+  for (const f of testFiles) {
+    const t = fs.readFileSync(f, 'utf8');
+    if (/locator\(\s*['"][^'"]*input\[type=number\]/.test(t)) numberLocators.push(path.relative(rootDir, f));
+  }
+  await check('C5: no test locates an amount field by input[type=number]',
+    numberLocators.length === 0,
+    numberLocators.join(', ') || 'none');
+
   const { exitCode } = summary();
   process.exit(exitCode);
 }

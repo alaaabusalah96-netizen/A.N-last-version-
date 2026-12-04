@@ -101,7 +101,7 @@ test('purchase cycle through the screens', async ({ page }) => {
   await expect(sels.nth(1).locator('option').nth(1)).toContainText('الرصيد المتبقي: 300.00', { timeout: 10_000 });
   await sels.nth(1).selectOption({ index: 1 });
   await sels.nth(2).selectOption({ index: 1 });
-  const amount = modal(page).locator('input[type=number]').first();
+  const amount = modal(page).getByTestId('payment-line-amount').first();
   await amount.fill('400');
   await modal(page).locator('button[type=submit]').click();
   // A127: the rejection must be announced inside the payment modal, not on the page behind its overlay.
