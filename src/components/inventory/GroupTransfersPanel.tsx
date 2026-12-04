@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { RefreshCw, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -139,7 +140,7 @@ export function GroupTransfersPanel({ companyId }: Props) {
               <option value="">الصنف</option>
               {items.map((it) => <option key={it.id} value={it.id}>{it.code} - {it.nameAr}</option>)}
             </select>
-            <input type="number" min="0" step="any" value={l.qty} onChange={(e) => setDraft(draft.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))} placeholder="الكمية" className={inputCls} data-testid="gt-line-qty" />
+            <input type="text" inputMode="decimal" value={l.qty} onChange={(e) => setDraft(draft.map((x, i) => (i === idx ? { ...x, qty: normalizeNumericInput(e.target.value) } : x)))} placeholder="الكمية" className={inputCls} data-testid="gt-line-qty" />
             <button onClick={() => setDraft(draft.length > 1 ? draft.filter((_, i) => i !== idx) : draft)} aria-label="حذف السطر" className="text-slate-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
           </div>
         ))}
@@ -174,7 +175,7 @@ export function GroupTransfersPanel({ companyId }: Props) {
                   <td>{l.itemCode}</td><td className="text-center">{l.qtyShipped}</td><td className="text-center">{l.totalCost}</td>
                   <td className="text-center" data-testid="gt-detail-received">{l.qtyReceived ?? '-'}</td>
                   {detail.direction === 'in' && detail.status === 'shipped' && (
-                    <td><input type="number" min="0" step="any" value={recvQty[l.id] ?? String(l.qtyShipped)} onChange={(e) => setRecvQty({ ...recvQty, [l.id]: e.target.value })} className={inputCls + ' w-24'} data-testid="gt-recv-qty" /></td>
+                    <td><input type="text" inputMode="decimal" value={recvQty[l.id] ?? String(l.qtyShipped)} onChange={(e) => setRecvQty({ ...recvQty, [l.id]: normalizeNumericInput(e.target.value) })} className={inputCls + ' w-24'} data-testid="gt-recv-qty" /></td>
                   )}
                 </tr>
               ))}

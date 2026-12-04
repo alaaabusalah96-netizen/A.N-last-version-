@@ -1,4 +1,5 @@
 import { formatDateTime } from '../../lib/displayDate.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Layers,
@@ -1489,23 +1490,19 @@ export function InventoryValuationPanel({ companyId, userRole, permissions = [] 
                 ))}
               </select>
               <input
-                type="number"
-                step="0.0001"
-                min="0.0001"
+                type="text" inputMode="decimal"
                 required
                 placeholder="الكمية الفعلية بالمستودع *"
                 value={openQty}
-                onChange={(e) => setOpenQty(e.target.value)}
+                onChange={(e) => setOpenQty(normalizeNumericInput(e.target.value))}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
               />
               <input
-                type="number"
-                step="0.0001"
-                min="0.0001"
+                type="text" inputMode="decimal"
                 required
                 placeholder="تكلفة الوحدة المعتمدة *"
                 value={openUnitCost}
-                onChange={(e) => setOpenUnitCost(e.target.value)}
+                onChange={(e) => setOpenUnitCost(normalizeNumericInput(e.target.value))}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
               />
               <input

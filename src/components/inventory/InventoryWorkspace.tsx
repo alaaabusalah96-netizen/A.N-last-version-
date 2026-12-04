@@ -1,4 +1,5 @@
 import { formatDateTime } from '../../lib/displayDate.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect } from 'react';
 import {
   Boxes,
@@ -1588,14 +1589,11 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">الكمية *</label>
                 <input
-                  type="number"
-                  step="0.0001"
-                  min="0.0001"
+                  type="text" inputMode="decimal"
                   required
-                  data-testid="movement-qty"
                   placeholder="مثال: 10"
                   value={movementQty}
-                  onChange={(e) => setMovementQty(e.target.value)}
+                  onChange={(e) => setMovementQty(normalizeNumericInput(e.target.value))}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
                 />
               </div>
@@ -1605,14 +1603,11 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1">تكلفة الوحدة المعتمدة *</label>
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required
-                      data-testid="movement-unit-cost"
                       placeholder="مثال: 100.00"
                       value={movementUnitCost}
-                      onChange={(e) => setMovementUnitCost(e.target.value)}
+                      onChange={(e) => setMovementUnitCost(normalizeNumericInput(e.target.value))}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
                     />
                   </div>
@@ -1653,7 +1648,6 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
                 <input
                   type="text"
                   required
-                  data-testid="movement-reason"
                   placeholder="مثال: استلام رصيد تكميلي معتمد / صرف للتشغيل"
                   value={movementReason}
                   onChange={(e) => setMovementReason(e.target.value)}
@@ -1798,26 +1792,22 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               </div>
 
               <input
-                type="number"
-                step="0.0001"
-                min="0.0001"
+                type="text" inputMode="decimal"
                 required
                 placeholder="الكمية *"
                 value={adjQty}
-                onChange={(e) => setAdjQty(e.target.value)}
+                onChange={(e) => setAdjQty(normalizeNumericInput(e.target.value))}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
               />
 
               {adjType === 'adjustment' && adjDirection === 'increase' && (
                 <>
                   <input
-                    type="number"
-                    step="0.0001"
-                    min="0.0001"
+                    type="text" inputMode="decimal"
                     required
                     placeholder="تكلفة الوحدة المعتمدة للزيادة *"
                     value={adjUnitCost}
-                    onChange={(e) => setAdjUnitCost(e.target.value)}
+                    onChange={(e) => setAdjUnitCost(normalizeNumericInput(e.target.value))}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
                   />
                   <select
@@ -1979,13 +1969,11 @@ export function InventoryWorkspace({ userRole, permissions = [] }: InventoryWork
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">الكمية المراد تحويلها *</label>
                 <input
-                  type="number"
-                  step="0.0001"
-                  min="0.0001"
+                  type="text" inputMode="decimal"
                   required
                   placeholder="مثال: 5"
                   value={transferQty}
-                  onChange={(e) => setTransferQty(e.target.value)}
+                  onChange={(e) => setTransferQty(normalizeNumericInput(e.target.value))}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500 font-mono"
                 />
               </div>

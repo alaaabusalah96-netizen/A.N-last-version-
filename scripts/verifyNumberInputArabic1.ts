@@ -125,6 +125,28 @@ async function run() {
     !purchUi.includes('const val = parseFloat(e.target.value) || 0');
   await check('S4: money/quantity inputs in both workspaces are text+decimal and never fall back to a silent zero', uiOk);
 
+  // S5: phase 2 - the inventory money/quantity inputs share the same rule (Arabic digits typed into
+  // a `type=number` field are dropped by the browser and saved as a silent zero).
+  const phase2 = [
+    'src/components/inventory/InventoryWorkspace.tsx',
+    'src/components/inventory/StockDocumentModal.tsx',
+    'src/components/inventory/NrvPanel.tsx',
+    'src/components/inventory/StocktakePanel.tsx',
+    'src/components/inventory/InventoryValuationPanel.tsx',
+    'src/components/inventory/GroupTransfersPanel.tsx',
+    'src/components/cash/CashCustodyWorkspace.tsx',
+    'src/components/fleet/FleetDriverPortal.tsx',
+    'src/components/fleet/FleetExpensesPanel.tsx',
+    'src/components/fleet/FleetMaintenancePanel.tsx',
+    'src/components/fleet/FleetTripsPanel.tsx',
+    'src/components/fleet/FleetWorkspace.tsx',
+  ].map((f) => sourceOf(rootDir, f));
+  const phase2Ok =
+    phase2.every((src) => !src.includes('type="number"')) &&
+    phase2.every((src) => src.includes("from '../../lib/numberInput.js'")) &&
+    phase2.every((src) => src.includes('normalizeNumericInput(e.target.value)'));
+  await check('S5: inventory, cash and fleet money/quantity inputs are text+decimal and normalise through the shared helper (static contract, not behavioural proof)', phase2Ok);
+
   // Live DB proof
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl || dbUrl.trim() === '') {
@@ -231,7 +253,7 @@ async function run() {
         'D1: an Arabic-Indic price and quantity are stored as numbers (3 x 125 = 375.00)',
         Number(lineRow.rows[0]?.qty) === 3 &&
           Number(lineRow.rows[0]?.unit_price) === 125 &&
-          Number(lineRow.rows[0]?.total_amount) === 375,
+          lineRow.rows[0]?.total_amount === '375.00',
         `qty=${lineRow.rows[0]?.qty} price=${lineRow.rows[0]?.unit_price} total=${lineRow.rows[0]?.total_amount}`
       );
 
@@ -269,7 +291,7 @@ async function run() {
         `SELECT total_amount::text AS total_amount FROM sales_invoices WHERE company_id = $1 AND id = $2`,
         [companyId, zeroInv.id]
       );
-      await check('D4: a deliberate zero price is accepted (total 0.00)', Number(zeroRow.rows[0]?.total_amount) === 0, `total=${zeroRow.rows[0]?.total_amount}`);
+      await check('D4: a deliberate zero price is accepted (total 0.00)', zeroRow.rows[0]?.total_amount === '0.00', `total=${zeroRow.rows[0]?.total_amount}`);
 
       // D5: an Arabic quantity that is empty is rejected, and an Arabic zero quantity is rejected by the qty rule
       const emptyQtyMsg = await expectValidationError(

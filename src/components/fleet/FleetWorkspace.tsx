@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { Truck, UserRound, Plus, RefreshCw, Building2, X, Search, AlertTriangle, Route, Wallet, Wrench } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { FleetTripsPanel } from './FleetTripsPanel.js';
@@ -152,6 +153,7 @@ export function FleetWorkspace({ userRole, permissions = [] }: FleetWorkspacePro
 
   const inp = 'w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500';
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const setNum = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF((p: any) => ({ ...p, [k]: normalizeNumericInput(e.target.value) }));
   const today = new Date().toISOString().slice(0, 10);
   const needle = q.trim().toLowerCase();
   const shownVehicles = vehicles.filter((v) => !needle || [v.code, v.plateNo, v.make, v.model].some((x) => (x || '').toLowerCase().includes(needle)));
@@ -357,9 +359,9 @@ export function FleetWorkspace({ userRole, permissions = [] }: FleetWorkspacePro
                   <span />
                   <label className="text-xs text-slate-300">الماركة<input className={inp} placeholder="مثال: تويوتا" value={f.make || ''} onChange={set('make')} /></label>
                   <label className="text-xs text-slate-300">الموديل<input className={inp} placeholder="مثال: هايلكس" value={f.model || ''} onChange={set('model')} /></label>
-                  <label className="text-xs text-slate-300">سنة الصنع<input type="number" min="1950" max="2100" className={inp} placeholder="مثال: 2021" value={f.modelYear || ''} onChange={set('modelYear')} /></label>
+                  <label className="text-xs text-slate-300">سنة الصنع<input type="text" inputMode="decimal" className={inp} placeholder="مثال: 2021" value={f.modelYear || ''} onChange={setNum('modelYear')} /></label>
                 </div>
-                <label className="block text-xs text-slate-300">قراءة العداد (كم)<input type="number" min="0" step="0.1" className={inp} value={f.odometerKm || ''} onChange={set('odometerKm')} /></label>
+                <label className="block text-xs text-slate-300">قراءة العداد (كم)<input type="text" inputMode="decimal" className={inp} value={f.odometerKm || ''} onChange={setNum('odometerKm')} /></label>
               </>
             ) : (
               <>

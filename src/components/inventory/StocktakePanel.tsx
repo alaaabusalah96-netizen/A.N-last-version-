@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { ClipboardList, Printer, RefreshCw, Plus, Save, Check, X } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -240,7 +241,7 @@ export const StocktakePanel: React.FC<Props> = ({ companyId, userRole, permissio
                     <td>{l.itemCode}</td><td>{l.itemNameAr}</td><td>{l.uom}</td><td>{l.systemQty}</td>
                     <td>
                       {editable ? (
-                        <input type="number" min="0" value={shown} onChange={(e) => setDraft({ ...draft, [l.itemId]: e.target.value })} className="w-24 bg-slate-800 text-white rounded px-1" />
+                        <input type="text" inputMode="decimal" value={shown} onChange={(e) => setDraft({ ...draft, [l.itemId]: normalizeNumericInput(e.target.value) })} className="w-24 bg-slate-800 text-white rounded px-1" />
                       ) : (l.countedQty ?? '-')}
                     </td>
                     <td className={v === null ? '' : v < 0 ? 'text-rose-400' : v > 0 ? 'text-amber-400' : 'text-emerald-400'}>

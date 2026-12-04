@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { Scale, RefreshCw, CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -115,8 +116,8 @@ export function NrvPanel({ companyId, canAdjust }: { companyId: string; canAdjus
           )}
           <div className="grid grid-cols-2 gap-3 text-xs">
             <label className="space-y-1"><span className="text-slate-400">تاريخ التقييم</span><input type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
-            <label className="space-y-1"><span className="text-slate-400">سعر البيع المقدّر للوحدة</span><input type="number" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="سعر البيع المقدّر" className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
-            <label className="space-y-1"><span className="text-slate-400">تكاليف البيع المقدّرة (إجمالي)</span><input type="number" value={costs} onChange={(e) => setCosts(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
+            <label className="space-y-1"><span className="text-slate-400">سعر البيع المقدّر للوحدة</span><input type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(normalizeNumericInput(e.target.value))} placeholder="سعر البيع المقدّر" className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
+            <label className="space-y-1"><span className="text-slate-400">تكاليف البيع المقدّرة (إجمالي)</span><input type="text" inputMode="decimal" value={costs} onChange={(e) => setCosts(normalizeNumericInput(e.target.value))} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="space-y-1"><span className="text-slate-400">أساس التقدير</span><input value={basis} onChange={(e) => setBasis(e.target.value)} placeholder="مثال: آخر سعر بيع مرحّل" className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white" /></label>
             <label className="space-y-1"><span className="text-slate-400">حساب خسارة تخفيض المخزون (مصروف)</span>
               <select value={lossId} onChange={(e) => setLossId(e.target.value)} className="w-full p-2 rounded-lg bg-slate-950 border border-slate-700 text-white"><option value="">اختر الحساب</option>{lossAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.nameAr}</option>)}</select></label>

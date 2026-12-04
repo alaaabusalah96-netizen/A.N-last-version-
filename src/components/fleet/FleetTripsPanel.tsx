@@ -1,4 +1,5 @@
 import { formatDateTime } from '../../lib/displayDate.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { FleetTripTrack } from './FleetTripTrack.js';
 import { Plus, X, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
@@ -274,11 +275,11 @@ export function FleetTripsPanel({ companyId, vehicles, drivers, units, can, onCh
           <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
             <h4 className="font-bold text-white text-sm">{ACTION_AR[act.action]} - {act.trip.tripNo}</h4>
             {(act.action === 'reject' || act.action === 'cancel') && (
-              <label className="block text-xs text-slate-300">السبب *<textarea rows={3} maxLength={300} className={inp} value={actVal} onChange={(e) => setActVal(e.target.value)} /></label>
+              <label className="block text-xs text-slate-300">السبب *<textarea rows={3} maxLength={300} className={inp} value={actVal} onChange={(e) => setActVal(normalizeNumericInput(e.target.value))} /></label>
             )}
             {(act.action === 'start' || act.action === 'complete') && (
               <label className="block text-xs text-slate-300">{act.action === 'start' ? 'قراءة العداد عند البدء (كم) *' : 'قراءة العداد عند الانتهاء (كم) *'}
-                <input type="number" min="0" step="0.1" className={inp} value={actVal} onChange={(e) => setActVal(e.target.value)} /></label>
+                <input type="text" inputMode="decimal" className={inp} value={actVal} onChange={(e) => setActVal(normalizeNumericInput(e.target.value))} /></label>
             )}
             {!needsValue(act.action) && <p className="text-xs text-slate-300">هل تريد تنفيذ هذا الإجراء؟ لا يمكن التراجع عنه بعد التنفيذ.</p>}
             <div className="flex gap-2">

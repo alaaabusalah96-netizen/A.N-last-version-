@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { Plus, X } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
@@ -34,7 +35,7 @@ const ExpenseLineRow = React.memo(function ExpenseLineRow({ ln, idx, cats, canRe
       <select required name={`expCategory-${idx}`} className={cls} value={ln.categoryId} onChange={(e) => onChange(idx, { categoryId: e.target.value })}>
         <option value="">-- الفئة --</option>{cats.map((c) => (<option key={c.id} value={c.id}>{c.nameAr}</option>))}
       </select>
-      <input required name={`expAmount-${idx}`} type="number" min="0.01" step="0.01" placeholder="0.00" className={cls} value={ln.amount} onChange={(e) => onChange(idx, { amount: e.target.value })} />
+      <input required name={`expAmount-${idx}`} type="text" inputMode="decimal" placeholder="0.00" className={cls} value={ln.amount} onChange={(e) => onChange(idx, { amount: normalizeNumericInput(e.target.value) })} />
       <input name={`expDesc-${idx}`} maxLength={300} placeholder="وصف البند (اختياري)" className={cls} value={ln.description} onChange={(e) => onChange(idx, { description: e.target.value })} />
       <button type="button" disabled={!canRemove} onClick={() => onRemove(idx)} aria-label={`حذف البند ${idx + 1}`} className="text-slate-400 hover:text-red-400 disabled:opacity-30 cursor-pointer"><X className="w-4 h-4" /></button>
     </div>
@@ -190,6 +191,7 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
   };
   const inp = 'w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500';
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
+  const setNum = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF((p: any) => ({ ...p, [k]: normalizeNumericInput(e.target.value) }));
   const setC = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setCf((p) => ({ ...p, [k]: e.target.value }));
   const activeCats = cats.filter((c) => c.isActive);
 
@@ -261,7 +263,7 @@ export function FleetExpensesPanel({ companyId, vehicles, can }: Props) {
                 <select required className={inp} value={f.vehicleId || ''} onChange={set('vehicleId')}><option value="">-- اختر --</option>{vehicles.map((v) => (<option key={v.id} value={v.id}>{v.code} ({v.plateNo})</option>))}</select></label>
               <label className="text-xs text-slate-300">التاريخ *<input required type="date" className={inp} value={f.expenseDate || ''} onChange={set('expenseDate')} /></label>
               <label className="text-xs text-slate-300">رقم المرجع<input maxLength={60} className={inp} value={f.referenceNo || ''} onChange={set('referenceNo')} /></label>
-              <label className="text-xs text-slate-300">قراءة العداد (كم)<input type="number" min="0" step="0.1" className={inp} value={f.odometerKm || ''} onChange={set('odometerKm')} /></label>
+              <label className="text-xs text-slate-300">قراءة العداد (كم)<input type="text" inputMode="decimal" className={inp} value={f.odometerKm || ''} onChange={setNum('odometerKm')} /></label>
             </div>
             <div data-testid="expense-lines" className="space-y-2">
               <div className="flex items-center justify-between text-xs text-slate-300">

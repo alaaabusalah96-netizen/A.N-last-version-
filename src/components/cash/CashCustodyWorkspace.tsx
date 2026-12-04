@@ -1,4 +1,5 @@
 import { ModalError } from './ModalError.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { validateCustodyRequest } from './custodyRequestValidation.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -1773,12 +1774,12 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">الرصيد الافتتاحي</label>
                 <input
-                  type="number"
+                  type="text" inputMode="decimal"
                   name="openingBalance"
                   step="0.01"
                   min="0"
                   value={regOpeningBalance}
-                  onChange={(e) => setRegOpeningBalance(e.target.value)}
+                  onChange={(e) => setRegOpeningBalance(normalizeNumericInput(e.target.value))}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -1955,13 +1956,13 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal"
                     name="amount"
                     step="0.01"
                     min="0.01"
                     required
                     value={reqAmount}
-                    onChange={(e) => setReqAmount(e.target.value)}
+                    onChange={(e) => setReqAmount(normalizeNumericInput(e.target.value))}
                     placeholder="1000.00"
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums focus:outline-none focus:border-emerald-500"
                   />
@@ -2124,7 +2125,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                     </select>
 
                     <input
-                      type="number"
+                      type="text" inputMode="decimal"
                       name={`settleLineAmount_${idx}`}
                       step="0.01"
                       min="0"
@@ -2132,7 +2133,7 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                       value={line.amount}
                       onChange={(e) => {
                         const copy = [...settleLines];
-                        copy[idx].amount = e.target.value;
+                        copy[idx].amount = normalizeNumericInput(e.target.value);
                         setSettleLines(copy);
                       }}
                       className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
@@ -2168,12 +2169,12 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">المرتجع النقدي للصندوق</label>
                   <input
-                    type="number"
+                    type="text" inputMode="decimal"
                     name="cashReturn"
                     step="0.01"
                     min="0"
                     value={settleCashReturn}
-                    onChange={(e) => setSettleCashReturn(e.target.value)}
+                    onChange={(e) => setSettleCashReturn(normalizeNumericInput(e.target.value))}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums focus:outline-none focus:border-amber-500"
                   />
                 </div>
@@ -2468,13 +2469,13 @@ export function CashCustodyWorkspace({ userRole, permissions }: CashCustodyWorks
                     <div className="col-span-3">
                       {idx === 0 && <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>}
                       <input
-                        type="number"
+                        type="text" inputMode="decimal"
                         name={idx === 0 ? 'voucherAmount' : `voucherAmount_${idx + 1}`}
                         step="0.01"
                         min="0.01"
                         required
                         value={ln.amount}
-                        onChange={(e) => setVchLines((p) => p.map((x, i) => (i === idx ? { ...x, amount: e.target.value } : x)))}
+                        onChange={(e) => setVchLines((p) => p.map((x, i) => (i === idx ? { ...x, amount: normalizeNumericInput(e.target.value) } : x)))}
                         placeholder="0.00"
                         className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono tabular-nums focus:outline-none focus:border-indigo-500"
                       />

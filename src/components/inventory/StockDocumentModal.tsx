@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { X, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -337,17 +338,15 @@ export function StockDocumentModal({ companyId, warehouses, items, initialType =
                       </td>
                     )}
                     <td className="p-2">
-                      <input type="number" step="any" min="0" value={l.qty} onChange={(e) => updateLine(i, { qty: e.target.value })} className={inputCls} />
+                      <input type="text" inputMode="decimal" value={l.qty} onChange={(e) => updateLine(i, { qty: normalizeNumericInput(e.target.value) })} className={inputCls} />
                     </td>
                     {needsCost && (
                       <td className="p-2">
                         <input
-                          type="number"
-                          step="any"
-                          min="0"
+                          type="text" inputMode="decimal"
                           value={l.unitCost}
                           disabled={docType === 'adjustment' && l.direction === 'decrease'}
-                          onChange={(e) => updateLine(i, { unitCost: e.target.value })}
+                          onChange={(e) => updateLine(i, { unitCost: normalizeNumericInput(e.target.value) })}
                           className={inputCls}
                         />
                       </td>

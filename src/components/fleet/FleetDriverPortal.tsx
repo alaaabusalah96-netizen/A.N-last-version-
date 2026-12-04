@@ -1,4 +1,5 @@
 import { formatDateTime } from '../../lib/displayDate.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { X } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
@@ -160,13 +161,13 @@ export function FleetDriverPortal({ companyId }: { companyId: string }) {
             </div>
             {dlg.kind !== 'expense' ? (
               <label className="block text-xs text-slate-300">{dlg.kind === 'start' ? 'قراءة العداد عند الانطلاق (كم) *' : 'قراءة العداد عند الوصول (كم) *'}
-                <input type="number" min={0} step="0.1" inputMode="decimal" className={inp} value={f.odometer || ''} onChange={(e) => setF((p) => ({ ...p, odometer: e.target.value }))} data-testid="my-trip-odometer" /></label>
+                <input type="text" inputMode="decimal" className={inp} value={f.odometer || ''} onChange={(e) => setF((p) => ({ ...p, odometer: normalizeNumericInput(e.target.value) }))} data-testid="my-trip-odometer" /></label>
             ) : (
               <>
                 <label className="block text-xs text-slate-300">الفئة *
                   <select className={inp} value={f.categoryId || ''} onChange={(e) => setF((p) => ({ ...p, categoryId: e.target.value }))} data-testid="my-expense-category"><option value="">-- اختر --</option>{cats.map((c) => (<option key={c.id} value={c.id}>{c.nameAr}</option>))}</select></label>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-slate-300">المبلغ *<input type="number" min={0} step="0.01" className={inp} value={f.amount || ''} onChange={(e) => setF((p) => ({ ...p, amount: e.target.value }))} data-testid="my-expense-amount" /></label>
+                  <label className="text-xs text-slate-300">المبلغ *<input type="text" inputMode="decimal" className={inp} value={f.amount || ''} onChange={(e) => setF((p) => ({ ...p, amount: normalizeNumericInput(e.target.value) }))} data-testid="my-expense-amount" /></label>
                   <label className="text-xs text-slate-300">التاريخ *<input type="date" className={inp} value={f.expenseDate || ''} onChange={(e) => setF((p) => ({ ...p, expenseDate: e.target.value }))} /></label>
                 </div>
                 <label className="block text-xs text-slate-300">الوصف *<input maxLength={300} className={inp} value={f.description || ''} onChange={(e) => setF((p) => ({ ...p, description: e.target.value }))} data-testid="my-expense-desc" /></label>
