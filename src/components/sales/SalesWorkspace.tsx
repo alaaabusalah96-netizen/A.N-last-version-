@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { parseNumericInput } from '../../lib/numberInput.js';
+import { parseNumericInput, normalizeNumericInput } from '../../lib/numberInput.js';
 import { BranchSelect, BranchField } from '../ui/BranchSelect.js';
 import {
   Users,
@@ -103,13 +103,11 @@ const CollectionLineRow = React.memo(function CollectionLineRow({
       </select>
       <input
         name={`colAmount-${idx}`}
-        type="number"
-        step="0.01"
-        min="0.01"
+        type="text" inputMode="decimal"
         required
         placeholder="0.00"
         value={line.amount}
-        onChange={(e) => onAmount(idx, e.target.value)}
+        onChange={(e) => onAmount(idx, normalizeNumericInput(e.target.value))}
         className="w-24 px-2 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
       />
       <button
@@ -1445,11 +1443,9 @@ export function SalesWorkspace({ userRole }: SalesWorkspaceProps) {
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">الحد الائتماني</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text" inputMode="decimal"
                     value={custCreditLimit}
-                    onChange={(e) => setCustCreditLimit(e.target.value)}
+                    onChange={(e) => setCustCreditLimit(normalizeNumericInput(e.target.value))}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none font-mono"
                   />
                 </div>

@@ -1,4 +1,5 @@
 import { formatDate } from '../../lib/displayDate.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect } from 'react';
 import { BankCsvImport } from './BankCsvImport.js';
 import {
@@ -539,12 +540,11 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                 <div className="flex flex-col gap-1">
                   <label className="text-[11px] text-slate-400">الرصيد الختامي بكشف البنك</label>
                   <input
-                    type="number"
-                    step="0.01"
+                    type="text" inputMode="decimal"
                     required
                     placeholder="0.00"
                     value={stmtEndingBalance}
-                    onChange={(e) => setStmtEndingBalance(e.target.value)}
+                    onChange={(e) => setStmtEndingBalance(normalizeNumericInput(e.target.value))}
                     className="w-36 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-white focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -933,11 +933,9 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                 <div>
                   <label className="block text-slate-300 mb-1">الرصيد الافتتاحي</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text" inputMode="decimal"
                     value={newBankForm.openingBalance}
-                    onChange={(e) => setNewBankForm({ ...newBankForm, openingBalance: e.target.value })}
+                    onChange={(e) => setNewBankForm({ ...newBankForm, openingBalance: normalizeNumericInput(e.target.value) })}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
                   />
                 </div>
@@ -1013,13 +1011,11 @@ export function BankingReconcilePanel({ companyId, canWrite, canReconcile }: Ban
                 <div>
                   <label className="block text-slate-300 mb-1">المبلغ *</label>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
+                    type="text" inputMode="decimal"
                     required
                     placeholder="0.00"
                     value={newStmtForm.amount}
-                    onChange={(e) => setNewStmtForm({ ...newStmtForm, amount: e.target.value })}
+                    onChange={(e) => setNewStmtForm({ ...newStmtForm, amount: normalizeNumericInput(e.target.value) })}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono"
                   />
                 </div>

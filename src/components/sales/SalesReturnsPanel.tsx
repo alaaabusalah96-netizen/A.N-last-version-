@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { Plus, Check, X, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
@@ -33,12 +34,10 @@ const ReturnLineRow = React.memo(function ReturnLineRow({ idx, line, qty, onQty 
         فاتورة: {Number(line.qty)}
       </span>
       <input
-        type="number"
-        min="0"
-        step="any"
+        type="text" inputMode="decimal"
         value={qty}
         aria-label={`كمية المرتجع للسطر ${idx + 1}`}
-        onChange={(e) => onQty(idx, e.target.value)}
+        onChange={(e) => onQty(idx, normalizeNumericInput(e.target.value))}
         className="w-24 px-2 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
       />
     </div>

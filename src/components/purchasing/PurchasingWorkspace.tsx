@@ -1,5 +1,5 @@
 import { formatDate } from '../../lib/displayDate.js';
-import { parseNumericInput } from '../../lib/numberInput.js';
+import { parseNumericInput, normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { BranchSelect } from '../ui/BranchSelect.js';
 import {
@@ -217,14 +217,12 @@ const PaymentLineRow = React.memo(function PaymentLineRow({
         ))}
       </select>
       <input
-        type="number"
-        step="0.01"
-        min="0.01"
+        type="text" inputMode="decimal"
         required
         name={`payAmount-${idx}`}
         placeholder="0.00"
         value={ln.amount}
-        onChange={(e) => onAmount(idx, e.target.value)}
+        onChange={(e) => onAmount(idx, normalizeNumericInput(e.target.value))}
         className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 font-mono tabular-nums"
       />
       <button
@@ -2532,29 +2530,25 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     </select>
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required
                       placeholder="الكمية"
                       value={line.qty}
                       onChange={(e) => {
                         const newLines = [...poLines];
-                        newLines[idx].qty = e.target.value;
+                        newLines[idx].qty = normalizeNumericInput(e.target.value);
                         setPoLines(newLines);
                       }}
                       className="w-24 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
                     />
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0"
+                      type="text" inputMode="decimal"
                       placeholder="التكلفة (اختياري)"
                       value={line.unitCost}
                       onChange={(e) => {
                         const newLines = [...poLines];
-                        newLines[idx].unitCost = e.target.value;
+                        newLines[idx].unitCost = normalizeNumericInput(e.target.value);
                         setPoLines(newLines);
                       }}
                       className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
@@ -2709,24 +2703,20 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     </select>
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required
                       placeholder="الكمية"
                       value={line.qty}
                       onChange={(e) => {
                         const newLines = [...grnLines];
-                        newLines[idx].qty = e.target.value;
+                        newLines[idx].qty = normalizeNumericInput(e.target.value);
                         setGrnLines(newLines);
                       }}
                       className="w-24 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
                     />
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required={!grnPoId}
                       disabled={Boolean(grnPoId)}
                       placeholder={grnPoId ? 'من أمر الشراء' : 'تكلفة الوحدة *'}
@@ -2734,7 +2724,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       value={line.unitCost}
                       onChange={(e) => {
                         const newLines = [...grnLines];
-                        newLines[idx].unitCost = e.target.value;
+                        newLines[idx].unitCost = normalizeNumericInput(e.target.value);
                         setGrnLines(newLines);
                       }}
                       className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none disabled:opacity-60"
@@ -2881,7 +2871,6 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                           <input
                             type="text"
                             inputMode="decimal"
-                            data-testid="invoice-line-qty"
                             value={line.qty}
                             onChange={(e) => {
                               const val = parseNumericInput(e.target.value);
@@ -3049,7 +3038,6 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                           <input
                             type="text"
                             inputMode="decimal"
-                            data-testid="return-line-qty"
                             value={line.qty}
                             onChange={(e) => {
                               const val = parseNumericInput(e.target.value);
@@ -3132,11 +3120,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {maxAmt.toFixed(2)}) *</label>
                     <input
                       required
-                      data-testid="apply-credit-amount"
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      max={maxAmt}
+                      type="text" inputMode="decimal"
                       value={creditApply.amount}
                       onChange={(e) => setCreditApply({ ...creditApply, amount: e.target.value })}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
@@ -3330,11 +3314,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {Number(creditRefund.source.supplierCreditAmount).toFixed(2)}) *</label>
                 <input
                   required
-                  data-testid="credit-refund-amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max={Number(creditRefund.source.supplierCreditAmount)}
+                  type="text" inputMode="decimal"
                   value={creditRefund.amount}
                   onChange={(e) => setCreditRefund({ ...creditRefund, amount: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
@@ -3394,10 +3374,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>
                 <input
                   required
-                  data-testid="credit-note-amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text" inputMode="decimal"
                   value={creditNote.amount}
                   onChange={(e) => setCreditNote({ ...creditNote, amount: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"

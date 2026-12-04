@@ -1,4 +1,5 @@
 import { canWriteCompanySettings } from '../../lib/navAccess.js';
+import { normalizeNumericInput, parseNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Settings, Save, RefreshCw, AlertCircle, CheckCircle, Globe, DollarSign, Clock, Calendar } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
@@ -459,12 +460,9 @@ export function CompanySettingsPanel({ userRole, permissions = [] }: CompanySett
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-slate-400">النسبة الافتراضية للضريبة (%)</label>
                   <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.01"
+                    type="text" inputMode="decimal"
                     value={settings.defaultVatRate ?? 0}
-                    onChange={(e) => updateField('defaultVatRate', e.target.value === '' ? 0 : Number(e.target.value))}
+                    onChange={(e) => updateField('defaultVatRate', e.target.value === '' ? 0 : (parseNumericInput(normalizeNumericInput(e.target.value)) ?? 0))}
                     disabled={isReadOnly}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 disabled:opacity-50"
                   />

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { Plus, Check, X, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
@@ -295,22 +296,18 @@ export function AdjustmentNotesPanel({ companyId, partyType, apiBase, canWrite, 
               />
               <input
                 aria-label="القيمة قبل الضريبة"
-                type="number"
-                min="0"
-                step="any"
+                type="text" inputMode="decimal"
                 placeholder="القيمة قبل الضريبة"
                 value={netAmount}
-                onChange={(e) => setNetAmount(e.target.value)}
+                onChange={(e) => setNetAmount(normalizeNumericInput(e.target.value))}
                 className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
               />
               <input
                 aria-label="قيمة الضريبة"
-                type="number"
-                min="0"
-                step="any"
+                type="text" inputMode="decimal"
                 placeholder="قيمة الضريبة (0 لو غير خاضع)"
                 value={taxAmount}
-                onChange={(e) => setTaxAmount(e.target.value)}
+                onChange={(e) => setTaxAmount(normalizeNumericInput(e.target.value))}
                 className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
               />
               <input

@@ -140,12 +140,23 @@ async function run() {
     'src/components/fleet/FleetMaintenancePanel.tsx',
     'src/components/fleet/FleetTripsPanel.tsx',
     'src/components/fleet/FleetWorkspace.tsx',
+    // Phase 3: the remaining money/quantity/rate fields outside inventory, cash and fleet.
+    'src/components/purchasing/PurchasingWorkspace.tsx',
+    'src/components/sales/SalesWorkspace.tsx',
+    'src/components/sales/SalesDocumentsPanel.tsx',
+    'src/components/sales/SalesReturnsPanel.tsx',
+    'src/components/sales/TaxCodesPanel.tsx',
+    'src/components/accounting/JournalWorkspace.tsx',
+    'src/components/accounting/BankingReconcilePanel.tsx',
+    'src/components/adjustments/AdjustmentNotesPanel.tsx',
+    'src/components/companies/CompanySettingsPanel.tsx',
+    'src/components/customization/DynamicFieldGroup.tsx',
   ].map((f) => sourceOf(rootDir, f));
   const phase2Ok =
     phase2.every((src) => !src.includes('type="number"')) &&
     phase2.every((src) => src.includes("from '../../lib/numberInput.js'")) &&
-    phase2.every((src) => src.includes('normalizeNumericInput(e.target.value)'));
-  await check('S5: inventory, cash and fleet money/quantity inputs are text+decimal and normalise through the shared helper (static contract, not behavioural proof)', phase2Ok);
+    phase2.every((src) => /(?:normalizeNumericInput|parseNumericInput)\(e\.target\.value\)/.test(src));
+  await check('S5: every money/quantity/rate input (inventory, cash, fleet, sales, purchasing, accounting, adjustments, settings, custom fields) is text+decimal through the shared helper (static contract, not behavioural proof)', phase2Ok);
 
   // Live DB proof
   const dbUrl = process.env.DATABASE_URL;

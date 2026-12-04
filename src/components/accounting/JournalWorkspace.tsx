@@ -1,4 +1,5 @@
 import { formatDateTime } from '../../lib/displayDate.js';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect } from 'react';
 import {
   FileText,
@@ -768,23 +769,19 @@ export function JournalWorkspace({ companyId, canWrite, canPost }: JournalWorksp
                           </td>
                           <td className="py-2 px-2">
                             <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                              type="text" inputMode="decimal"
                               placeholder="0.00"
                               value={line.debit}
-                              onChange={(e) => handleLineChange(idx, 'debit', e.target.value)}
+                              onChange={(e) => handleLineChange(idx, 'debit', normalizeNumericInput(e.target.value))}
                               className="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-emerald-400 font-mono text-left focus:outline-none focus:border-indigo-500"
                             />
                           </td>
                           <td className="py-2 px-2">
                             <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                              type="text" inputMode="decimal"
                               placeholder="0.00"
                               value={line.credit}
-                              onChange={(e) => handleLineChange(idx, 'credit', e.target.value)}
+                              onChange={(e) => handleLineChange(idx, 'credit', normalizeNumericInput(e.target.value))}
                               className="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-rose-400 font-mono text-left focus:outline-none focus:border-indigo-500"
                             />
                           </td>

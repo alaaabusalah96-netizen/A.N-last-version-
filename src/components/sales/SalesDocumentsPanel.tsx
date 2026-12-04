@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { parseNumericInput } from '../../lib/numberInput.js';
 import { AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -99,10 +100,10 @@ export function SalesDocumentsPanel({ companyId, docType, customers, items, canW
                 <option value="">-- اختر الصنف --</option>
                 {items.map((it) => <option key={it.id} value={it.id}>{it.nameAr} ({it.code})</option>)}
               </select>
-              <input type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label="الكمية" className={numInput} />
-              <input type="number" min="0" step="any" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: Number(e.target.value) })} aria-label="السعر" className={numInput} />
-              <input type="number" min="0" max="100" step="any" value={l.discountRate} onChange={(e) => setLine(i, { discountRate: Number(e.target.value) })} aria-label="نسبة الخصم %" className={numInput} />
-              <input type="number" min="0" max="100" step="any" value={l.taxRate} onChange={(e) => setLine(i, { taxRate: Number(e.target.value) })} aria-label="نسبة الضريبة %" className={numInput} />
+              <input type="text" inputMode="decimal" value={l.qty} onChange={(e) => { const v = parseNumericInput(e.target.value); if (v === null) return; setLine(i, { qty: v }); }} aria-label="الكمية" className={numInput} />
+              <input type="text" inputMode="decimal" value={l.unitPrice} onChange={(e) => { const v = parseNumericInput(e.target.value); if (v === null) return; setLine(i, { unitPrice: v }); }} aria-label="السعر" className={numInput} />
+              <input type="text" inputMode="decimal" value={l.discountRate} onChange={(e) => { const v = parseNumericInput(e.target.value); if (v === null) return; setLine(i, { discountRate: v }); }} aria-label="نسبة الخصم %" className={numInput} />
+              <input type="text" inputMode="decimal" value={l.taxRate} onChange={(e) => { const v = parseNumericInput(e.target.value); if (v === null) return; setLine(i, { taxRate: v }); }} aria-label="نسبة الضريبة %" className={numInput} />
               {lines.length > 1 && <button onClick={() => setLines(lines.filter((_, idx) => idx !== i))} className="text-rose-300 text-xs cursor-pointer">حذف البند</button>}
             </div>
           ))}

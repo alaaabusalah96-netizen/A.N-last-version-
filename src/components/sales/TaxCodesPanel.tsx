@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 import { AlertCircle } from 'lucide-react';
 import { apiFetch } from '../../lib/apiClient.js';
 
@@ -53,7 +54,7 @@ export function TaxCodesPanel({ companyId, canWrite, onChanged }: { companyId: s
         <div className="flex flex-wrap items-end gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
           <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="الرمز (VAT14)" data-testid="tax-code-code" className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono" />
           <input value={nameAr} onChange={(e) => setNameAr(e.target.value)} placeholder="الاسم" data-testid="tax-code-name" className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white" />
-          <input type="number" step="0.01" min="0" max="100" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="النسبة %" data-testid="tax-code-rate" className="w-24 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono" />
+          <input type="text" inputMode="decimal" value={rate} onChange={(e) => setRate(normalizeNumericInput(e.target.value))} placeholder="النسبة %" data-testid="tax-code-rate" className="w-24 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono" />
           <button onClick={add} disabled={busy} data-testid="tax-code-add" className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold cursor-pointer">إضافة رمز ضريبة</button>
         </div>
       )}

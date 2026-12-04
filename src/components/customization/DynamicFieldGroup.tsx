@@ -1,4 +1,5 @@
 import React from 'react';
+import { normalizeNumericInput } from '../../lib/numberInput.js';
 
 export type DynamicFieldType = 'text' | 'number' | 'date' | 'boolean' | 'select';
 
@@ -83,7 +84,7 @@ export function DynamicFieldGroup({
                 type="text"
                 disabled={disabled}
                 value={typeof rawVal === 'string' ? rawVal : rawVal !== null && rawVal !== undefined ? String(rawVal) : ''}
-                onChange={(e) => onChange(field.id, e.target.value)}
+                onChange={(e) => onChange(field.id, normalizeNumericInput(e.target.value))}
                 placeholder={field.helpText || `أدخل ${field.labelAr}`}
                 className={`w-full px-3 py-2 bg-slate-900 border ${inputBorderClass} rounded-lg text-xs text-white focus:outline-none disabled:opacity-60`}
               />
@@ -91,8 +92,7 @@ export function DynamicFieldGroup({
 
             {field.fieldType === 'number' && (
               <input
-                type="number"
-                step="any"
+                type="text" inputMode="decimal"
                 disabled={disabled}
                 value={rawVal === null || rawVal === undefined ? '' : String(rawVal)}
                 onChange={(e) => onChange(field.id, e.target.value)}
