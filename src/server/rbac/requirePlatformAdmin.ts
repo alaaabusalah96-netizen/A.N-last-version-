@@ -23,7 +23,7 @@ export const requirePlatformAdmin = wrap(async (
     res.status(403).json({
       error: 'Forbidden',
       code: 'FORBIDDEN_PLATFORM_ADMIN',
-      message: 'Platform administrator role required to perform this action',
+      message: 'هذه العملية تتطلب دور مدير المنصة',
     });
     return;
   }

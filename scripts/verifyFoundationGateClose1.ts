@@ -41,7 +41,7 @@ async function runVerification() {
   const companyRoutesContent = fs.readFileSync(companyRoutesPath, 'utf8');
   await check(
     'S5: companyRoutes.ts retains hasMembership check on GET /:id',
-    companyRoutesContent.includes('hasMembership') && companyRoutesContent.includes("ForbiddenError('Forbidden')")
+    companyRoutesContent.includes('hasMembership') && companyRoutesContent.includes("ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية')")
   );
 
   // S6: scram.ts contains salt$StoredKey pattern

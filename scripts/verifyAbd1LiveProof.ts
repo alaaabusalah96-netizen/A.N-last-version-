@@ -26,7 +26,7 @@ async function runProof() {
     companyRoutesContent.includes("NotFoundError('Company not found')") &&
     companyRoutesContent.includes('hasPermission') &&
     companyRoutesContent.includes('COMPANY_READ') &&
-    companyRoutesContent.includes("ForbiddenError('Forbidden')");
+    companyRoutesContent.includes("ForbiddenError('" + 'ليس لديك صلاحية لتنفيذ هذه العملية' + "')");
 
   await check('ABD-1 RBAC company existence and permission gate present at HEAD in companyRoutes.ts', hasRbacGate);
 

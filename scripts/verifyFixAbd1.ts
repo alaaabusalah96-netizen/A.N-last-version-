@@ -39,7 +39,7 @@ async function verifyFixAbd1() {
   const routesContent = fs.readFileSync(routesPath, 'utf8');
   const notFoundIdx = routesContent.indexOf("NotFoundError('Company not found')");
   const permCheckIdx = routesContent.indexOf("hasPermission(user, PERMISSIONS.COMPANY_READ, id)");
-  const forbiddenIdx = routesContent.indexOf("ForbiddenError('Forbidden')");
+  const forbiddenIdx = routesContent.indexOf("ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية')");
   const s3Valid =
     notFoundIdx !== -1 &&
     permCheckIdx !== -1 &&

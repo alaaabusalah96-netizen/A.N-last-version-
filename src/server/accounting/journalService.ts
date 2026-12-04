@@ -52,7 +52,7 @@ export class JournalService {
         isPlatformAdmin
       );
       if (!allowed) {
-        throw new ForbiddenError('User is not authorized to create journal entries for this organizational unit scope');
+        throw new ForbiddenError('ليس لديك صلاحية لإنشاء قيود يومية لنطاق هذه الوحدة التنظيمية');
       }
     }
 
@@ -197,7 +197,7 @@ export class JournalService {
           isPlatformAdmin
         );
         if (!allowed) {
-          throw new ForbiddenError('User is not authorized to post journal entries for this organizational unit scope');
+          throw new ForbiddenError('ليس لديك صلاحية لترحيل قيود يومية لنطاق هذه الوحدة التنظيمية');
         }
       }
 
@@ -345,7 +345,7 @@ export class JournalService {
           isPlatformAdmin
         );
         if (!allowed) {
-          throw new ForbiddenError('User is not authorized to reverse journal entries for this organizational unit scope');
+          throw new ForbiddenError('ليس لديك صلاحية لعكس قيود يومية لنطاق هذه الوحدة التنظيمية');
         }
       }
 
@@ -490,7 +490,7 @@ export class JournalService {
           isPlatformAdmin
         );
         if (!allowed) {
-          throw new ForbiddenError('User is not authorized to view entries for this organizational unit scope');
+          throw new ForbiddenError('ليس لديك صلاحية لعرض قيود نطاق هذه الوحدة التنظيمية');
         }
       }
     } else if (actorId && orgUnitId) {
@@ -502,7 +502,7 @@ export class JournalService {
         isPlatformAdmin
       );
       if (!allowed) {
-        throw new ForbiddenError('User is not authorized to view entries for this organizational unit scope');
+        throw new ForbiddenError('ليس لديك صلاحية لعرض قيود نطاق هذه الوحدة التنظيمية');
       }
     }
     return await this.journalRepo.list(companyId, limit, offset, orgUnitId);
@@ -527,7 +527,7 @@ export class JournalService {
         isPlatformAdmin
       );
       if (!allowed) {
-        throw new ForbiddenError('User is not authorized to view entries for this organizational unit scope');
+        throw new ForbiddenError('ليس لديك صلاحية لعرض قيود نطاق هذه الوحدة التنظيمية');
       }
     }
     return entry;

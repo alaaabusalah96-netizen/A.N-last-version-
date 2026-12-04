@@ -441,7 +441,7 @@ describe('Explicit Password Change Governance (UserAdminService.resetPassword)',
         '$argon2id$new_hash',
         'company-1'
       )
-    ).rejects.toThrow('Only platform admin can reset platform admin password');
+    ).rejects.toThrow('إعادة تعيين كلمة مرور مدير المنصة متاحة لمدير المنصة فقط');
 
     expect(updateSpy).not.toHaveBeenCalled();
     expect(auditSpy).not.toHaveBeenCalled();
@@ -474,7 +474,7 @@ describe('Explicit Password Change Governance (UserAdminService.resetPassword)',
         '$argon2id$new_hash',
         'company-1'
       )
-    ).rejects.toThrow('Missing USER_WRITE permission');
+    ).rejects.toThrow('ليس لديك صلاحية لتنفيذ هذه العملية');
 
     vi.spyOn(defaultRbacService, 'hasPermission').mockResolvedValue(true);
     vi.spyOn(defaultMembershipStore, 'getMembership').mockResolvedValue(null);
@@ -486,7 +486,7 @@ describe('Explicit Password Change Governance (UserAdminService.resetPassword)',
         '$argon2id$new_hash',
         'company-1'
       )
-    ).rejects.toThrow('Cannot reset password for user outside your company membership');
+    ).rejects.toThrow('لا يمكنك إعادة تعيين كلمة مرور مستخدم خارج عضوية شركتك');
 
     expect(updateSpy).not.toHaveBeenCalled();
   });

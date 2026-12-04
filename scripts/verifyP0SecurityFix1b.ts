@@ -54,7 +54,7 @@ async function runVerification() {
   // S4: platform_admin target protection present in service
   const s4TargetProtect =
     userAdminServiceContent.includes('target.role === \'platform_admin\'') &&
-    userAdminServiceContent.includes('Only platform admin can');
+    userAdminServiceContent.includes('متاح لمدير المنصة فقط');
   assertCheck('S4', 'platform_admin target protection present in userAdminService', s4TargetProtect);
 
   // S5: membership update SQL or repo method includes company_id in WHERE

@@ -721,7 +721,7 @@ export class CustodyService {
       this.assertTransition(custody.status, 'cancelled');
 
       if (custody.status === 'approved' && options?.canCancelApproved === false) {
-        throw new ForbiddenError('إلغاء عهدة معتمدة يتطلب صلاحية اعتماد العهد (custody:approve)');
+        throw new ForbiddenError('إلغاء عهدة معتمدة يتطلب صلاحية اعتماد العهد');
       }
 
       const cleanReason = typeof reason === 'string' && reason.trim() !== '' ? reason.trim() : null;

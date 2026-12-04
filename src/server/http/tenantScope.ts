@@ -18,7 +18,7 @@ export function requireCompanyAccess(
 ) {
   return wrap(async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
-      throw new UnauthorizedError('Authentication required before accessing tenant resources');
+      throw new UnauthorizedError('يلزم تسجيل الدخول للوصول إلى بيانات الشركة');
     }
 
     const companyId = req.params.companyId;

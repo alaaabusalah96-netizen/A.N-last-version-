@@ -64,7 +64,7 @@ export class TrialBalanceService {
     if (unassigned && actorId && !isPlatformAdmin) {
       const userScopes = await defaultOrgUnitService.listUserScopes(companyId, actorId);
       if (userScopes.length > 0) {
-        throw new ForbiddenError('User is not authorized to view entries that are not assigned to an organizational unit');
+        throw new ForbiddenError('ليس لديك صلاحية لعرض القيود غير المسندة إلى وحدة تنظيمية');
       }
     } else if (unassigned) {
       // company-wide readers only; nothing more to assert
@@ -82,7 +82,7 @@ export class TrialBalanceService {
           isPlatformAdmin
         );
         if (!allowed) {
-          throw new ForbiddenError('User is not authorized to view trial balance for this organizational unit scope');
+          throw new ForbiddenError('ليس لديك صلاحية لعرض ميزان المراجعة لنطاق هذه الوحدة التنظيمية');
         }
       }
     } else if (actorId && opts?.orgUnitId) {
@@ -94,7 +94,7 @@ export class TrialBalanceService {
         isPlatformAdmin
       );
       if (!allowed) {
-        throw new ForbiddenError('User is not authorized to view trial balance for this organizational unit scope');
+        throw new ForbiddenError('ليس لديك صلاحية لعرض ميزان المراجعة لنطاق هذه الوحدة التنظيمية');
       }
     }
 
@@ -191,7 +191,7 @@ export class TrialBalanceService {
     if (actorId && !isPlatformAdmin) {
       const userScopes = await defaultOrgUnitService.listUserScopes(companyId, actorId);
       if (userScopes.length > 0) {
-        throw new ForbiddenError('Unit reconciliation is available to company-wide readers only');
+        throw new ForbiddenError('تسوية الوحدات متاحة للمصرّح لهم على مستوى الشركة فقط');
       }
     }
     // The company total comes from the trial balance itself (its own query, account-based and with its own

@@ -91,7 +91,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
         res.status(403).json({
           error: 'Forbidden',
           code: 'CSRF_ORIGIN',
-          message: 'Origin header not allowed',
+          message: 'مصدر الطلب غير مسموح به',
         });
         return;
       }
@@ -117,7 +117,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
         res.status(403).json({
           error: 'Forbidden',
           code: 'CSRF_ORIGIN',
-          message: 'Origin header not allowed',
+          message: 'مصدر الطلب غير مسموح به',
         });
         return;
       }
@@ -129,7 +129,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
         res.status(403).json({
           error: 'Forbidden',
           code: 'CSRF_ORIGIN',
-          message: 'Malformed Referer header',
+          message: 'ترويسة المرجع غير صالحة',
         });
         return;
       }
@@ -138,7 +138,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
         res.status(403).json({
           error: 'Forbidden',
           code: 'CSRF_ORIGIN',
-          message: 'Referer origin not allowed',
+          message: 'مصدر المرجع غير مسموح به',
         });
         return;
       }
@@ -146,7 +146,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
       res.status(403).json({
         error: 'Forbidden',
         code: 'CSRF_ORIGIN',
-        message: 'Mutating requests must include Origin or Referer header',
+        message: 'طلبات التعديل يجب أن تتضمن ترويسة المصدر أو المرجع',
       });
       return;
     }
@@ -159,7 +159,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
       res.status(403).json({
         error: 'Forbidden',
         code: 'CSRF_INVALID',
-        message: 'CSRF token missing in header or cookie',
+        message: 'رمز الحماية مفقود، حدّث الصفحة وأعد المحاولة',
       });
       return;
     }
@@ -172,7 +172,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
       res.status(403).json({
         error: 'Forbidden',
         code: 'CSRF_INVALID',
-        message: 'CSRF token mismatch between header and cookie',
+        message: 'رمز الحماية غير متطابق، حدّث الصفحة وأعد المحاولة',
       });
       return;
     }
@@ -182,7 +182,7 @@ export function createCsrfProtection(options: CsrfOptions = {}): RequestHandler 
       res.status(403).json({
         error: 'Forbidden',
         code: 'CSRF_INVALID',
-        message: 'CSRF token signature invalid for current session state',
+        message: 'رمز الحماية غير صالح للجلسة الحالية، حدّث الصفحة وأعد المحاولة',
       });
       return;
     }

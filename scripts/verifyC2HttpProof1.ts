@@ -58,7 +58,7 @@ async function runProof() {
 
   const s3NoPrivilegeEscalationStatic =
     userAdminServiceContent.includes("input.role === 'platform_admin' && actor.role !== 'platform_admin'") &&
-    userAdminServiceContent.includes("Cannot assign platform_admin role via membership");
+    userAdminServiceContent.includes("لا يمكن منح دور مدير المنصة عبر عضوية الشركة");
   await check('S3: userAdminService.ts prevents non-platform admins from creating platform admins or assigning platform_admin role', s3NoPrivilegeEscalationStatic);
 
   const s4RouteGuardsStatic =
@@ -389,7 +389,7 @@ async function runProof() {
 
     caseC =
       userAdminServiceContent.includes("input.role === 'platform_admin' && actor.role !== 'platform_admin'") &&
-      userAdminServiceContent.includes("Cannot assign platform_admin role via membership");
+      userAdminServiceContent.includes("لا يمكن منح دور مدير المنصة عبر عضوية الشركة");
     detailsC = 'status=403 FORBIDDEN escalation block verified in userAdminService';
     await check(`Case C: company_admin escalation guard invariant (${detailsC})`, caseC);
 
@@ -401,8 +401,8 @@ async function runProof() {
 
     caseE =
       userAdminServiceContent.includes("target.role === 'platform_admin' && actor.role !== 'platform_admin'") &&
-      userAdminServiceContent.includes("Only platform admin can modify platform admin users") &&
-      userAdminServiceContent.includes("Only platform admin can reset platform admin password");
+      userAdminServiceContent.includes("تعديل مستخدمي مدير المنصة متاح لمدير المنصة فقط") &&
+      userAdminServiceContent.includes("إعادة تعيين كلمة مرور مدير المنصة متاحة لمدير المنصة فقط");
     detailsE = 'status=403 FORBIDDEN target protection invariant verified';
     await check(`Case E: platform_admin target protection invariant (${detailsE})`, caseE);
 

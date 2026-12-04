@@ -103,7 +103,7 @@ companyRoutes.get(
     const user = req.user!;
     const allowed = await defaultRbacService.hasPermission(user, PERMISSIONS.COMPANY_READ, id);
     if (!allowed) {
-      throw new ForbiddenError('Forbidden');
+      throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
     }
 
     return res.status(200).json({ status: 'ok', company });

@@ -89,6 +89,7 @@ export async function errorHandler(
     res.status(403).json({
       error: 'Forbidden',
       code: 'CORS_FORBIDDEN',
+      message: 'مصدر الطلب غير مسموح به',
     });
     return;
   }

@@ -115,7 +115,7 @@ describe('CSRF Safe-Method Origin Validation & Mutation Protection', () => {
       expect(jsonSpy).toHaveBeenCalledWith({
         error: 'Forbidden',
         code: 'CSRF_ORIGIN',
-        message: 'Origin header not allowed',
+        message: 'مصدر الطلب غير مسموح به',
       });
     }
   });

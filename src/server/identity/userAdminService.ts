@@ -26,7 +26,7 @@ export class UserAdminService {
   ) {}
 
   async listUsers(actor: AuthenticatedRequest['user'], companyId?: string): Promise<any[]> {
-    if (!actor) throw new ForbiddenError('Authentication required');
+    if (!actor) throw new ForbiddenError('يلزم تسجيل الدخول');
 
     // Platform admin without companyId can list globally
     if (actor.role === 'platform_admin' && !companyId) {
@@ -39,7 +39,7 @@ export class UserAdminService {
     }
 
     const isAllowed = await this.rbacService.hasPermission(actor, PERMISSIONS.USER_READ, companyId);
-    if (!isAllowed) throw new ForbiddenError('Missing USER_READ permission');
+    if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
     // C5: Filter users by membership in the company
     return await this.userRepo.listUsersByCompany(companyId);
@@ -49,10 +49,10 @@ export class UserAdminService {
     actor: AuthenticatedRequest['user'],
     input: { username: string; passwordHash: string; companyId?: string; role?: RoleName; roleId?: string | null }
   ): Promise<any> {
-    if (!actor) throw new ForbiddenError('Authentication required');
+    if (!actor) throw new ForbiddenError('يلزم تسجيل الدخول');
 
     if (input.role === 'platform_admin' && actor.role !== 'platform_admin') {
-      throw new ForbiddenError('Only platform admin can create platform admins');
+      throw new ForbiddenError('إنشاء مدير منصة متاح لمدير المنصة فقط');
     }
 
     // For non-platform admins, companyId is required and must have USER_WRITE
@@ -61,7 +61,7 @@ export class UserAdminService {
     }
 
     const isAllowed = await this.rbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, input.companyId);
-    if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+    if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
     if (input.roleId && (!input.companyId || input.role === 'platform_admin')) {
       throw new ValidationError('لا يمكن تعيين دور شركة ديناميكي بدون تحديد شركة');
@@ -135,13 +135,13 @@ export class UserAdminService {
     actor: AuthenticatedRequest['user'],
     input: { userId: string; companyId: string; role: RoleName; roleId?: string | null }
   ): Promise<void> {
-    if (!actor) throw new ForbiddenError('Authentication required');
+    if (!actor) throw new ForbiddenError('يلزم تسجيل الدخول');
 
     const isAllowed = await this.rbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, input.companyId);
-    if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+    if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
     if (input.role === 'platform_admin') {
-      throw new ForbiddenError('Cannot assign platform_admin role via membership');
+      throw new ForbiddenError('لا يمكن منح دور مدير المنصة عبر عضوية الشركة');
     }
 
     await this.runWithTenant(input.companyId, async (tx) => {
@@ -176,11 +176,11 @@ export class UserAdminService {
     isActive: boolean,
     userId?: string
   ): Promise<boolean> {
-    if (!actor) throw new ForbiddenError('Authentication required');
+    if (!actor) throw new ForbiddenError('يلزم تسجيل الدخول');
     if (!companyId) throw new ValidationError('companyId is required');
 
     const isAllowed = await this.rbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, companyId);
-    if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+    if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
     const success = await this.runWithTenant(companyId, async (tx) => {
       // C3: Scoped update with companyId and optional userId to prevent IDOR
@@ -214,14 +214,14 @@ export class UserAdminService {
     isActive: boolean,
     companyId?: string
   ): Promise<boolean> {
-    if (!actor) throw new ForbiddenError('Authentication required');
+    if (!actor) throw new ForbiddenError('يلزم تسجيل الدخول');
 
     // Target protection check
     const target = await defaultUserRepository.findById(userId);
     if (!target) throw new NotFoundError('User not found');
 
     if (target.role === 'platform_admin' && actor.role !== 'platform_admin') {
-      throw new ForbiddenError('Only platform admin can modify platform admin users');
+      throw new ForbiddenError('تعديل مستخدمي مدير المنصة متاح لمدير المنصة فقط');
     }
 
     // Scope check: non-platform admin must provide companyId where they have USER_WRITE and target is a member
@@ -230,16 +230,16 @@ export class UserAdminService {
         throw new ValidationError('companyId is required for company admins to modify user active status');
       }
       const isAllowed = await defaultRbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, companyId);
-      if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+      if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
       const membership = await defaultMembershipStore.getMembership(userId, companyId);
       if (!membership || !membership.isActive) {
-        throw new ForbiddenError('Cannot modify user outside your company membership');
+        throw new ForbiddenError('لا يمكنك تعديل مستخدم خارج عضوية شركتك');
       }
     } else if (companyId) {
       // Platform admin optional check
       const isAllowed = await defaultRbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, companyId);
-      if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+      if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
     }
 
     const success = await defaultUserRepository.setUserActive(userId, isActive);
@@ -262,14 +262,14 @@ export class UserAdminService {
     newPasswordHash: string,
     companyId?: string
   ): Promise<boolean> {
-    if (!actor) throw new ForbiddenError('Authentication required');
+    if (!actor) throw new ForbiddenError('يلزم تسجيل الدخول');
 
     // Target protection check
     const target = await defaultUserRepository.findById(userId);
     if (!target) throw new NotFoundError('User not found');
 
     if (target.role === 'platform_admin' && actor.role !== 'platform_admin') {
-      throw new ForbiddenError('Only platform admin can reset platform admin password');
+      throw new ForbiddenError('إعادة تعيين كلمة مرور مدير المنصة متاحة لمدير المنصة فقط');
     }
 
     // Scope check: non-platform admin must provide companyId where they have USER_WRITE and target is a member
@@ -278,15 +278,15 @@ export class UserAdminService {
         throw new ValidationError('companyId is required for company admins to reset passwords');
       }
       const isAllowed = await defaultRbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, companyId);
-      if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+      if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
 
       const membership = await defaultMembershipStore.getMembership(userId, companyId);
       if (!membership || !membership.isActive) {
-        throw new ForbiddenError('Cannot reset password for user outside your company membership');
+        throw new ForbiddenError('لا يمكنك إعادة تعيين كلمة مرور مستخدم خارج عضوية شركتك');
       }
     } else if (companyId) {
       const isAllowed = await defaultRbacService.hasPermission(actor, PERMISSIONS.USER_WRITE, companyId);
-      if (!isAllowed) throw new ForbiddenError('Missing USER_WRITE permission');
+      if (!isAllowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية');
     }
 
     const success = await defaultUserRepository.updatePasswordHashById(userId, newPasswordHash);
