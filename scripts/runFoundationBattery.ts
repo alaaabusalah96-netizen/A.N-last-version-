@@ -378,6 +378,7 @@ const scripts = [
   'scripts/verifyApiErrorMessage1.ts',
   'scripts/verifyInternalErrorDiagnostics1.ts',
   'scripts/verifyGroupMembersForceRls1.ts',
+  'scripts/verifyFixedAssetBackfillPg1.ts',
 ];
 
 export interface BatteryItemReport {
