@@ -55,7 +55,7 @@ export function requirePermission(
       res.status(403).json({
         error: 'Forbidden',
         code: 'FORBIDDEN',
-        message: `Missing required permission: '${permission}'`,
+        message: 'ليس لديك صلاحية لتنفيذ هذه العملية',
       });
       return;
     }

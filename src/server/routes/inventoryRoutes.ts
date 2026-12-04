@@ -43,7 +43,7 @@ async function assertInventoryPermission(
 
   const allowed = await defaultRbacService.hasPermission(user!, permission, companyId);
   if (!allowed) {
-    throw new ForbiddenError(`Access denied: Missing required permission '${permission}' for this company`);
+    throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في هذه الشركة');
   }
 }
 
@@ -420,7 +420,7 @@ inventoryRoutes.get(
     const canMove = await defaultRbacService.hasPermission(user, PERMISSIONS.INVENTORY_MOVEMENT, companyId);
     const canAdjust = await defaultRbacService.hasPermission(user, PERMISSIONS.INVENTORY_VALUATION_ADJUST, companyId);
     if (!canMove && !canAdjust) {
-      throw new ForbiddenError(`Access denied: Missing required permission '${PERMISSIONS.INVENTORY_MOVEMENT}' for this company`);
+      throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في هذه الشركة');
     }
     const existing = await defaultStockDocumentService.readJob(companyId, req.params.jobId);
     const allowedForType = existing ? (existing.docType === 'adjustment' ? canAdjust : canMove) : false;

@@ -27,7 +27,7 @@ async function assertValuationPermission(
 
   const allowed = await defaultRbacService.hasPermission(user!, permission, companyId);
   if (!allowed) {
-    throw new ForbiddenError(`Access denied: Missing required permission '${permission}' for this company`);
+    throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في هذه الشركة');
   }
 }
 

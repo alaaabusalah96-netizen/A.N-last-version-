@@ -20,7 +20,7 @@ async function assertFleetPermission(user: AuthenticatedRequest['user'], permiss
   const company = await defaultCompanyStore.getById(companyId);
   if (!company) throw new NotFoundError('Company not found');
   const allowed = await defaultRbacService.hasPermission(user!, permission, companyId);
-  if (!allowed) throw new ForbiddenError(`Access denied: Missing required permission '${permission}' for this company`);
+  if (!allowed) throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في هذه الشركة');
 }
 const cid = (req: AuthenticatedRequest) => (req.body?.companyId as string) || (req.query.companyId as string) || '';
 

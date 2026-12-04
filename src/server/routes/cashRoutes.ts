@@ -35,7 +35,7 @@ async function assertCashPermission(
   }
   const allowed = await defaultRbacService.hasPermission(user!, permission, companyId);
   if (!allowed) {
-    throw new ForbiddenError(`Access denied: Missing required permission '${permission}' for this company`);
+    throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في هذه الشركة');
   }
 }
 
@@ -626,7 +626,7 @@ cashRoutes.post(
       ? true
       : await defaultRbacService.hasPermission(user, PERMISSIONS.CUSTODY_REQUEST, companyId);
     if (!canRequest && !canApprove) {
-      throw new ForbiddenError(`Access denied: Missing required permission '${PERMISSIONS.CUSTODY_REQUEST}' for this company`);
+      throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في هذه الشركة');
     }
     await assertCustodyUnitAccess(user, companyId, id, 'write');
     const custody = await defaultCustodyService.cancelCustody(

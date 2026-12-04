@@ -29,7 +29,7 @@ export function requireCompanyAccess(
 
     const allowed = await rbacService.hasPermission(req.user, permission, companyId);
     if (!allowed) {
-      throw new ForbiddenError(`Missing required permission '${permission}' for the requested company`);
+      throw new ForbiddenError('ليس لديك صلاحية لتنفيذ هذه العملية في الشركة المطلوبة');
     }
 
     (req as any).companyId = companyId;

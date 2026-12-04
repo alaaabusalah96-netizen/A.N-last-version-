@@ -186,7 +186,7 @@ export class ApprovalService {
         throw new ForbiddenError('لا يجوز لنفس الشخص أن يقرر أكثر من خطوة في الطلب نفسه');
       }
       if (!(await checkPermission(req.nextStep.permission))) {
-        throw new ForbiddenError(`Access denied: Missing required permission '${req.nextStep.permission}' for this approval step`);
+        throw new ForbiddenError('ليس لديك صلاحية لتنفيذ خطوة الاعتماد هذه');
       }
       await tx.query(
         `INSERT INTO approval_decisions (company_id, request_id, step_no, decision, decided_by, reason)
