@@ -1,5 +1,5 @@
 import { formatDate } from '../../lib/displayDate.js';
-import { parseNumericInput } from '../../lib/numberInput.js';
+import { parseNumericInput, normalizeNumericInput } from '../../lib/numberInput.js';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { BranchSelect } from '../ui/BranchSelect.js';
 import {
@@ -217,14 +217,12 @@ const PaymentLineRow = React.memo(function PaymentLineRow({
         ))}
       </select>
       <input
-        type="number"
-        step="0.01"
-        min="0.01"
+        type="text" inputMode="decimal"
         required
         name={`payAmount-${idx}`}
         placeholder="0.00"
         value={ln.amount}
-        onChange={(e) => onAmount(idx, e.target.value)}
+        onChange={(e) => onAmount(idx, normalizeNumericInput(e.target.value))}
         className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500 font-mono tabular-nums"
       />
       <button
@@ -290,7 +288,27 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
     itemNameAr: string;
     itemUom: string;
     grnNo: string;
+    /** 135: VAT on the purchase line. The rate comes from a company tax code, never from a constant. */
+    taxRate: number;
+    taxCodeId: string;
   }[]>([]);
+
+  // 135: company tax codes for the purchase line (14% general, 5% table services, 0% export/exempt).
+  const [purchTaxCodes, setPurchTaxCodes] = useState<Array<{ id: string; code: string; nameAr: string; rate: number; isActive: boolean }>>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      if (!selectedCompanyId) return;
+      try {
+        const r = await apiFetch(`/api/sales/tax-codes?companyId=${selectedCompanyId}`);
+        if (r.ok && !cancelled) {
+          setPurchTaxCodes(((await r.json()).taxCodes || []).filter((t: any) => t.isActive));
+        }
+      } catch { /* a line without a code stays at 0% and the server refuses tax without a code */ }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [selectedCompanyId]);
 
   // 3-Way Match & Policy state
   const [matchPolicy, setMatchPolicy] = useState<any>(null);
@@ -470,6 +488,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           invoiceId: returnInvoiceId || undefined,
           reason: returnReason || undefined,
           memo: returnMemo || undefined,
+          // 135: the return's VAT rate is read on the server from the invoice line that billed this
+          // receipt line - never typed here.
           lines: validLines.map((l) => ({
             grnLineId: l.grnLineId,
             qty: l.qty,
@@ -719,6 +739,8 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
             itemNameAr: l.itemNameAr,
             itemUom: l.itemUom,
             grnNo: l.grnNo || '',
+            taxRate: 0,
+            taxCodeId: '',
           }))
         );
       }
@@ -750,10 +772,13 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
           invoiceDate: invDate || undefined,
           dueDate: invDueDate || undefined,
           memo: invMemo || undefined,
+          // 135: VAT per line, from the company tax code picked on the line.
           lines: validLines.map((l) => ({
             grnLineId: l.grnLineId,
             qty: l.qty,
             unitCost: l.unitCost,
+            taxRate: l.taxRate,
+            taxCodeId: l.taxCodeId || undefined,
           })),
         }),
       });
@@ -2532,29 +2557,25 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     </select>
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required
                       placeholder="الكمية"
                       value={line.qty}
                       onChange={(e) => {
                         const newLines = [...poLines];
-                        newLines[idx].qty = e.target.value;
+                        newLines[idx].qty = normalizeNumericInput(e.target.value);
                         setPoLines(newLines);
                       }}
                       className="w-24 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
                     />
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0"
+                      type="text" inputMode="decimal"
                       placeholder="التكلفة (اختياري)"
                       value={line.unitCost}
                       onChange={(e) => {
                         const newLines = [...poLines];
-                        newLines[idx].unitCost = e.target.value;
+                        newLines[idx].unitCost = normalizeNumericInput(e.target.value);
                         setPoLines(newLines);
                       }}
                       className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
@@ -2709,24 +2730,20 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     </select>
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required
                       placeholder="الكمية"
                       value={line.qty}
                       onChange={(e) => {
                         const newLines = [...grnLines];
-                        newLines[idx].qty = e.target.value;
+                        newLines[idx].qty = normalizeNumericInput(e.target.value);
                         setGrnLines(newLines);
                       }}
                       className="w-24 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none"
                     />
 
                     <input
-                      type="number"
-                      step="0.0001"
-                      min="0.0001"
+                      type="text" inputMode="decimal"
                       required={!grnPoId}
                       disabled={Boolean(grnPoId)}
                       placeholder={grnPoId ? 'من أمر الشراء' : 'تكلفة الوحدة *'}
@@ -2734,7 +2751,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       value={line.unitCost}
                       onChange={(e) => {
                         const newLines = [...grnLines];
-                        newLines[idx].unitCost = e.target.value;
+                        newLines[idx].unitCost = normalizeNumericInput(e.target.value);
                         setGrnLines(newLines);
                       }}
                       className="w-28 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white font-mono tabular-nums focus:outline-none disabled:opacity-60"
@@ -2867,7 +2884,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                       ))}
                       <button type="button" data-testid="invoice-select-none" onClick={() => setSelectedOutstandingLines(selectedOutstandingLines.map((l) => ({ ...l, qty: 0 })))} className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">مسح التحديد</button>
                       <span className="text-slate-300 font-semibold" data-testid="invoice-select-counter">
-                        تم تحديد {selectedOutstandingLines.filter((l) => l.qty > 0).length} من {selectedOutstandingLines.length} بند، إجمالي {selectedOutstandingLines.reduce((t, l) => t + (l.qty > 0 ? l.qty * l.unitCost : 0), 0).toFixed(2)}
+                        تم تحديد {selectedOutstandingLines.filter((l) => l.qty > 0).length} من {selectedOutstandingLines.length} بند، صافي {selectedOutstandingLines.reduce((t, l) => t + (l.qty > 0 ? l.qty * l.unitCost : 0), 0).toFixed(2)}، ضريبة {selectedOutstandingLines.reduce((t, l) => t + (l.qty > 0 ? Math.round(l.qty * l.unitCost * l.taxRate) / 100 : 0), 0).toFixed(2)}، إجمالي {selectedOutstandingLines.reduce((t, l) => t + (l.qty > 0 ? l.qty * l.unitCost + Math.round(l.qty * l.unitCost * l.taxRate) / 100 : 0), 0).toFixed(2)}
                       </span>
                     </div>
                     {selectedOutstandingLines.map((line, idx) => (
@@ -2881,6 +2898,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                           <input
                             type="text"
                             inputMode="decimal"
+                            data-testid="invoice-line-qty"
                             value={line.qty}
                             onChange={(e) => {
                               const val = parseNumericInput(e.target.value);
@@ -2907,6 +2925,33 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                             }}
                             className="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white font-mono tabular-nums focus:outline-none"
                           />
+                        </div>
+                        <div className="w-32">
+                          <label className="block text-[10px] text-slate-400 mb-0.5">رمز الضريبة</label>
+                          <select
+                            data-testid="invoice-line-tax-code"
+                            value={line.taxCodeId}
+                            onChange={(e) => {
+                              const codeId = e.target.value;
+                              const code = purchTaxCodes.find((t) => t.id === codeId);
+                              const updated = [...selectedOutstandingLines];
+                              updated[idx].taxCodeId = codeId;
+                              updated[idx].taxRate = code ? Number(code.rate) : 0;
+                              setSelectedOutstandingLines(updated);
+                            }}
+                            className="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none"
+                          >
+                            <option value="">بدون ضريبة (0%)</option>
+                            {purchTaxCodes.map((t) => (
+                              <option key={t.id} value={t.id}>{t.code} - {t.nameAr} ({t.rate}%)</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="w-24 text-left">
+                          <div className="text-[10px] text-slate-400 mb-0.5">الضريبة</div>
+                          <div className="text-xs text-white font-mono tabular-nums" data-testid="invoice-line-tax">
+                            {(Math.round(line.qty * line.unitCost * line.taxRate) / 100).toFixed(2)}
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -3130,10 +3175,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                     <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {maxAmt.toFixed(2)}) *</label>
                     <input
                       required
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      max={maxAmt}
+                      type="text" inputMode="decimal"
                       value={creditApply.amount}
                       onChange={(e) => setCreditApply({ ...creditApply, amount: e.target.value })}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
@@ -3327,10 +3369,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ (حتى {Number(creditRefund.source.supplierCreditAmount).toFixed(2)}) *</label>
                 <input
                   required
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max={Number(creditRefund.source.supplierCreditAmount)}
+                  type="text" inputMode="decimal"
                   value={creditRefund.amount}
                   onChange={(e) => setCreditRefund({ ...creditRefund, amount: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
@@ -3390,9 +3429,7 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
                 <label className="block text-xs font-semibold text-slate-300 mb-1">المبلغ *</label>
                 <input
                   required
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text" inputMode="decimal"
                   value={creditNote.amount}
                   onChange={(e) => setCreditNote({ ...creditNote, amount: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white font-mono"
