@@ -2446,7 +2446,21 @@ export class InventoryValuationService {
         ORDER BY l.line_no, l.id`,
       [companyId, invoiceId]
     );
-    const out: Array<{ lineId: string; lineAmountUnits: bigint; invoicedQtyUnits: bigint; remainingQtyUnits: bigint }> = [];
+    // 6: the quantity still on hand belongs to the item, not to the line. Two invoice lines of the same
+    // item in the same warehouse used to read the balance separately and each claim the whole of it
+    // (8 + 8 = 16 on hand when only 10 exist), which pushed the whole credit note into inventory and
+    // left cost of sales untouched. Read the capacity once per group and share it across that group's
+    // lines, capped by what each line actually invoiced.
+    interface SplitRecord {
+      lineId: string;
+      lineAmountUnits: bigint;
+      invoicedQtyUnits: bigint;
+      remainingQtyUnits: bigint;
+      groupKey: string;
+    }
+    const records: SplitRecord[] = [];
+    const capacityByGroup = new Map<string, bigint>();
+
     for (const row of res.rows) {
       const invoicedQtyUnits = parseExactUnits(row.qty, QTY_SCALE, 'qty');
       const unitCostUnits = parseExactUnits(row.unitCost, COST_SCALE, 'unitCost');
@@ -2456,26 +2470,68 @@ export class InventoryValuationService {
         MONEY_SCALE
       );
       const { method } = await this.getItemCostingMethod(companyId, row.itemId, tx);
-      let remainingQtyUnits = 0n;
+      let groupKey: string;
       if (method === 'FIFO') {
-        const layers = await this.valuationRepo.findLayersByOriginLineForUpdate(
-          companyId,
-          row.grnId,
-          row.grnLineId,
-          tx
-        );
-        for (const layer of layers) {
-          if (layer.isExhausted) continue;
-          remainingQtyUnits += parseExactUnits(layer.remainingQty, QTY_SCALE, 'remQty');
+        // The layers belong to the receipt line, so lines pointing at the same receipt line share them.
+        groupKey = `fifo:${row.grnId}:${row.grnLineId}`;
+        if (!capacityByGroup.has(groupKey)) {
+          const layers = await this.valuationRepo.findLayersByOriginLineForUpdate(
+            companyId,
+            row.grnId,
+            row.grnLineId,
+            tx
+          );
+          let capacityUnits = 0n;
+          for (const layer of layers) {
+            if (layer.isExhausted) continue;
+            capacityUnits += parseExactUnits(layer.remainingQty, QTY_SCALE, 'remQty');
+          }
+          capacityByGroup.set(groupKey, capacityUnits);
         }
       } else {
-        const balance = await this.valuationRepo.getValuationBalance(companyId, row.warehouseId, row.itemId, tx);
-        const onHandUnits = balance ? parseExactUnits(balance.quantity, QTY_SCALE, 'onHand') : 0n;
-        remainingQtyUnits = onHandUnits < invoicedQtyUnits ? onHandUnits : invoicedQtyUnits;
+        // A pooled method has one balance per item and warehouse: read it once for every line of that pair.
+        groupKey = `pooled:${row.warehouseId}:${row.itemId}`;
+        if (!capacityByGroup.has(groupKey)) {
+          const balance = await this.valuationRepo.getValuationBalance(companyId, row.warehouseId, row.itemId, tx);
+          capacityByGroup.set(groupKey, balance ? parseExactUnits(balance.quantity, QTY_SCALE, 'onHand') : 0n);
+        }
       }
-      out.push({ lineId: row.lineId, lineAmountUnits, invoicedQtyUnits, remainingQtyUnits });
+      records.push({ lineId: row.lineId, lineAmountUnits, invoicedQtyUnits, remainingQtyUnits: 0n, groupKey });
     }
-    return out;
+
+    const groups = new Map<string, SplitRecord[]>();
+    for (const record of records) {
+      const group = groups.get(record.groupKey);
+      if (group) group.push(record);
+      else groups.set(record.groupKey, [record]);
+    }
+
+    for (const [groupKey, group] of groups) {
+      const capacityUnits = capacityByGroup.get(groupKey) ?? 0n;
+      let totalInvoicedUnits = 0n;
+      for (const record of group) totalInvoicedUnits += record.invoicedQtyUnits;
+      if (capacityUnits >= totalInvoicedUnits) {
+        for (const record of group) record.remainingQtyUnits = record.invoicedQtyUnits;
+        continue;
+      }
+      // Not enough on hand for the whole group: share what is there in proportion to the invoiced
+      // quantity, so the group's remaining quantities always add back to the balance exactly.
+      const shares = allocateProportionalUnits(
+        capacityUnits,
+        group.map((record) => record.invoicedQtyUnits)
+      );
+      group.forEach((record, index) => {
+        const share = shares[index];
+        record.remainingQtyUnits = share > record.invoicedQtyUnits ? record.invoicedQtyUnits : share;
+      });
+    }
+
+    return records.map(({ lineId, lineAmountUnits, invoicedQtyUnits, remainingQtyUnits }) => ({
+      lineId,
+      lineAmountUnits,
+      invoicedQtyUnits,
+      remainingQtyUnits,
+    }));
   }
 
   /**
