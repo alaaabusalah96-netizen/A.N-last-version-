@@ -27,6 +27,7 @@ import { apiFetch } from '../../lib/apiClient.js';
 import { docNo } from '../../lib/docNo.js';
 import { AdjustmentNotesPanel } from '../adjustments/AdjustmentNotesPanel.js';
 import { useConfirm } from '../ui/useConfirm.js';
+import { fetchOkWithOneRetry, countFailedLoads, failedLoadMessage } from './loadRetry.js';
 import { resolveCompanySelection, readStoredCompanyId, isCompanyConfirmed, writeStoredCompanyId } from '../../lib/companySelection.js';
 import { PriceVarianceExceptionPanel } from './PriceVarianceExceptionPanel.js';
 import {
@@ -964,26 +965,29 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
     try {
       const reqInit: RequestInit = { signal: abortController.signal };
       const requests: Promise<Response>[] = [
-        apiFetch(`/api/purchasing/suppliers?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/grn?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/supplier-invoices?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/inventory/warehouses?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/inventory/items?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/three-way-match/policy?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/returns?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/ap/open-items?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/supplier-payments?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/cash/registers?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/ap/credit-refunds?companyId=${targetCompanyId}`, reqInit),
-        apiFetch(`/api/purchasing/ap/credit-notes?companyId=${targetCompanyId}`, reqInit),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/suppliers?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/grn?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/supplier-invoices?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/inventory/warehouses?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/inventory/items?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/three-way-match/policy?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/returns?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/ap/open-items?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/supplier-payments?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/cash/registers?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/ap/credit-refunds?companyId=${targetCompanyId}`, reqInit)),
+        fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/ap/credit-notes?companyId=${targetCompanyId}`, reqInit)),
       ];
 
       if (canReadPo) {
-        requests.push(apiFetch(`/api/purchasing/purchase-orders?companyId=${targetCompanyId}`, reqInit));
+        requests.push(fetchOkWithOneRetry(() => apiFetch(`/api/purchasing/purchase-orders?companyId=${targetCompanyId}`, reqInit)));
       }
 
       const results = await Promise.all(requests);
       if (!isCurrentLoad()) return;
+      // A list that failed twice must not look like an empty list: say so instead of showing zeros.
+      const failedLoads = countFailedLoads(results);
+      if (failedLoads > 0) setError(failedLoadMessage(failedLoads, results.length));
 
       const [
         suppJson,
@@ -1419,6 +1423,13 @@ export function PurchasingWorkspace({ userRole }: PurchasingWorkspaceProps) {
         <div ref={pageAlertRef} className="p-4 bg-emerald-950/40 border border-emerald-800/60 rounded-xl text-emerald-300 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
           <span>{success}</span>
+        </div>
+      )}
+
+      {authMeLoaded && !selectedCompanyId && (
+        <div role="status" data-testid="purchasing-choose-company" className="p-4 bg-amber-950/30 border border-amber-800/50 rounded-xl text-amber-200 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+          <span>اختر شركة من القائمة أعلاه لعرض بيانات المشتريات. الأرقام الظاهرة صفر لأنه لم تُحدَّد شركة بعد.</span>
         </div>
       )}
 
