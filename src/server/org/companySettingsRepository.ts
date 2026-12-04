@@ -32,6 +32,8 @@ export class CompanySettingsRepository {
           cogs_account_id as "cogsAccountId",
           operating_expense_account_id as "operatingExpenseAccountId",
           sales_returns_account_id as "salesReturnsAccountId",
+          accounts_receivable_account_id as "accountsReceivableAccountId",
+          sales_revenue_account_id as "salesRevenueAccountId",
           updated_at as "updatedAt",
           updated_by as "updatedBy"
         FROM company_settings
@@ -65,6 +67,7 @@ export class CompanySettingsRepository {
           vat_enabled, default_vat_rate, prices_include_vat, vat_input_recoverable, vat_rounding_mode,
           vat_payable_account_id, vat_input_account_id, cogs_account_id, sales_returns_account_id,
           operating_expense_account_id,
+          accounts_receivable_account_id, sales_revenue_account_id,
           updated_at, 
           updated_by
         )
@@ -85,6 +88,7 @@ export class CompanySettingsRepository {
           COALESCE($21, TRUE),
           COALESCE($22::boolean, FALSE), COALESCE($23::numeric, 0), COALESCE($24::boolean, FALSE), COALESCE($25::boolean, TRUE), COALESCE($26::text, 'line'),
           $28::uuid, $30::uuid, $32::uuid, $34::uuid, $35::uuid,
+          $38::uuid, $40::uuid,
           NOW(), 
           $8
         )
@@ -112,6 +116,8 @@ export class CompanySettingsRepository {
           cogs_account_id = CASE WHEN $31::boolean THEN EXCLUDED.cogs_account_id ELSE company_settings.cogs_account_id END,
           sales_returns_account_id = CASE WHEN $33::boolean THEN EXCLUDED.sales_returns_account_id ELSE company_settings.sales_returns_account_id END,
           operating_expense_account_id = CASE WHEN $36::boolean THEN EXCLUDED.operating_expense_account_id ELSE company_settings.operating_expense_account_id END,
+          accounts_receivable_account_id = CASE WHEN $37::boolean THEN EXCLUDED.accounts_receivable_account_id ELSE company_settings.accounts_receivable_account_id END,
+          sales_revenue_account_id = CASE WHEN $39::boolean THEN EXCLUDED.sales_revenue_account_id ELSE company_settings.sales_revenue_account_id END,
           updated_at = NOW(),
           updated_by = EXCLUDED.updated_by
         RETURNING 
@@ -139,6 +145,8 @@ export class CompanySettingsRepository {
           cogs_account_id as "cogsAccountId",
           operating_expense_account_id as "operatingExpenseAccountId",
           sales_returns_account_id as "salesReturnsAccountId",
+          accounts_receivable_account_id as "accountsReceivableAccountId",
+          sales_revenue_account_id as "salesRevenueAccountId",
           updated_at as "updatedAt",
           updated_by as "updatedBy";
       `;
@@ -180,6 +188,10 @@ export class CompanySettingsRepository {
         input.salesReturnsAccountId === undefined ? null : input.salesReturnsAccountId,
         input.operatingExpenseAccountId === undefined ? null : input.operatingExpenseAccountId,
         input.operatingExpenseAccountId !== undefined,
+        input.accountsReceivableAccountId !== undefined,
+        input.accountsReceivableAccountId === undefined ? null : input.accountsReceivableAccountId,
+        input.salesRevenueAccountId !== undefined,
+        input.salesRevenueAccountId === undefined ? null : input.salesRevenueAccountId,
       ]);
 
       return res.rows[0];

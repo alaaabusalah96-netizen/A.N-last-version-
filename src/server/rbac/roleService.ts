@@ -59,11 +59,12 @@ export class RoleService {
           );
         }
         const existingPerms = await this.repo.listPermissions(role.id, tx);
-        if (existingPerms.length === 0) {
-          const defaultPerms = ROLE_PERMISSIONS[sysRole.code] || [];
-          if (defaultPerms.length > 0) {
-            await this.repo.replacePermissions(role.id, defaultPerms, tx);
-          }
+        const defaultPerms = ROLE_PERMISSIONS[sysRole.code] || [];
+        const have = new Set(existingPerms);
+        const missing = defaultPerms.filter((p) => !have.has(p));
+        if (missing.length > 0) {
+          // additive top-up: never removes a permission, so partially stale system roles get the defaults added since
+          await this.repo.replacePermissions(role.id, [...existingPerms, ...missing], tx);
         }
       }
     };
@@ -81,7 +82,10 @@ export class RoleService {
       existing.length === 0 ||
       SYSTEM_ROLE_LABELS.some((sys) => {
         const found = existing.find((r) => r.code === sys.code);
-        return !found || (found.permissions !== undefined && found.permissions.length === 0);
+        if (!found) return true;
+        if (found.permissions === undefined) return false;
+        const have = new Set(found.permissions);
+        return (ROLE_PERMISSIONS[sys.code] || []).some((p) => !have.has(p));
       });
 
     if (needsBootstrap) {

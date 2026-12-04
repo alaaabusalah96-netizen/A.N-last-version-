@@ -23,6 +23,8 @@ export interface CompanySettings {
   cogsAccountId?: string | null;
   operatingExpenseAccountId?: string | null;
   salesReturnsAccountId?: string | null;
+  accountsReceivableAccountId?: string | null;
+  salesRevenueAccountId?: string | null;
   updatedAt: string;
   updatedBy?: string | null;
 }
@@ -51,4 +53,6 @@ export interface UpsertCompanySettingsInput {
   cogsAccountId?: string | null;
   operatingExpenseAccountId?: string | null;
   salesReturnsAccountId?: string | null;
+  accountsReceivableAccountId?: string | null;
+  salesRevenueAccountId?: string | null;
 }

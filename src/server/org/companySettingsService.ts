@@ -106,13 +106,15 @@ export class CompanySettingsService {
       // Validate accounts belong to company (only if string ID is provided, allow null to skip)
       // Inventory, purchases clearing and payables: must exist, be active, postable and of the right type.
       // (Header accounts such as 1300 / 2200 can never be posted to, so saving them would break posting later.)
-      const strictRules: Array<{ key: 'inventoryAccountId' | 'purchasesClearingAccountId' | 'accountsPayableAccountId' | 'cogsAccountId' | 'salesReturnsAccountId' | 'operatingExpenseAccountId'; label: string; types: string[] }> = [
+      const strictRules: Array<{ key: 'inventoryAccountId' | 'purchasesClearingAccountId' | 'accountsPayableAccountId' | 'cogsAccountId' | 'salesReturnsAccountId' | 'operatingExpenseAccountId' | 'accountsReceivableAccountId' | 'salesRevenueAccountId'; label: string; types: string[] }> = [
         { key: 'inventoryAccountId', label: 'حساب المخزون', types: ['asset'] },
         { key: 'purchasesClearingAccountId', label: 'حساب بضاعة مستلمة غير مفوترة (المشتريات المعلّقة)', types: ['liability'] },
         { key: 'accountsPayableAccountId', label: 'حساب الدائنين (الموردون)', types: ['liability'] },
         { key: 'cogsAccountId', label: 'حساب تكلفة البضاعة المباعة', types: ['expense'] },
         { key: 'salesReturnsAccountId', label: 'حساب مردودات ومسموحات المبيعات', types: ['revenue'] },
         { key: 'operatingExpenseAccountId', label: 'حساب المصروف التشغيلي (استهلاك المخزون بدون أمر شراء)', types: ['expense'] },
+        { key: 'accountsReceivableAccountId', label: 'حساب العملاء (الذمم المدينة)', types: ['asset'] },
+        { key: 'salesRevenueAccountId', label: 'حساب إيراد المبيعات', types: ['revenue'] },
       ];
       for (const rule of strictRules) {
         const id = input[rule.key];
@@ -152,6 +154,7 @@ export class CompanySettingsService {
         if (!account) throw new ValidationError('حساب تسويات المخزون غير موجود في دليل الحسابات');
         if (!account.isActive) throw new ValidationError('حساب تسويات المخزون غير نشط');
         if (!account.isPostable) throw new ValidationError('حساب تسويات المخزون يجب أن يكون حساباً فرعياً قابلاً للترحيل');
+        if (!['expense', 'revenue', 'asset', 'equity'].includes(account.accountType)) throw new ValidationError(`حساب تسويات المخزون لا يصلح من نوع ${account.accountType}`);
       }
 
       if (typeof input.openingBalanceEquityAccountId === 'string' && input.openingBalanceEquityAccountId.trim() !== '') {
@@ -159,6 +162,7 @@ export class CompanySettingsService {
         if (!account) throw new ValidationError('حساب رصيد أول المدة غير موجود في دليل الحسابات');
         if (!account.isActive) throw new ValidationError('حساب رصيد أول المدة غير نشط');
         if (!account.isPostable) throw new ValidationError('حساب رصيد أول المدة يجب أن يكون حساباً فرعياً قابلاً للترحيل');
+        if (!['equity', 'liability', 'asset'].includes(account.accountType)) throw new ValidationError(`حساب رصيد أول المدة لا يصلح من نوع ${account.accountType}`);
       }
 
       const settings = await this.repo.upsert(companyId, input, actorId, tx);

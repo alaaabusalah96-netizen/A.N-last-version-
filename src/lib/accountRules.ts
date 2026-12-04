@@ -63,6 +63,18 @@ const DEFAULT_FIELD_RULES: Record<string, AccountRoleFieldRule> = {
     allowedTypes: ['revenue'],
     requirePostable: true,
   },
+  accounts_receivable_account_id: {
+    field: 'accounts_receivable_account_id',
+    labelAr: 'حساب العملاء (الذمم المدينة)',
+    allowedTypes: ['asset'],
+    requirePostable: true,
+  },
+  sales_revenue_account_id: {
+    field: 'sales_revenue_account_id',
+    labelAr: 'حساب إيراد المبيعات',
+    allowedTypes: ['revenue'],
+    requirePostable: true,
+  },
   operating_expense_account_id: {
     field: 'operating_expense_account_id',
     labelAr: 'حساب المصروف التشغيلي',
