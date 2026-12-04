@@ -37,13 +37,13 @@
 -- group_transfers -------------------------------------------------------------------------------
 DROP POLICY IF EXISTS group_transfers_tenant_isolation ON group_transfers;
 
-CREATE POLICY gt_select_tenant ON group_transfers TO an_app FOR SELECT
+CREATE POLICY gt_select_tenant ON group_transfers FOR SELECT TO an_app
   USING (
     from_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
     OR to_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
   );
 
-CREATE POLICY gt_update_tenant ON group_transfers TO an_app FOR UPDATE
+CREATE POLICY gt_update_tenant ON group_transfers FOR UPDATE TO an_app
   USING (
     from_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
     OR to_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
@@ -53,12 +53,12 @@ CREATE POLICY gt_update_tenant ON group_transfers TO an_app FOR UPDATE
     OR to_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
   );
 
-CREATE POLICY gt_insert_sender ON group_transfers TO an_app FOR INSERT
+CREATE POLICY gt_insert_sender ON group_transfers FOR INSERT TO an_app
   WITH CHECK (
     from_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
   );
 
-CREATE POLICY gt_delete_sender ON group_transfers TO an_app FOR DELETE
+CREATE POLICY gt_delete_sender ON group_transfers FOR DELETE TO an_app
   USING (
     from_company_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid
   );
@@ -68,7 +68,7 @@ ALTER TABLE group_transfers FORCE ROW LEVEL SECURITY;
 -- group_transfer_lines: the same rule, inherited from the parent transfer -----------------------
 DROP POLICY IF EXISTS group_transfer_lines_tenant_isolation ON group_transfer_lines;
 
-CREATE POLICY gtl_select_tenant ON group_transfer_lines TO an_app FOR SELECT
+CREATE POLICY gtl_select_tenant ON group_transfer_lines FOR SELECT TO an_app
   USING (
     EXISTS (
       SELECT 1 FROM group_transfers t
@@ -78,7 +78,7 @@ CREATE POLICY gtl_select_tenant ON group_transfer_lines TO an_app FOR SELECT
     )
   );
 
-CREATE POLICY gtl_update_tenant ON group_transfer_lines TO an_app FOR UPDATE
+CREATE POLICY gtl_update_tenant ON group_transfer_lines FOR UPDATE TO an_app
   USING (
     EXISTS (
       SELECT 1 FROM group_transfers t
@@ -96,7 +96,7 @@ CREATE POLICY gtl_update_tenant ON group_transfer_lines TO an_app FOR UPDATE
     )
   );
 
-CREATE POLICY gtl_insert_sender ON group_transfer_lines TO an_app FOR INSERT
+CREATE POLICY gtl_insert_sender ON group_transfer_lines FOR INSERT TO an_app
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM group_transfers t
@@ -105,7 +105,7 @@ CREATE POLICY gtl_insert_sender ON group_transfer_lines TO an_app FOR INSERT
     )
   );
 
-CREATE POLICY gtl_delete_sender ON group_transfer_lines TO an_app FOR DELETE
+CREATE POLICY gtl_delete_sender ON group_transfer_lines FOR DELETE TO an_app
   USING (
     EXISTS (
       SELECT 1 FROM group_transfers t
