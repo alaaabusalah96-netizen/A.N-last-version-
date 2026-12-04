@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -62,8 +62,8 @@ async function run() {
     const compA = await companyRepo.create({ code: `FCA-${unique}`.slice(0, 20), nameAr: `شركة عهدة أسطول أ ${unique}`, createdBy: holder.id });
     const compB = await companyRepo.create({ code: `FCB-${unique}`.slice(0, 20), nameAr: `شركة عهدة أسطول ب ${unique}`, createdBy: userB.id });
     companyIds.push(compA.id, compB.id);
-    for (const u of [holder, approver, other]) await defaultMembershipStore.addMember(u.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(userB.id, compB.id, 'company_admin', true);
+    for (const u of [holder, approver, other]) await addTestMembership(defaultMembershipStore, u.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, userB.id, compB.id, 'company_admin', true);
     const { accounts } = await accountService.seedDefaultCoa(compA.id);
     await accountService.seedDefaultCoa(compB.id);
     const headerAsset = accounts.find((a) => a.code === '1000')!;

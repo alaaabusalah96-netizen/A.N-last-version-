@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -68,9 +68,9 @@ async function run() {
     const compA = await companyRepo.create({ code: `FLA-${unique}`.slice(0, 20), nameAr: `شركة أسطول أ ${unique}`, createdBy: admin.id });
     const compB = await companyRepo.create({ code: `FLB-${unique}`.slice(0, 20), nameAr: `شركة أسطول ب ${unique}`, createdBy: outsider.id });
     companyIds.push(compA.id, compB.id);
-    await defaultMembershipStore.addMember(admin.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(member.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(outsider.id, compB.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, admin.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, member.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, outsider.id, compB.id, 'company_admin', true);
     const unitA = await defaultOrgUnitService.createUnit(compA.id, { code: 'HQ', nameAr: 'المركز', unitType: 'branch' } as any, admin.id);
     const unitB = await defaultOrgUnitService.createUnit(compB.id, { code: 'HQ', nameAr: 'مركز ب', unitType: 'branch' } as any, outsider.id);
 

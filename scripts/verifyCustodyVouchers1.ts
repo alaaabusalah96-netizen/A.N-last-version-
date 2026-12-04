@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -80,9 +80,9 @@ async function run() {
     const compA = await companyRepo.create({ code: `CVA-${unique}`.slice(0, 20), nameAr: `شركة حوافظ أ ${unique}`, createdBy: requester.id });
     const compB = await companyRepo.create({ code: `CVB-${unique}`.slice(0, 20), nameAr: `شركة حوافظ ب ${unique}`, createdBy: userB.id });
     companyIds.push(compA.id, compB.id);
-    await defaultMembershipStore.addMember(requester.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(approver.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(userB.id, compB.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, requester.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, approver.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, userB.id, compB.id, 'company_admin', true);
 
     const { accounts } = await accountService.seedDefaultCoa(compA.id);
     await accountService.seedDefaultCoa(compB.id);

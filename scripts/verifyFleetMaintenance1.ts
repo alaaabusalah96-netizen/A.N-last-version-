@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -55,8 +55,8 @@ async function run() {
     const compA = await companyRepo.create({ code: `FMA-${unique}`.slice(0, 20), nameAr: `شركة صيانة أ ${unique}`, createdBy: office.id });
     const compB = await companyRepo.create({ code: `FMB-${unique}`.slice(0, 20), nameAr: `شركة صيانة ب ${unique}`, createdBy: userB.id });
     companyIds.push(compA.id, compB.id);
-    await defaultMembershipStore.addMember(office.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(userB.id, compB.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, office.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, userB.id, compB.id, 'company_admin', true);
     const V1 = await defaultFleetService.createVehicle(compA.id, { code: 'V-1', plateNo: 'M 111', odometerKm: 59800 } as any, office.id);
     const V2 = await defaultFleetService.createVehicle(compA.id, { code: 'V-2', plateNo: 'M 222' }, office.id);
     const r1 = await M.create(compA.id, V1.id, { kind: 'service', performedOn: '2020-01-10', odometerKm: 50000, cost: 900, nextDueKm: 60000 }, office.id);

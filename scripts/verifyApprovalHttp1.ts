@@ -1,6 +1,6 @@
 import { Server } from 'http';
 import pg from 'pg';
-import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
@@ -100,10 +100,10 @@ async function run() {
     const compA = await companyRepo.create({ code: `APA-${unique}`.slice(0, 20), nameAr: `شركة موافقات أ ${unique}`, createdBy: admin.id });
     const compB = await companyRepo.create({ code: `APB-${unique}`.slice(0, 20), nameAr: `شركة موافقات ب ${unique}`, createdBy: outsider.id });
     companyIds.push(compA.id, compB.id);
-    await defaultMembershipStore.addMember(admin.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(admin2.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(emp.id, compA.id, 'company_user', true);
-    await defaultMembershipStore.addMember(outsider.id, compB.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, admin.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, admin2.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, emp.id, compA.id, 'company_user', true);
+    await addTestMembership(defaultMembershipStore, outsider.id, compB.id, 'company_admin', true);
 
     await resetLoopbackRateLimits(executor, [admin, admin2, emp, outsider].map((u) => `user:${u.username.toLowerCase()}`));
     const jarNone = new CookieJarFetch();

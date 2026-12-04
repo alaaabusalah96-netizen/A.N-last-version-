@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
@@ -97,8 +97,8 @@ async function run() {
     });
     companyIds.push(company.id);
 
-    await defaultMembershipStore.addMember(actor.id, company.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(emp.id, company.id, 'company_user', true);
+    await addTestMembership(defaultMembershipStore, actor.id, company.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, emp.id, company.id, 'company_user', true);
 
     const { accounts } = await accountService.seedDefaultCoa(company.id);
     const headerAsset = accounts.find((a) => a.code === '1000')!;

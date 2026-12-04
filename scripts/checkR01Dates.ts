@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -101,8 +101,8 @@ async function run() {
     companyIds.push(compA.id);
     const companyId = compA.id;
     const actorId = userA.id;
-    await defaultMembershipStore.addMember(userA.id, companyId, 'company_admin', true);
-    await defaultMembershipStore.addMember(userB.id, companyId, 'company_user', true);
+    await addTestMembership(defaultMembershipStore, userA.id, companyId, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, userB.id, companyId, 'company_user', true);
 
     // 1. Setup GL Accounts & Company Settings
     const cashAcc = await defaultAccountService.createAccount(

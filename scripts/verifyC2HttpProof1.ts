@@ -1,13 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { Server } from 'http';
-import { check, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultMembershipRepository } from '../src/server/org/membershipRepository.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
 import { getDefaultExecutor } from '../src/server/db/index.js';
+import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 
 console.log('=== RUNNING AN-C2-HTTP-PROOF-1 (USER ADMIN RBAC BOUNDARIES PROOF) ===\n');
 
@@ -145,7 +146,7 @@ async function runProof() {
           role: 'user',
         });
         createdUserIds.push(companyAdmin.id);
-        await defaultMembershipRepository.addMember(companyAdmin.id, comp.id, 'company_admin', true);
+        await addTestMembership(defaultMembershipRepository, companyAdmin.id, comp.id, 'company_admin', true);
 
         const companyUser = await defaultUserRepository.createUser({
           username: `c2_comp_user_${suffix}@erp.local`,
@@ -153,7 +154,7 @@ async function runProof() {
           role: 'user',
         });
         createdUserIds.push(companyUser.id);
-        await defaultMembershipRepository.addMember(companyUser.id, comp.id, 'company_user', true);
+        await addTestMembership(defaultMembershipRepository, companyUser.id, comp.id, 'company_user', true);
 
         await resetLoopbackRateLimits(executor, [
           `user:${platformAdmin.username.toLowerCase()}`,

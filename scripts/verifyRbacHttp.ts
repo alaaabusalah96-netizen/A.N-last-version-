@@ -1,5 +1,5 @@
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
-import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -69,8 +69,8 @@ async function runTests() {
     });
 
     // Add memberships
-    await defaultMembershipRepository.addMember(compAUser.id, compA.id, 'company_user', true);
-    await defaultMembershipRepository.addMember(compAdminUser.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipRepository, compAUser.id, compA.id, 'company_user', true);
+    await addTestMembership(defaultMembershipRepository, compAdminUser.id, compA.id, 'company_admin', true);
 
     await resetLoopbackRateLimits(executor, [
       `user:${compAUser.username.toLowerCase()}`,

@@ -1,7 +1,7 @@
 import { Server } from 'http';
 // Re-run marker: identical logic, comment only (CI rerun of the same battery after run #421 failed at the battery step).
 import pg from 'pg';
-import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
@@ -120,7 +120,7 @@ async function run() {
       createdBy: adminUser.id,
     });
     companyIds.push(comp.id);
-    await defaultMembershipStore.addMember(adminUser.id, comp.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, adminUser.id, comp.id, 'company_admin', true);
 
     // The seeded chart of accounts already carries every account this test needs.
     const { accounts } = await accountService.seedDefaultCoa(comp.id);

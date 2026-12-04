@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -56,8 +56,8 @@ async function run() {
     const compA = await companyRepo.create({ code: `FDA-${unique}`.slice(0, 20), nameAr: `شركة بوابة السائق أ ${unique}`, createdBy: office.id });
     const compB = await companyRepo.create({ code: `FDB-${unique}`.slice(0, 20), nameAr: `شركة بوابة السائق ب ${unique}`, createdBy: userB.id });
     companyIds.push(compA.id, compB.id);
-    for (const u of [office, approver, u1, u2, nodrv]) await defaultMembershipStore.addMember(u.id, compA.id, u === office || u === approver ? 'company_admin' : 'company_user', true);
-    await defaultMembershipStore.addMember(userB.id, compB.id, 'company_admin', true);
+    for (const u of [office, approver, u1, u2, nodrv]) await addTestMembership(defaultMembershipStore, u.id, compA.id, u === office || u === approver ? 'company_admin' : 'company_user', true);
+    await addTestMembership(defaultMembershipStore, userB.id, compB.id, 'company_admin', true);
     const acc = await defaultAccountService.createAccount(compA.id, { code: `F-${unique}`.slice(0, 20), nameAr: 'وقود', accountType: 'expense' as any, isPostable: true } as any, office.id);
     const cat = await defaultFleetExpenseService.createCategory(compA.id, { code: 'FUEL', nameAr: 'وقود', expenseAccountId: acc.id }, office.id);
     const V1 = await defaultFleetService.createVehicle(compA.id, { code: 'V-1', plateNo: 'D 111' }, office.id);

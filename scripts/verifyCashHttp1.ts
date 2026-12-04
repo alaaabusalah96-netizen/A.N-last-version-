@@ -1,6 +1,6 @@
 import { Server } from 'http';
 import pg from 'pg';
-import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
@@ -136,9 +136,9 @@ async function run() {
     });
     companyIds.push(compA.id, compB.id);
 
-    await defaultMembershipStore.addMember(adminUser.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(empUser.id, compA.id, 'company_user', true);
-    await defaultMembershipStore.addMember(otherCompanyUser.id, compB.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, adminUser.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, empUser.id, compA.id, 'company_user', true);
+    await addTestMembership(defaultMembershipStore, otherCompanyUser.id, compB.id, 'company_admin', true);
 
     const { accounts: accountsA } = await accountService.seedDefaultCoa(compA.id);
     await accountService.seedDefaultCoa(compB.id);

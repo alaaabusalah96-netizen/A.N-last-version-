@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { resolveSslConfig } from '../src/server/db/adapters/PostgresqlAdapter.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -52,7 +52,7 @@ async function runTests() {
       const comp = await defaultCompanyRepository.create({ code: `REP2_${suffix}`, nameAr: 'شركة صيانة 2' });
       const user = await defaultUserRepository.createUser({ username: `inactive_rep2_${suffix}@erp.local`, passwordHash, role: 'user' });
 
-      await defaultMembershipRepository.addMember(user.id, comp.id, 'company_admin', false);
+      await addTestMembership(defaultMembershipRepository, user.id, comp.id, 'company_admin', false);
       const allowed = await defaultRbacService.hasPermission(user, 'company:read', comp.id);
 
       await check('Inactive membership (is_active=false) is rejected by RBAC', !allowed);

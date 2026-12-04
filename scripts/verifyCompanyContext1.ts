@@ -1,4 +1,4 @@
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { UserRepository } from '../src/server/auth/userRepository.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -39,7 +39,7 @@ async function main() {
     passwordHash: await hashPassword('Cc-Pass-12345'),
     role: 'company_admin' as any,
   })).id;
-  await defaultMembershipRepository.addMember(userId, a.id, 'company_admin');
+  await addTestMembership(defaultMembershipRepository, userId, a.id, 'company_admin');
   const user = { id: userId, role: 'company_admin' as any, username: `cc_user_${sfx}` } as any;
 
   // C1/C2: the write permission is scoped to the confirmed company.

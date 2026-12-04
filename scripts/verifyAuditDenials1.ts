@@ -1,4 +1,4 @@
-import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -29,7 +29,7 @@ async function main() {
   const admin = await defaultUserRepository.createUser({ username: `aud_admin_${sfx}`, passwordHash: await hashPassword('Aud-Pass-12345'), role: 'platform_admin' as any });
   const company = await defaultCompanyRepository.create({ code: `AUD_${sfx}`, nameAr: 'شركة تدقيق', createdBy: admin.id });
   const limited = await defaultUserRepository.createUser({ username: `aud_lim_${sfx}`, passwordHash: await hashPassword('Aud-Pass-12345'), role: 'company_user' as any });
-  await defaultMembershipRepository.addMember(limited.id, company.id, 'company_user');
+  await addTestMembership(defaultMembershipRepository, limited.id, company.id, 'company_user');
 
   const app = createApp();
   const server: Server = await new Promise((resolve) => {

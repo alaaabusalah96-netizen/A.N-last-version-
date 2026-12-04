@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { check, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits } from './lib/testkit.js';
+import { check, summary, CookieJarFetch, loginAs, resetLoopbackRateLimits, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
@@ -91,7 +91,7 @@ async function runProof() {
           role: 'user',
         });
 
-        await defaultMembershipRepository.addMember(compAUser.id, compA.id, 'company_admin', true);
+        await addTestMembership(defaultMembershipRepository, compAUser.id, compA.id, 'company_admin', true);
 
         await resetLoopbackRateLimits(executor, [
           `user:${compAUser.username.toLowerCase()}`,

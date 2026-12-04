@@ -216,3 +216,25 @@ export async function resetLoopbackRateLimits(
   await executor.query('DELETE FROM login_rate_events WHERE rate_key = ANY($1::text[])', [keys]);
 }
 
+
+
+/**
+ * 135 limits company_memberships writes to app.current_tenant_id. A test script that calls the
+ * membership store directly is outside any tenant transaction, so the policy refuses the insert.
+ * This helper opens a tenant transaction for the company the row belongs to - and reuses the
+ * transaction already open when the script is already inside one. It never widens a policy: the
+ * tenant it sets is the company of the row being written.
+ */
+export async function addTestMembership(
+  store: { addMember: (userId: string, companyId: string, role: any, isActive?: boolean, roleIdOrExecutor?: any, customExecutor?: any) => Promise<any> },
+  userId: string,
+  companyId: string,
+  role: any,
+  isActive: boolean = true
+): Promise<any> {
+  const { tenantContextStorage } = await import('../../src/server/db/tenantContext.js');
+  const { withTenantTransaction } = await import('../../src/server/db/transactionManager.js');
+  const current = tenantContextStorage.getCurrentExecutor();
+  if (current) return store.addMember(userId, companyId, role, isActive, null, current);
+  return withTenantTransaction(companyId, (tx) => store.addMember(userId, companyId, role, isActive, null, tx));
+}

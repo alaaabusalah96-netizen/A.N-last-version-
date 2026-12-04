@@ -1,4 +1,4 @@
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultMembershipRepository } from '../src/server/org/membershipRepository.js';
@@ -58,9 +58,9 @@ async function runTests() {
     });
 
     // Add active & inactive memberships
-    await defaultMembershipRepository.addMember(compAUser.id, compA.id, 'company_user', true);
-    await defaultMembershipRepository.addMember(compAdminUser.id, compA.id, 'company_admin', true);
-    await defaultMembershipRepository.addMember(inactiveUser.id, compA.id, 'company_user', false);
+    await addTestMembership(defaultMembershipRepository, compAUser.id, compA.id, 'company_user', true);
+    await addTestMembership(defaultMembershipRepository, compAdminUser.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipRepository, inactiveUser.id, compA.id, 'company_user', false);
 
     // Test 1: platform_admin has company:read without companyId
     const t1 = await defaultRbacService.hasPermission(platformAdmin, PERMISSIONS.COMPANY_READ);

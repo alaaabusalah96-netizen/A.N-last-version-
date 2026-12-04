@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { Server } from 'http';
-import { check, blocked, summary, CookieJarFetch, loginAs } from './lib/testkit.js';
+import { check, blocked, summary, CookieJarFetch, loginAs, addTestMembership } from './lib/testkit.js';
 import { createApp } from '../src/server/app.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -31,9 +31,9 @@ async function main() {
   const oth = await users.createUser({ username: `nrvh_oth_${sfx}`, passwordHash: ph, role: 'user' as any });
   const cid = (await new CompanyRepository().create({ code: `NRH_${sfx}`.slice(0, 20), nameAr: 'شركة NRV HTTP', createdBy: adm.id })).id;
   const cid2 = (await new CompanyRepository().create({ code: `NRI_${sfx}`.slice(0, 20), nameAr: 'شركة أخرى', createdBy: oth.id })).id;
-  await defaultMembershipStore.addMember(adm.id, cid, 'company_admin', true);
-  await defaultMembershipStore.addMember(emp.id, cid, 'company_user', true);
-  await defaultMembershipStore.addMember(oth.id, cid2, 'company_admin', true);
+  await addTestMembership(defaultMembershipStore, adm.id, cid, 'company_admin', true);
+  await addTestMembership(defaultMembershipStore, emp.id, cid, 'company_user', true);
+  await addTestMembership(defaultMembershipStore, oth.id, cid2, 'company_admin', true);
   const a = (c: string, n: string, t: any) => defaultAccountService.createAccount(cid, { code: c, nameAr: n, accountType: t, isPostable: true }, adm.id).then((x) => x.id);
   const acc = { inv: await a('1310', 'المخزون', 'asset'), clr: await a('2110', 'مشتريات معلقة', 'liability'), vat: await a('2150', 'ضريبة', 'liability'), cogs: await a('5110', 'تكلفة المبيعات', 'expense'), adj: await a('5120', 'تسويات', 'expense'), loss: await a('5130', 'خسائر تخفيض المخزون', 'expense'), allow: await a('1390', 'مخصص تخفيض المخزون', 'asset') };
   await defaultCompanySettingsRepository.upsert(cid, { inventoryAccountId: acc.inv, purchasesClearingAccountId: acc.clr, vatPayableAccountId: acc.vat, cogsAccountId: acc.cogs, inventoryAdjustmentAccountId: acc.adj } as any, adm.id);

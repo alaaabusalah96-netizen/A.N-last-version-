@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { check, blocked, summary } from './lib/testkit.js';
+import { check, blocked, summary, addTestMembership } from './lib/testkit.js';
 import { buildPgConfig } from '../src/server/db/connection.js';
 import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -69,9 +69,9 @@ async function run() {
     const compA = await companyRepo.create({ code: `FTA-${unique}`.slice(0, 20), nameAr: `شركة رحلات أ ${unique}`, createdBy: creator.id });
     const compB = await companyRepo.create({ code: `FTB-${unique}`.slice(0, 20), nameAr: `شركة رحلات ب ${unique}`, createdBy: outsider.id });
     companyIds.push(compA.id, compB.id);
-    await defaultMembershipStore.addMember(creator.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(approver.id, compA.id, 'company_admin', true);
-    await defaultMembershipStore.addMember(outsider.id, compB.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, creator.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, approver.id, compA.id, 'company_admin', true);
+    await addTestMembership(defaultMembershipStore, outsider.id, compB.id, 'company_admin', true);
     const unitA = await defaultOrgUnitService.createUnit(compA.id, { code: 'HQ', nameAr: 'المركز', unitType: 'branch' } as any, creator.id);
 
     const V1 = await defaultFleetService.createVehicle(compA.id, { code: 'V-1', plateNo: 'T 111', odometerKm: 1000 }, creator.id);
