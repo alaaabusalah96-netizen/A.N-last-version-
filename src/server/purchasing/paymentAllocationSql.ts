@@ -59,14 +59,18 @@ export const creditRefundedSql = (invoiceIdExpr: string, cutOffSql?: string): st
 ), 0)`;
 
 /**
- * Standalone supplier credit notes (migration 112): a posted note reduces what is owed on its invoice exactly like a
- * posted return does (debit supplier control, credit the note's counter account), with no stock effect.
- * A note whose journal entry was reversed no longer reduces anything: its reversal restores the payable, so the note
- * is excluded here instead of being counted and then cancelled somewhere else. Every AP consumer shares this fragment,
- * so the party layer and the control account stay on the same rule.
+ * Everything a posted note takes off (or adds to) its invoice, with no stock effect:
+ *  - standalone supplier credit notes (migration 112) reduce what is owed exactly like a posted return does
+ *    (debit supplier control, credit the note's counter account);
+ *  - supplier adjustment notes (migration 121) move the payable in the direction of the note: a decrease note
+ *    (إشعار خصم) debits supplier control and lowers what we owe, an increase note (إشعار إضافة) credits it and
+ *    leaves the invoice open for the extra amount. The increase therefore enters with the opposite sign.
+ * A note whose journal entry was reversed no longer moves anything: its reversal restores the payable, so the note
+ * is excluded here instead of being counted and then cancelled somewhere else. Every AP consumer shares this fragment
+ * (open items, aging, credit application, payment), so the party layer and the control account stay on the same rule.
  * Parameter $1 must be the company id.
  */
-export const creditNotedSql = (invoiceIdExpr: string, cutOffSql?: string): string => `COALESCE((
+export const creditNotedSql = (invoiceIdExpr: string, cutOffSql?: string): string => `(COALESCE((
   SELECT SUM(n.amount)
   FROM purch_supplier_credit_notes n
   LEFT JOIN journal_entries nce ON nce.id = n.journal_entry_id AND nce.company_id = n.company_id
@@ -82,5 +86,22 @@ export const creditNotedSql = (invoiceIdExpr: string, cutOffSql?: string): strin
       WHERE nje.id = n.journal_entry_id
         AND nje.company_id = n.company_id
     )
-), 0)`;
+), 0) + COALESCE((
+  SELECT SUM(CASE WHEN an.direction = 'decrease' THEN an.total_amount ELSE -an.total_amount END)
+  FROM adjustment_notes an
+  LEFT JOIN journal_entries ane ON ane.id = an.journal_entry_id AND ane.company_id = an.company_id
+  WHERE an.company_id = $1 AND an.status = 'posted' AND an.party_type = 'supplier'
+    AND an.supplier_invoice_id = ${invoiceIdExpr}
+    ${cutOffSql ? `AND (ane.id IS NULL OR ane.entry_date <= ${cutOffSql})` : ''}
+    AND NOT EXISTS (
+      SELECT 1
+      FROM journal_entries anje
+      JOIN journal_entries anrev
+        ON anrev.id = anje.reversed_by_entry_id
+       AND anrev.company_id = anje.company_id
+       AND anrev.status = 'posted'
+      WHERE anje.id = an.journal_entry_id
+        AND anje.company_id = an.company_id
+    )
+), 0))`;
 

@@ -677,3 +677,40 @@ describe('م1 — the AR aging uses one cut-off on the posting date in every lay
     expect(sql).toMatch(/GREATEST\(0, \(\$2::date - COALESCE\(i\.due_date, i\.invoice_date\)\)\)/i);
   });
 });
+
+/**
+ * QA-SRC-02 / بند 5b: إشعار تسوية مورد (adjustment_notes، migration 121) ما كانش داخل في رصيد فاتورة المورد،
+ * فشاشة المستحقات المفتوحة كانت بتعرض 1000.00 لفاتورة اتعمل عليها إشعار خصم 100، والأستاذ (حساب الدائنين)
+ * كان 900.00 — فرق 100 بين طبقة الأطراف وحساب التحكم. الإشعار بيرحّل قيده بنفسه (Dr الدائنين للتخفيض)،
+ * فالمطلوب إن كل مستهلكي المستحقات يخصموه بنفس الاتجاه: التخفيض يقلل، والإضافة تزوّد.
+ */
+describe('AP — إشعار تسوية مورد داخل رصيد فاتورة المورد (QA-SRC-02 / 5b)', () => {
+  it('creditNotedSql بيشمل إشعارات تسوية الموردين بالاتجاه الصح', () => {
+    const sql = creditNotedSql('si.id', '$3::date');
+    expect(sql.includes('adjustment_notes')).toBe(true);
+    expect(sql.includes("an.status = 'posted'")).toBe(true);
+    expect(sql.includes("an.party_type = 'supplier'")).toBe(true);
+    expect(sql.includes('an.supplier_invoice_id = si.id')).toBe(true);
+    // تخفيض = يخصم من المستحق، إضافة = تزوّد (تُطرح بقيمة سالبة)
+    expect(sql.includes("CASE WHEN an.direction = 'decrease' THEN an.total_amount ELSE -an.total_amount END")).toBe(true);
+    // تاريخ القطع المشترك لازم يعدّي للإشعار كمان، مش للفاتورة بس
+    expect(sql.includes('ane.entry_date <= $3::date')).toBe(true);
+    // الإشعار اللي قيده اتعمل عكس ما يخصمش تاني (نفس قاعدة الإشعار الدائن)
+    expect(sql.includes('anrev.id = anje.reversed_by_entry_id')).toBe(true);
+  });
+
+  it('إشعار خصم 100 على فاتورة 1000 يخلّي المستحق 900 مش 1000', () => {
+    // القيمة اللي بيرجّعها الـfragment للتخفيض = +100 (بتتخصم من الإجمالي)
+    const decreased = computeApOpenAmounts('1000.00', '100.00', '0.00', '0.00', '0.00');
+    expect(decreased.remainingOpenAmount).toBe(900);
+    expect(decreased.paymentStatus).toBe('partial');
+    expect(decreased.signedBalance).toBe(900);
+  });
+
+  it('إشعار إضافة 50 على نفس الفاتورة يرجّع المستحق 1050 (الإضافة بتزوّد الذمة)', () => {
+    // الـfragment بيرجّع -50 للإضافة، فالطرح بيرجّع الإجمالي لـ1050
+    const increased = computeApOpenAmounts('1000.00', '-50.00', '0.00', '0.00', '0.00');
+    expect(increased.remainingOpenAmount).toBe(1050);
+    expect(increased.signedBalance).toBe(1050);
+  });
+});

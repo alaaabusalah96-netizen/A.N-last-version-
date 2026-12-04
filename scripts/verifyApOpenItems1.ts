@@ -21,6 +21,8 @@ import {
   computeApOpenAmounts,
   defaultApOpenItemsService,
 } from '../src/server/purchasing/apOpenItemsService.js';
+import { defaultAdjustmentNoteService } from '../src/server/adjustments/adjustmentNoteService.js';
+import { defaultOperationalReportsService } from '../src/server/accounting/operationalReportsService.js';
 import { ensureTestCostingProfile } from './helpers/ensureTestCostingProfile.js';
 
 console.log('========================================================================');
@@ -301,6 +303,84 @@ async function run() {
         apAfterPay2[0].paymentStatus === 'paid'
     );
 
+    // A8/A9/A10: QA-SRC-02 (بند 5b) — إشعار تسوية مورد على فاتورة قائمة.
+    // الإشعار بيرحّل قيده بنفسه (Dr الدائنين 100 للتخفيض)، فلازم طبقة الأطراف (المستحقات المفتوحة)
+    // والأعمار وحساب التحكم يقرأوا نفس الرقم. قبل الإصلاح: الشاشة 1000.00 والأستاذ 900.00.
+    const noteGrn = await defaultGrnService.createGrn(
+      companyAId,
+      { supplierId: supplier.id, warehouseId: warehouse.id, lines: [{ itemId: item.id, qty: 10, unitCost: 100 }] },
+      userId
+    );
+    await defaultGrnService.postGrn(companyAId, noteGrn.id, userId);
+    const noteGrnLineId = (await defaultGrnService.getGrn(companyAId, noteGrn.id)).lines![0].id;
+    const noteInvDraft = await defaultInvoiceService.createInvoice(
+      companyAId,
+      { supplierId: supplier.id, supplierInvoiceNo: `AP-NOTE-${unique}`, lines: [{ grnLineId: noteGrnLineId, qty: 10, unitCost: 100 }] },
+      userId
+    );
+    const noteInv = await defaultInvoiceService.postInvoice(companyAId, noteInvDraft.id, userId);
+
+    const decNote = await defaultAdjustmentNoteService.createDraft(
+      companyAId,
+      { direction: 'decrease', partyType: 'supplier', invoiceId: noteInv.id, netAmount: 100, reason: 'خصم سعر من المورد' },
+      userId
+    );
+    await defaultAdjustmentNoteService.post(companyAId, decNote.id, userId);
+
+    const apAfterDecNote = await defaultApOpenItemsService.listOpenItems(companyAId, supplier.id);
+    const decRow = apAfterDecNote.find((r) => r.invoiceId === noteInv.id);
+    await check(
+      'A8: posted supplier decrease note 100 on a 1000 invoice leaves Open Payables at 900 (not 1000)',
+      !!decRow &&
+        decRow.invoiceTotal === 1000 &&
+        decRow.creditedReturnTotal === 100 &&
+        decRow.remainingOpenAmount === 900 &&
+        decRow.signedBalance === 900 &&
+        decRow.paymentStatus === 'partial'
+    );
+
+    const agingAfterDec = await defaultOperationalReportsService.getArApAgingSummary(companyAId);
+    await check(
+      'A9: AP aging totalOpen and the AP control account both read 900.00 after the note (ledger = sub-ledger = aging)',
+      agingAfterDec.ap.totalOpen === '900.00' && agingAfterDec.ap.controlNet === '900.00'
+    );
+
+    const incNote = await defaultAdjustmentNoteService.createDraft(
+      companyAId,
+      { direction: 'increase', partyType: 'supplier', invoiceId: noteInv.id, netAmount: 50, reason: 'فرق سعر إضافي من المورد' },
+      userId
+    );
+    await defaultAdjustmentNoteService.post(companyAId, incNote.id, userId);
+
+    const apAfterIncNote = await defaultApOpenItemsService.listOpenItems(companyAId, supplier.id);
+    const incRow = apAfterIncNote.find((r) => r.invoiceId === noteInv.id);
+    const agingAfterInc = await defaultOperationalReportsService.getArApAgingSummary(companyAId);
+    await check(
+      'A10: posted supplier increase note 50 nets the same invoice back to 950 and the control agrees',
+      !!incRow &&
+        incRow.creditedReturnTotal === 50 &&
+        incRow.remainingOpenAmount === 950 &&
+        agingAfterInc.ap.totalOpen === '950.00' &&
+        agingAfterInc.ap.controlNet === '950.00'
+    );
+
+    let overPayRejected = false;
+    let overPayMessage = '';
+    try {
+      await defaultSupplierPaymentService.createPayment(
+        companyAId,
+        { supplierId: supplier.id, invoiceId: noteInv.id, registerId: cashReg.id, amount: 951 },
+        userId
+      );
+    } catch (err) {
+      overPayRejected = true;
+      overPayMessage = err instanceof Error ? err.message : String(err);
+    }
+    await check(
+      'A11: the payment path refuses 951 against the 950 open balance left by the notes',
+      overPayRejected && overPayMessage.includes('950.00')
+    );
+
     // A7: Tenant isolation
     const apCompanyB = await defaultApOpenItemsService.listOpenItems(companyBId);
     await check('A7: Cross-tenant listOpenItems returns empty for Company B', apCompanyB.length === 0);
@@ -335,6 +415,9 @@ async function run() {
         await client.query('DELETE FROM inv_valuation_balances WHERE company_id = ANY($1::uuid[])', [companyIds]);
         await client.query('DELETE FROM inv_item_costing_profiles WHERE company_id = ANY($1::uuid[])', [companyIds]);
         await client.query('DELETE FROM inv_costing_profiles WHERE company_id = ANY($1::uuid[])', [companyIds]);
+        await client.query('ALTER TABLE adjustment_notes DISABLE TRIGGER trg_adjustment_notes_posted_guard');
+        await client.query('DELETE FROM adjustment_notes WHERE company_id = ANY($1::uuid[])', [companyIds]);
+        await client.query('ALTER TABLE adjustment_notes ENABLE TRIGGER trg_adjustment_notes_posted_guard');
         await client.query('DELETE FROM purch_supplier_payments WHERE company_id = ANY($1::uuid[])', [companyIds]);
         await client.query('DELETE FROM purch_return_lines WHERE company_id = ANY($1::uuid[])', [companyIds]);
         await client.query('DELETE FROM purch_returns WHERE company_id = ANY($1::uuid[])', [companyIds]);
