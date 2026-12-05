@@ -119,28 +119,39 @@ describe('pool tuning: server bootstrap vs defaults', () => {
   });
 
   it('prewarms every connection in the floor, not the same one twice', async () => {
+    // pg-pool keeps released clients on a stack and connect() hands back the last one (LIFO). The fake
+    // has to do the same, otherwise it hands out a fresh client every time and would pass even against
+    // a prewarm that pings one connection over and over.
+    const idle: Array<Record<string, unknown>> = [];
     const pinged: string[] = [];
     let created = 0;
+    const makeClient = () => {
+      const client: Record<string, unknown> = {
+        id: `client-${++created}`,
+        query: async () => {
+          pinged.push(String(client.id));
+          return { rows: [], rowCount: 0 };
+        },
+        release: () => {
+          idle.push(client);
+        },
+      };
+      return client;
+    };
     const pool = {
       on() {},
       query: async () => ({ rows: [], rowCount: 0 }),
-      connect: async () => {
-        const id = `client-${++created}`;
-        return {
-          query: async () => {
-            pinged.push(id);
-            return { rows: [], rowCount: 0 };
-          },
-          release() {},
-        };
-      },
+      connect: async () => (idle.length ? idle.pop()! : makeClient()),
       end: async () => {},
       totalCount: 0,
       idleCount: 0,
       waitingCount: 0,
     };
+
     startPrewarm(pool as never, 2, 10, 300_000);
     await new Promise((r) => setTimeout(r, 25));
+
+    expect(pinged).toHaveLength(2);
     expect(new Set(pinged).size).toBe(2);
   });
 });
