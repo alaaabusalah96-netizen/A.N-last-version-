@@ -2,8 +2,24 @@ import { DbExecutor } from '../db/types.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { Item, CreateItemInput, UpdateItemInput } from './inventoryTypes.js';
 
+import { TtlLruCache } from '../lib/lruCache.js';
+
+// Reference data cache: items change rarely and every invoice form reads the
+// full list. 60s TTL, per instance, invalidated on any write.
+const itemListCache = new TtlLruCache<Item[]>(200, 60_000);
+const itemCachePrefix = (companyId: string) => `items:${companyId}`;
+
 export class ItemRepository {
   async listByCompany(companyId: string, customExecutor?: DbExecutor): Promise<Item[]> {
+    const cacheKey = `${itemCachePrefix(companyId)}:list`;
+    const cached = itemListCache.get(cacheKey);
+    if (cached && !customExecutor) return cached;
+    const rows = await this.listByCompanyUncached(companyId, customExecutor);
+    if (!customExecutor) itemListCache.set(cacheKey, rows);
+    return rows;
+  }
+
+  private async listByCompanyUncached(companyId: string, customExecutor?: DbExecutor): Promise<Item[]> {
     const run = async (executor: DbExecutor) => {
       const sql = `
         SELECT 
@@ -93,6 +109,7 @@ export class ItemRepository {
   }
 
   async create(companyId: string, input: CreateItemInput, customExecutor?: DbExecutor): Promise<Item> {
+    itemListCache.invalidate(itemCachePrefix(companyId));
     const run = async (executor: DbExecutor) => {
       const sql = `
         INSERT INTO inv_items (company_id, code, name_ar, name_en, uom, is_active)
@@ -127,6 +144,7 @@ export class ItemRepository {
     input: UpdateItemInput,
     customExecutor?: DbExecutor
   ): Promise<Item | null> {
+    itemListCache.invalidate(itemCachePrefix(companyId));
     const run = async (executor: DbExecutor) => {
       const sql = `
         UPDATE inv_items SET

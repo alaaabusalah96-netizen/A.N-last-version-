@@ -148,7 +148,14 @@ export class BankReconcileService {
 
       // Duplicate-import guard: lines that carry a bank reference are treated as identical when
       // account, date, reference, debit and credit all match (an existing line or inside this batch).
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`bank_stmt_import:${companyId}:${bankAccountId}`]);
+      // A duplicate always shares the statement date, so the lock is taken per distinct statement
+      // date in this batch instead of once for the whole account: two imports for the same account
+      // now run concurrently as long as their date ranges do not overlap. Dates are locked in
+      // sorted order so two batches with overlapping ranges can never deadlock each other.
+      const lockDates = [...new Set(sanitized.map((l) => l.statementDate))].sort();
+      for (const d of lockDates) {
+        await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`bank_stmt_import:${companyId}:${bankAccountId}:${d}`]);
+      }
       const seenKeys = new Set<string>();
       for (let i = 0; i < sanitized.length; i++) {
         const l = sanitized[i];

@@ -130,8 +130,17 @@ export class FleetTripService {
       if (!v) throw new NotFoundError('المركبة غير موجودة في هذه الشركة');
       const d = (await tx.query<any>(`SELECT status FROM fleet_drivers WHERE company_id=$1 AND id=$2`, [companyId, input.driverId])).rows[0];
       if (!d) throw new NotFoundError('السائق غير موجود في هذه الشركة');
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fleet_trip_seq:' + companyId]);
-      const seq = Number((await tx.query<any>(`SELECT COALESCE(MAX(seq),0)+1 AS n FROM fleet_trips WHERE company_id=$1`, [companyId])).rows[0].n);
+      // Atomic allocation replaces the company-wide advisory lock; UNIQUE (company_id, seq)
+      // on fleet_trips still guarantees no duplicate number.
+      const seqRes = await tx.query<{ allocated: string }>(
+        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
+         VALUES ($1, 'fleet_trip', 'TRP', 2, NOW())
+         ON CONFLICT (company_id, doc_type) DO UPDATE
+         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
+         RETURNING next_value - 1 AS allocated`,
+        [companyId]
+      );
+      const seq = Number(seqRes.rows[0].allocated);
       const tripNo = 'TRP-' + String(seq).padStart(5, '0');
       const row = (await tx.query<any>(
         `INSERT INTO fleet_trips (company_id, seq, trip_no, org_unit_id, vehicle_id, driver_id, purpose, planned_start, planned_end, requested_by, notes)

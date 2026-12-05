@@ -237,8 +237,17 @@ export class FleetExpenseService {
         if (!u.isActive) throw new ValidationError('الوحدة التنظيمية معطّلة');
         orgUnitId = u.id;
       }
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fleet_expense_seq:' + companyId]);
-      const seq = Number((await tx.query<any>(`SELECT COALESCE(MAX(seq),0)+1 AS n FROM fleet_expenses WHERE company_id=$1`, [companyId])).rows[0].n);
+      // Atomic allocation replaces the company-wide advisory lock; UNIQUE (company_id, seq)
+      // on fleet_expenses still guarantees no duplicate number.
+      const seqRes = await tx.query<{ allocated: string }>(
+        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
+         VALUES ($1, 'fleet_expense', 'FEX', 2, NOW())
+         ON CONFLICT (company_id, doc_type) DO UPDATE
+         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
+         RETURNING next_value - 1 AS allocated`,
+        [companyId]
+      );
+      const seq = Number(seqRes.rows[0].allocated);
       const expenseNo = 'FEX-' + String(seq).padStart(5, '0');
       const row = (await tx.query<any>(
         `INSERT INTO fleet_expenses (company_id, seq, expense_no, org_unit_id, vehicle_id, trip_id, category_id, expense_date, amount, description, reference_no, odometer_km, created_by)

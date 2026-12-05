@@ -1,6 +1,12 @@
 import { DbExecutor } from '../db/index.js';
 import { withTenantTransaction } from '../db/transactionManager.js';
 import { Customer, CreateCustomerInput, UpdateCustomerInput } from './salesTypes.js';
+import { TtlLruCache } from '../lib/lruCache.js';
+
+// Reference data cache: the invoice and collection forms read the customer list on
+// every open, and customers change rarely. 60s TTL, invalidated on every write.
+const customerListCache = new TtlLruCache<Customer[]>(200, 60_000);
+const customerCachePrefix = (companyId: string) => `customers:${companyId}`;
 
 function mapRow(row: any): Customer {
   return {
@@ -22,6 +28,15 @@ function mapRow(row: any): Customer {
 
 export class CustomerRepository {
   async list(companyId: string, customExecutor?: DbExecutor): Promise<Customer[]> {
+    const cacheKey = `${customerCachePrefix(companyId)}:list`;
+    const cached = customerListCache.get(cacheKey);
+    if (cached && !customExecutor) return cached;
+    const rows = await this.listUncached(companyId, customExecutor);
+    if (!customExecutor) customerListCache.set(cacheKey, rows);
+    return rows;
+  }
+
+  private async listUncached(companyId: string, customExecutor?: DbExecutor): Promise<Customer[]> {
     const run = async (executor: DbExecutor) => {
       const sql = `
         SELECT id, company_id, code, name_ar, name_en, phone, email, tax_number, address, credit_limit, is_active, created_at, updated_at
@@ -70,6 +85,7 @@ export class CustomerRepository {
   }
 
   async create(companyId: string, input: CreateCustomerInput, customExecutor?: DbExecutor): Promise<Customer> {
+    customerListCache.invalidate(customerCachePrefix(companyId));
     const run = async (executor: DbExecutor) => {
       const sql = `
         INSERT INTO sales_customers (
@@ -98,6 +114,7 @@ export class CustomerRepository {
   }
 
   async update(companyId: string, id: string, input: UpdateCustomerInput, customExecutor?: DbExecutor): Promise<Customer | null> {
+    customerListCache.invalidate(customerCachePrefix(companyId));
     const run = async (executor: DbExecutor) => {
       const existing = await this.findById(companyId, id, executor);
       if (!existing) return null;
@@ -175,6 +192,7 @@ export class CustomerRepository {
   }
 
   async delete(companyId: string, id: string, customExecutor?: DbExecutor): Promise<boolean> {
+    customerListCache.invalidate(customerCachePrefix(companyId));
     const run = async (executor: DbExecutor) => {
       const sql = `DELETE FROM sales_customers WHERE company_id = $1 AND id = $2 RETURNING id`;
       const res = await executor.query<any>(sql, [companyId, id]);

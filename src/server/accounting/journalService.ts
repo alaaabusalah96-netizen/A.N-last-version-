@@ -474,7 +474,8 @@ export class JournalService {
     offset: number = 0,
     orgUnitId?: string,
     actorId?: string,
-    isPlatformAdmin: boolean = false
+    isPlatformAdmin: boolean = false,
+    cursor?: { createdAt: string; id: string } | null
   ): Promise<JournalEntry[]> {
     if (actorId && !isPlatformAdmin) {
       const userScopes = await defaultOrgUnitService.listUserScopes(companyId, actorId);
@@ -505,7 +506,7 @@ export class JournalService {
         throw new ForbiddenError('ليس لديك صلاحية لعرض قيود نطاق هذه الوحدة التنظيمية');
       }
     }
-    return await this.journalRepo.list(companyId, limit, offset, orgUnitId);
+    return await this.journalRepo.list(companyId, limit, offset, orgUnitId, undefined, cursor ?? null);
   }
 
   /**

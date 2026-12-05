@@ -149,7 +149,7 @@ export class FixedAssetService {
   async listHistory(companyId: string, assetId: string) {
     if (!isUuid(assetId)) throw new ValidationError('الأصل غير صالح');
     return withTenantTransaction(companyId, async (tx) => {
-      const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       const rows = (await tx.query<any>(
         `SELECT r.id, to_char(r.effective_month,'YYYY-MM-DD') as "effectiveMonth", r.reason, r.remaining_life_months as life, r.salvage_value::float8 as salvage, r.method,
@@ -207,8 +207,10 @@ export class FixedAssetService {
   private async insertReviewTx(companyId: string, assetId: string, p: { eff: string; reason: string; life: number; salvage: number; method: DeprMethod; rate: number | null; basis: RateBasis }, actorId: string, tx: DbExecutor, extraImpairment: number) {
     const { eff, reason, life, salvage, rate, basis } = p; const input = { method: p.method };
     {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
-      const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+      // Shared company lock: per-asset operations run concurrently with each other, while a
+      // depreciation run (exclusive lock in postRun) still excludes every one of them.
+      await tx.query(`SELECT pg_advisory_xact_lock_shared(hashtext($1))`, ['fa_depr:' + companyId]);
+      const a = (await tx.query<any>(`SELECT ${ASSET_COLS} FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       if (a.status === 'disposed') throw new ValidationError('الأصل مستبعد ولا تُراجع تقديراته');
       if (a.status !== 'active') throw new ValidationError('الأصل مهلك بالكامل ولا تُراجع تقديراته');
@@ -252,9 +254,11 @@ export class FixedAssetService {
     if (typeof input?.lossAccountId !== 'string' || !isUuid(input.lossAccountId)) throw new ValidationError('اختر حساب مصروف خسارة الاضمحلال');
     const p = this.parseReview(assetId, { effectiveMonth: input?.effectiveMonth, reason: 'اضمحلال: ' + basis, remainingLifeMonths: input?.remainingLifeMonths, salvageValue: input?.salvageValue, method: input?.method, decliningRate: input?.decliningRate, rateBasis: input?.rateBasis });
     return withTenantTransaction(companyId, async (tx) => {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      // Shared company lock: per-asset operations run concurrently with each other, while a
+      // depreciation run (exclusive lock in postRun) still excludes every one of them.
+      await tx.query(`SELECT pg_advisory_xact_lock_shared(hashtext($1))`, ['fa_depr:' + companyId]);
       const a = (await tx.query<any>(
-        `SELECT ${ASSET_COLS}, c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+        `SELECT ${ASSET_COLS}, c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       if (a.status !== 'active') throw new ValidationError('الاضمحلال يُسجَّل لأصل نشط (غير مستبعد وغير مهلك بالكامل)');
       if (date < a.acquisitionDate) throw new ValidationError('تاريخ الاختبار لا يسبق تاريخ الاقتناء');
@@ -306,9 +310,11 @@ export class FixedAssetService {
     if (typeof input?.gainAccountId !== 'string' || !isUuid(input.gainAccountId)) throw new ValidationError('اختر حساب إيراد رد خسارة الاضمحلال');
     const p = this.parseReview(assetId, { effectiveMonth: input?.effectiveMonth, reason: 'رد اضمحلال: ' + basis, remainingLifeMonths: input?.remainingLifeMonths, salvageValue: input?.salvageValue, method: input?.method, decliningRate: input?.decliningRate, rateBasis: input?.rateBasis });
     return withTenantTransaction(companyId, async (tx) => {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      // Shared company lock: per-asset operations run concurrently with each other, while a
+      // depreciation run (exclusive lock in postRun) still excludes every one of them.
+      await tx.query(`SELECT pg_advisory_xact_lock_shared(hashtext($1))`, ['fa_depr:' + companyId]);
       const a = (await tx.query<any>(
-        `SELECT ${ASSET_COLS}, c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+        `SELECT ${ASSET_COLS}, c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       if (/goodwill|شهرة/i.test(String(a.classCode) + ' ' + String(a.classNameAr) + ' ' + String(a.nameAr))) throw new ValidationError('خسارة اضمحلال الشهرة لا تُرد أبداً');
       if (a.status !== 'active') throw new ValidationError('رد الاضمحلال لأصل نشط (غير مستبعد وغير مهلك بالكامل)');
@@ -361,9 +367,11 @@ export class FixedAssetService {
     const carved = money(input?.cost, 'تكلفة المكوّن', false);
     const note = input?.note ? String(input.note).slice(0, 2000) : null;
     return withTenantTransaction(companyId, async (tx) => {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      // Shared company lock: per-asset operations run concurrently with each other, while a
+      // depreciation run (exclusive lock in postRun) still excludes every one of them.
+      await tx.query(`SELECT pg_advisory_xact_lock_shared(hashtext($1))`, ['fa_depr:' + companyId]);
       const p = (await tx.query<any>(
-        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [parentId])).rows[0];
+        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [parentId])).rows[0];
       if (!p) throw new NotFoundError('الأصل غير موجود');
       if (p.parentAssetId) throw new ValidationError('هذا الأصل مكوّن بالفعل. لا تُقسَّم المكونات إلى مكونات');
       if (p.status !== 'active') throw new ValidationError('يُفصل المكوّن من أصل نشط لم يبدأ إهلاكه');
@@ -424,9 +432,11 @@ export class FixedAssetService {
     const note = input?.note ? String(input.note).slice(0, 2000) : null;
     const np = input?.newPart || {};
     return withTenantTransaction(companyId, async (tx) => {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      // Shared company lock: per-asset operations run concurrently with each other, while a
+      // depreciation run (exclusive lock in postRun) still excludes every one of them.
+      await tx.query(`SELECT pg_advisory_xact_lock_shared(hashtext($1))`, ['fa_depr:' + companyId]);
       const a = (await tx.query<any>(
-        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       if (a.status !== 'active') throw new ValidationError('يُستبدل جزء من أصل نشط فقط');
       if (a.parentAssetId) throw new ValidationError('هذا الأصل مكوّن. استبدل الجزء من الأصل الرئيسي أو استبعد المكوّن كاملاً');
@@ -505,9 +515,11 @@ export class FixedAssetService {
     if (type !== 'sale' && proceeds > 0) throw new ValidationError('الإتلاف والإهداء بدون قيمة بيع. استخدم البيع إذا استلمت مقابلاً');
     const note = input.note ? String(input.note).slice(0, 2000) : null;
     return withTenantTransaction(companyId, async (tx) => {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['fa_depr:' + companyId]);
+      // Shared company lock: per-asset operations run concurrently with each other, while a
+      // depreciation run (exclusive lock in postRun) still excludes every one of them.
+      await tx.query(`SELECT pg_advisory_xact_lock_shared(hashtext($1))`, ['fa_depr:' + companyId]);
       const a = (await tx.query<any>(
-        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1`, [assetId])).rows[0];
+        `SELECT ${ASSET_COLS}, c.asset_account_id as "assetAccountId", c.accum_depr_account_id as "accumAccountId" FROM fixed_assets a JOIN fixed_asset_classes c ON c.id = a.class_id WHERE a.id = $1 FOR UPDATE OF a`, [assetId])).rows[0];
       if (!a) throw new NotFoundError('الأصل غير موجود');
       if (a.status === 'disposed') throw new ValidationError('الأصل مستبعد من قبل');
       const kids = await tx.query(`SELECT 1 FROM fixed_assets WHERE parent_asset_id = $1 AND status <> 'disposed' LIMIT 1`, [assetId]);

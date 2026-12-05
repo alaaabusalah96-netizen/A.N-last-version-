@@ -141,8 +141,21 @@ accountingRoutes.get(
 
     await assertPermissionForCompanyQueryOrBody(user, PERMISSIONS.ACCOUNTING_JOURNALS_READ, companyId);
 
-    const limit = parseInt(req.query.limit as string, 10) || 50;
-    const offset = parseInt(req.query.offset as string, 10) || 0;
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string, 10) || 50, 1), 200);
+    const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
+    // Keyset cursor "createdAt|id" (from the last row of the previous page). Without it the
+    // list falls back to OFFSET, which is fine for shallow pages only.
+    let cursor: { createdAt: string; id: string } | null = null;
+    const rawCursor = String(req.query.cursor || '');
+    if (rawCursor) {
+      const sep = rawCursor.lastIndexOf('|');
+      const createdAt = sep > 0 ? rawCursor.slice(0, sep) : '';
+      const id = sep > 0 ? rawCursor.slice(sep + 1) : '';
+      if (Number.isNaN(Date.parse(createdAt)) || !/^[0-9a-fA-F-]{36}$/.test(id)) {
+        return res.status(400).json({ status: 'error', message: 'مؤشر ترقيم الصفحات غير صالح' });
+      }
+      cursor = { createdAt, id };
+    }
 
     const { defaultJournalService } = await import('../accounting/journalService.js');
     const journals = await defaultJournalService.listEntries(
@@ -151,7 +164,8 @@ accountingRoutes.get(
       offset,
       orgUnitId,
       user.id,
-      user.role === 'platform_admin'
+      user.role === 'platform_admin',
+      cursor
     );
     return res.status(200).json({ status: 'ok', journals });
   })
