@@ -8,10 +8,7 @@ import { generateCsrfToken, setCsrfCookie } from '../security/csrfProtection.js'
 import { InvalidCredentialsError, ValidationError } from '../http/errors.js';
 import { ExtendedRequest } from '../http/errorHandler.js';
 import { isAppPreview, isProduction } from '../config/env.js';
-import { defaultMembershipStore } from '../org/membershipStore.js';
-import { defaultRbacService } from '../rbac/rbacService.js';
-import { ROLE_PERMISSIONS, RoleName } from '../rbac/roles.js';
-import { PermissionCode } from '../rbac/permissions.js';
+import { defaultRbacService, EffectiveAccess } from '../rbac/rbacService.js';
 
 export const authRoutes = Router();
 
@@ -215,36 +212,12 @@ function getSessionCookieOptions(req: Request, expires?: Date) {
   };
 }
 
-async function resolveEffectiveAccess(user: AuthenticatedRequest['user']): Promise<{
-  permissions: PermissionCode[];
-  memberships: { companyId: string; role: RoleName; roleId: string | null; isActive: boolean }[];
-  degraded: boolean;
-}> {
+// The per-company permission reads used to run one after another (one full transaction each): /me got slower with
+// every company the user belonged to. RbacService now runs them concurrently and caches the assembled answer for
+// 30s, so a repeated /me costs no database round trips. A failure still degrades the response instead of failing it.
+async function resolveEffectiveAccess(user: AuthenticatedRequest['user']): Promise<EffectiveAccess> {
   try {
-    if (user!.role === 'platform_admin') {
-      return {
-        permissions: [...ROLE_PERMISSIONS.platform_admin],
-        memberships: [],
-        degraded: false,
-      };
-    }
-    const raw = await defaultMembershipStore.listByUser(user!.id);
-    const active = raw.filter((m) => m.isActive !== false);
-    const permissions = new Set<PermissionCode>();
-    for (const membership of active) {
-      const perms = await defaultRbacService.resolveMembershipPermissions(user!.id, membership);
-      for (const p of perms) permissions.add(p);
-    }
-    return {
-      permissions: [...permissions],
-      memberships: active.map((m) => ({
-        companyId: m.companyId,
-        role: m.role as RoleName,
-        roleId: m.roleId ?? null,
-        isActive: true,
-      })),
-      degraded: false,
-    };
+    return await defaultRbacService.resolveEffectiveAccessForUser(user!);
   } catch {
     return { permissions: [], memberships: [], degraded: true };
   }

@@ -96,10 +96,14 @@ describe('RbacService opens one transaction per permission check', () => {
   });
 
   it('a cache hit inside the single transaction does not open a second one', async () => {
+    // Item 2 of the latency package: the membership is cached together with the permissions, so a repeated check
+    // for the same company answers from memory. The first call opens exactly one transaction (never two), and the
+    // repeat opens none at all. The earlier assertion here expected one transaction per call, which is the N+1
+    // behaviour this item removes.
     const { svc, transactions } = build();
     const user: any = { id: 'u1', role: 'accountant' };
     await svc.hasPermission(user, 'SALES_READ' as any, 'c1');
     await svc.hasPermission(user, 'SALES_READ' as any, 'c1');
-    expect(transactions).toEqual(['c1', 'c1']); // one per call, never two
+    expect(transactions).toEqual(['c1']); // one transaction for the first check, none for the cached repeat
   });
 });
