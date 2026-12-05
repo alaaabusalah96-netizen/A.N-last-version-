@@ -47,6 +47,30 @@ interface AccountRow {
   isPostable: boolean;
 }
 
+/**
+ * Store the posting idempotency key. idx_sales_invoices_company_post_idem_key is unique per
+ * company, so reusing one key on a second invoice is a client error, not a server fault:
+ * it is reported as a validation error instead of a raw 23505 unique violation.
+ */
+export async function setPostIdempotencyKey(
+  executor: DbExecutor,
+  companyId: string,
+  invoiceId: string,
+  idempotencyKey: string
+): Promise<void> {
+  try {
+    await executor.query(
+      `UPDATE sales_invoices SET post_idempotency_key = $3 WHERE company_id = $1 AND id = $2`,
+      [companyId, invoiceId, idempotencyKey]
+    );
+  } catch (err: any) {
+    if (err?.code === '23505') {
+      throw new ValidationError('مفتاح منع التكرار مستخدم بالفعل لفاتورة أخرى في نفس الشركة');
+    }
+    throw err;
+  }
+}
+
 export class SalesInvoiceService {
   constructor(
     private invoiceRepo: SalesInvoiceRepository = defaultSalesInvoiceRepository,
@@ -57,9 +81,9 @@ export class SalesInvoiceService {
     private deliveryService: SalesDeliveryService = defaultSalesDeliveryService
   ) {}
 
-  async listInvoices(companyId: string): Promise<SalesInvoice[]> {
+  async listInvoices(companyId: string, page?: { limit?: number; cursorCreatedAt?: string; cursorId?: string }): Promise<SalesInvoice[]> {
     if (!companyId) throw new ValidationError('companyId is required');
-    return await this.invoiceRepo.list(companyId);
+    return await this.invoiceRepo.list(companyId, undefined, page);
   }
 
   async getInvoice(companyId: string, id: string): Promise<SalesInvoice> {
@@ -332,7 +356,7 @@ export class SalesInvoiceService {
     return resolveCogsAndInventoryAccounts(companyId, executor);
   }
 
-  async postInvoice(companyId: string, id: string, actorUserId?: string): Promise<SalesInvoice> {
+  async postInvoice(companyId: string, id: string, actorUserId?: string, idempotencyKey?: string): Promise<SalesInvoice> {
     if (!companyId) throw new ValidationError('companyId is required');
     if (!id) throw new ValidationError('id is required');
 
@@ -342,6 +366,17 @@ export class SalesInvoiceService {
         throw new NotFoundError('فاتورة المبيعات غير موجودة');
       }
       if (locked.status === 'posted') {
+        // Idempotent retry: the same key returns the same posted invoice instead of an error.
+        if (idempotencyKey) {
+          const keyRes = await tx.query<any>(
+            `SELECT post_idempotency_key FROM sales_invoices WHERE company_id = $1 AND id = $2`,
+            [companyId, id]
+          );
+          if (keyRes.rows[0]?.post_idempotency_key === idempotencyKey) {
+            const already = await this.invoiceRepo.findById(companyId, id, tx);
+            if (already) return already;
+          }
+        }
         throw new ValidationError('فاتورة المبيعات مرحلة مسبقاً');
       }
       if (locked.status === 'cancelled') {
@@ -798,6 +833,9 @@ export class SalesInvoiceService {
       }
 
       await this.invoiceRepo.markPosted(companyId, id, invoiceNo, postedJe.id, actorUserId, tx);
+      if (idempotencyKey) {
+        await setPostIdempotencyKey(tx, companyId, id, idempotencyKey);
+      }
 
       await this.auditService.record(
         {

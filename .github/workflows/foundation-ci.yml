@@ -256,6 +256,14 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:3000
           E2E_SALES_ADMIN_USERNAME: e2e_sales_admin
           E2E_SALES_PASSWORD: E2eSalesPass12345
+      - name: Run Browser E2E (users admin company guard)
+        run: npm run test:e2e-users-admin
+        timeout-minutes: 6
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SALES_ADMIN_USERNAME: e2e_sales_admin
+          E2E_SALES_PASSWORD: E2eSalesPass12345
 
       - name: Seed NRV E2E Company (test-only)
         run: npx tsx scripts/seedE2eSales.ts

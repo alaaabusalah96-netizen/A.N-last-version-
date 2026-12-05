@@ -216,7 +216,13 @@ salesRoutes.get(
     const user = req.user!;
     const companyId = (req.query.companyId as string) || '';
     await assertSalesPermission(user, PERMISSIONS.SALES_READ, companyId);
-    const invoices = await defaultSalesInvoiceService.listInvoices(companyId);
+    const rawLimit = Number(req.query.limit);
+    const page = {
+      limit: Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined,
+      cursorCreatedAt: (req.query.cursorCreatedAt as string) || undefined,
+      cursorId: (req.query.cursorId as string) || undefined,
+    };
+    const invoices = await defaultSalesInvoiceService.listInvoices(companyId, page);
     return res.status(200).json({ status: 'ok', invoices });
   })
 );
@@ -279,7 +285,10 @@ salesRoutes.post(
     const id = req.params.id;
     await assertSalesPermission(user, PERMISSIONS.SALES_POST, companyId);
     if (!isUuid(id)) throw new ValidationError('Invalid invoice ID format');
-    const invoice = await defaultSalesInvoiceService.postInvoice(companyId, id, user.id);
+    const idemKey = typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim()
+      ? req.body.idempotencyKey.trim()
+      : undefined;
+    const invoice = await defaultSalesInvoiceService.postInvoice(companyId, id, user.id, idemKey);
     return res.status(200).json({ status: 'ok', invoice });
   })
 );

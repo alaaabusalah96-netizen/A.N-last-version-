@@ -100,7 +100,9 @@ export class PostgresqlAdapter implements DatabaseEngine {
 
     const poolConfig: pg.PoolConfig = {
       ...pgConfig,
-      max: config.max ? parseInt(config.max, 10) : 10,
+      // Connection budget (Supavisor transaction mode): 2 per instance x 50 instances
+      // max = 100 client connections, inside 70% of the pooler limit. Raise only with measurements.
+      max: config.max ? parseInt(config.max, 10) : parseInt(process.env.DB_POOL_MAX || '2', 10),
       connectionTimeoutMillis: 5000,
       idleTimeoutMillis: 30000,
       statement_timeout: 15000,

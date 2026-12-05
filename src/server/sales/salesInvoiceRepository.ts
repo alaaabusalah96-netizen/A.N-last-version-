@@ -184,10 +184,25 @@ function mapLineRow(row: any): SalesInvoiceLine {
 }
 
 export class SalesInvoiceRepository {
-  async list(companyId: string, customExecutor?: DbExecutor): Promise<SalesInvoice[]> {
+  async list(
+    companyId: string,
+    customExecutor?: DbExecutor,
+    page?: { limit?: number; cursorCreatedAt?: string; cursorId?: string }
+  ): Promise<SalesInvoice[]> {
     const run = async (executor: DbExecutor) => {
+      // Keyset pagination: default page of 50 ordered by (created_at DESC, id DESC),
+      // backed by idx_sales_invoices_company_created_id. The cursor is the last
+      // row's (created_at, id) from the previous page.
+      const limit = Math.min(Math.max(page?.limit ?? 50, 1), 200);
+      const params: any[] = [companyId];
+      let cursorClause = '';
+      if (page?.cursorCreatedAt && page?.cursorId) {
+        params.push(page.cursorCreatedAt, page.cursorId);
+        cursorClause = `AND (i.created_at, i.id) < ($2::timestamptz, $3::uuid)`;
+      }
+      params.push(limit);
       const sql = `
-        SELECT 
+        SELECT
           i.id, i.company_id, i.customer_id, i.delivery_id, i.warehouse_id, i.invoice_no, i.draft_no, i.invoice_date::text as invoice_date, i.due_date::text as due_date,
           i.status, i.subtotal, i.tax_amount, i.total_amount, i.cogs_amount, i.cogs_posted_at, i.memo, i.journal_entry_id,
           i.reversal_journal_entry_id, i.cancelled_at, i.cancelled_by, i.cancellation_reason,
@@ -200,9 +215,11 @@ export class SalesInvoiceRepository {
         LEFT JOIN sales_delivery_notes d ON d.id = i.delivery_id AND d.company_id = i.company_id
         LEFT JOIN journal_entries je ON je.id = i.journal_entry_id AND je.company_id = i.company_id
         WHERE i.company_id = $1
-        ORDER BY i.created_at DESC
+        ${cursorClause}
+        ORDER BY i.created_at DESC, i.id DESC
+        LIMIT $${params.length}
       `;
-      const res = await executor.query<any>(sql, [companyId]);
+      const res = await executor.query<any>(sql, params);
       return res.rows.map(mapHeaderRow);
     };
 
