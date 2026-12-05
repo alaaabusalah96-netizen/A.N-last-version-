@@ -66,6 +66,7 @@
     "test:company-roles-pg-1": "tsx scripts/verifyCompanyRolesPg1.ts",
     "test:fill-roles-pg-1": "tsx scripts/verifyFillRolesPg1.ts",
     "test:group-read-scope-pg-1": "tsx scripts/verifyGroupReadScopePg1.ts",
+    "test:outbox-retention-pg-1": "tsx scripts/verifyOutboxRetentionPg1.ts",
     "test:pg-smoke-live-ci-1": "tsx scripts/verifyPgSmokeLiveCi1.ts",
     "test:inv-core-1": "tsx scripts/verifyInvCore1.ts",
     "test:inv-transfer-1": "tsx scripts/verifyInvTransfer1.ts",
