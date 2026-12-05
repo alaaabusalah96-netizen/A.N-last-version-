@@ -171,7 +171,9 @@ export class PostgresqlAdapter implements DatabaseEngine {
 
     const pgConfig = buildPgConfig(connectionString, process.env);
 
-    const readEnvInt = (raw: string | undefined): number | null => {
+    // Pool tuning is only applied when the caller asks for it (the server bootstrap does). Scripts and
+    // tests pass nothing and keep the historical defaults: no warm floor, 30s idle timeout, no keepalive.
+    const readConfigInt = (raw: string | undefined): number | null => {
       if (raw === undefined) return null;
       const trimmed = raw.trim();
       if (trimmed === '') return null;
@@ -179,18 +181,17 @@ export class PostgresqlAdapter implements DatabaseEngine {
       return Number.isFinite(parsed) ? parsed : null;
     };
 
-    const configuredMax = readEnvInt(config.max ?? process.env.DB_POOL_MAX);
+    const configuredMax = readConfigInt(config.max);
     const maxClients = configuredMax !== null && configuredMax > 0 ? configuredMax : 10;
 
-    // Ready connections kept warm: 2 by default, an explicit 0 turns prewarming off, never above the cap.
-    const configuredMin = readEnvInt(process.env.DB_POOL_MIN);
-    const poolMin = Math.min(configuredMin === null ? 2 : Math.max(0, configuredMin), maxClients);
+    const configuredMin = readConfigInt(config.min);
+    const poolMin = Math.min(Math.max(0, configuredMin ?? 0), maxClients);
 
-    // 5 minutes by default: long enough to survive the gaps in bursty traffic, short enough that an idle
-    // deployment does not sit on server connections forever. Anything under a second is ignored.
-    const configuredIdle = readEnvInt(process.env.DB_POOL_IDLE_TIMEOUT_MS);
-    const idleTimeoutMillis =
-      configuredIdle !== null && configuredIdle >= 1_000 ? configuredIdle : 300_000;
+    const configuredIdle = readConfigInt(config.idleTimeoutMillis);
+    const idleTimeoutMillis = configuredIdle !== null && configuredIdle >= 1_000 ? configuredIdle : 30_000;
+
+    const keepAlive = config.keepAlive === 'true';
+    const keepAliveInitialDelayMillis = readConfigInt(config.keepAliveInitialDelayMillis);
 
     const poolConfig: pg.PoolConfig = {
       ...pgConfig,
@@ -210,8 +211,8 @@ export class PostgresqlAdapter implements DatabaseEngine {
       // (and its handshake) for almost every request. Five minutes keeps them across ordinary gaps; the
       // keep-alive below touches them well inside that window. Both values are adjustable per deployment.
       idleTimeoutMillis,
-      keepAlive: true,
-      keepAliveInitialDelayMillis: 10_000,
+      keepAlive,
+      ...(keepAliveInitialDelayMillis !== null ? { keepAliveInitialDelayMillis } : {}),
       statement_timeout: 15000,
       application_name: 'an-erp-platform',
     };

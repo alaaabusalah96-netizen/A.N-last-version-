@@ -4,7 +4,7 @@ import { CompanyService } from '../src/server/org/companyService.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultMembershipRepository } from '../src/server/org/membershipRepository.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
 import { AuditUnavailableError } from '../src/server/http/errors.js';
 
@@ -109,7 +109,7 @@ async function runTests() {
   process.exit(exitCode);
 }
 
-runTests().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runTests().catch((err) => {
   console.error('Test execution error:', err);
   process.exit(1);
 });

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { UserRepository } from '../src/server/auth/userRepository.js';
 import { SessionRepository } from '../src/server/auth/sessionRepository.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
@@ -148,7 +148,7 @@ async function runPersistenceVerification() {
   }
 }
 
-runPersistenceVerification().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runPersistenceVerification().catch((err) => {
   console.error('Fatal test error:', err);
   process.exit(1);
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { check, blocked, summary } from './lib/testkit.js';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultItemService } from '../src/server/inventory/itemService.js';
@@ -469,7 +469,7 @@ async function run() {
   process.exit(exitCode);
 }
 
-run().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+run().catch((err) => {
   console.error('Fatal error in verifyCustomFields8:', err);
   process.exit(1);
 });

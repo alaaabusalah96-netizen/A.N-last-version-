@@ -2,7 +2,7 @@ import { check, blocked, summary } from './lib/testkit.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
 import { TenantDemoRepository } from '../src/server/org/tenantDemoRepository.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
-import { getExecutorForCompany, getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getExecutorForCompany, getDefaultExecutor } from '../src/server/db/index.js';
 
 console.log('--- Running Tenant Isolation Verification ---');
 
@@ -158,7 +158,7 @@ async function runTests() {
   process.exit(exitCode);
 }
 
-runTests().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runTests().catch((err) => {
   console.error('Test execution error:', err);
   process.exit(1);
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { withTenantTransaction } from '../transactionManager.js';
-import { getExecutorForCompany } from '../index.js';
+import { DEFAULT_POOL_TUNING, getExecutorForCompany, resolveServerPoolTuning } from '../index.js';
+import { PostgresqlAdapter } from '../adapters/PostgresqlAdapter.js';
 import { ValidationError } from '../../http/errors.js';
 import { TaxCodeService } from '../../sales/taxCodeService.js';
 
@@ -18,5 +19,76 @@ describe('non-string input is a 400, not a server error', () => {
   it('tax code with array code is a ValidationError', async () => {
     const svc: any = new (TaxCodeService as any)();
     await expect(svc.create('c1', { code: [1], nameAr: 123 } as any)).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe('pool tuning: server bootstrap vs defaults', () => {
+  const CONNECTION_STRING = 'postgresql://user:pass@localhost:5432/an_erp';
+
+  function fakePoolFactory() {
+    const captured: { config?: Record<string, unknown> } = {};
+    const pool = {
+      on() {},
+      query: async () => ({ rows: [], rowCount: 0 }),
+      connect: async () => ({ query: async () => ({ rows: [], rowCount: 0 }), release() {} }),
+      end: async () => {},
+      totalCount: 0,
+      idleCount: 0,
+      waitingCount: 0,
+    };
+    const factory = (config: Record<string, unknown>) => {
+      captured.config = config;
+      return pool as never;
+    };
+    return { captured, factory };
+  }
+
+  it('gives the server a warm floor and a five minute idle window', () => {
+    const tuning = resolveServerPoolTuning({} as NodeJS.ProcessEnv);
+    expect(tuning.min).toBeGreaterThanOrEqual(1);
+    expect(tuning.idleTimeoutMillis).toBe(300_000);
+    expect(tuning.keepAlive).toBe(true);
+    expect(tuning.keepAliveInitialDelayMillis).toBe(10_000);
+  });
+
+  it('never drops the server floor below one and ignores an unusable idle value', () => {
+    const tuning = resolveServerPoolTuning({
+      DB_POOL_MIN: '0',
+      DB_POOL_IDLE_TIMEOUT_MS: 'not-a-number',
+    } as unknown as NodeJS.ProcessEnv);
+    expect(tuning.min).toBeGreaterThanOrEqual(1);
+    expect(tuning.idleTimeoutMillis).toBe(300_000);
+  });
+
+  it('leaves anything that does not ask for tuning on the old defaults', async () => {
+    expect(DEFAULT_POOL_TUNING.min).toBe(0);
+    expect(DEFAULT_POOL_TUNING.idleTimeoutMillis).toBe(30_000);
+
+    const { captured, factory } = fakePoolFactory();
+    const adapter = new PostgresqlAdapter(factory as never);
+    await adapter.connect({ connectionString: CONNECTION_STRING });
+
+    expect(captured.config?.min).toBe(0);
+    expect(captured.config?.idleTimeoutMillis).toBe(30_000);
+    expect(captured.config?.keepAlive).toBe(false);
+    expect(captured.config?.keepAliveInitialDelayMillis).toBeUndefined();
+  });
+
+  it('applies the server tuning when the bootstrap passes it', async () => {
+    const { captured, factory } = fakePoolFactory();
+    const adapter = new PostgresqlAdapter(factory as never);
+    const tuning = resolveServerPoolTuning({} as NodeJS.ProcessEnv);
+    await adapter.connect({
+      connectionString: CONNECTION_STRING,
+      min: String(tuning.min),
+      idleTimeoutMillis: String(tuning.idleTimeoutMillis),
+      keepAlive: String(tuning.keepAlive),
+      keepAliveInitialDelayMillis: String(tuning.keepAliveInitialDelayMillis),
+    });
+
+    expect(captured.config?.min).toBe(2);
+    expect(captured.config?.idleTimeoutMillis).toBe(300_000);
+    expect(captured.config?.keepAlive).toBe(true);
+    expect(captured.config?.keepAliveInitialDelayMillis).toBe(10_000);
   });
 });

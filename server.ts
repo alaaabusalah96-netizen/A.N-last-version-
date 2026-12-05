@@ -3,7 +3,7 @@ import { createApp } from './src/server/app.js';
 import { defaultAuthService } from './src/server/auth/authService.js';
 import { defaultSessionRepository } from './src/server/auth/sessionRepository.js';
 import { defaultRateLimitStore } from './src/server/security/rateLimitStore.js';
-import { closeAllExecutors, getDefaultExecutor } from './src/server/db/index.js';
+import { closeAllExecutors, getDefaultExecutor, resolveServerPoolTuning } from './src/server/db/index.js';
 import { assertSafeDbRole } from './src/server/db/roleGuard.js';
 import { assertValidNodeEnv } from './src/server/config/env.js';
 import { withTenantTransaction } from './src/server/db/transactionManager.js';
@@ -25,7 +25,8 @@ async function startServer() {
   assertValidNodeEnv();
   // 1. Startup DB Role Safety & Health Check Retry Loop
   try {
-    const executor = await getDefaultExecutor();
+    // The server is the only long-lived process: give its pool the warm floor and the long idle window.
+    const executor = await getDefaultExecutor(resolveServerPoolTuning());
     if (executor) {
       await assertSafeDbRole(executor);
 

@@ -4,7 +4,7 @@ import { spawnSync } from 'child_process';
 import pg from 'pg';
 import crypto from 'crypto';
 import { check, blocked, summary } from './lib/testkit.js';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { computeFileChecksum } from '../src/server/db/migrationRunner.js';
 
 console.log('=== RUNNING MIGRATION CHECKSUMS VERIFICATION (C1-C12 / AN-MIGRATION-CHECKSUMS-1) ===\n');
@@ -221,7 +221,7 @@ async function runTests() {
   process.exit(exitCode);
 }
 
-runTests().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runTests().catch((err) => {
   console.error('Unhandled error in verifyMigrationChecksums1:', err);
   process.exit(1);
 });

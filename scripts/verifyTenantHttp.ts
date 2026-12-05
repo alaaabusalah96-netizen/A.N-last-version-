@@ -4,7 +4,7 @@ import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultMembershipRepository } from '../src/server/org/membershipRepository.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { Server } from 'http';
 
 console.log('--- Running Tenant Isolation HTTP E2E Verification (R9.2) ---');
@@ -189,7 +189,7 @@ async function runTests() {
   process.exit(exitCode);
 }
 
-runTests().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runTests().catch((err) => {
   console.error('Test execution error:', err);
   process.exit(1);
 });

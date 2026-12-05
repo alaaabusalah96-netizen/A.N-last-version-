@@ -6,7 +6,7 @@ import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultMembershipRepository } from '../src/server/org/membershipRepository.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { Server } from 'http';
 import randomUUID from 'crypto';
 
@@ -189,7 +189,7 @@ async function runProof() {
   process.exit(exitCode);
 }
 
-runProof().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runProof().catch((err) => {
   console.error('Unhandled error in verifyAbd1LiveProof:', err);
   process.exit(1);
 });

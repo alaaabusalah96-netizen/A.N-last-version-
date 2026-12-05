@@ -53,6 +53,13 @@ describe('server startup REQUIRE_DB and migration isolation', () => {
     vi.doMock('../db/index.js', () => ({
       closeAllExecutors: vi.fn().mockResolvedValue(undefined),
       getDefaultExecutor: getDefaultExecutorMock,
+      // The server bootstrap asks for the long-lived pool tuning; the mock supplies the real shape.
+      resolveServerPoolTuning: () => ({
+        min: 2,
+        idleTimeoutMillis: 300_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
+      }),
     }));
     vi.doMock('../db/roleGuard.js', () => ({
       assertSafeDbRole: assertSafeDbRoleMock,

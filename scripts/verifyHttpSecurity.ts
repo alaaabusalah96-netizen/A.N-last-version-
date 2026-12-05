@@ -3,7 +3,7 @@ import { check, blocked, summary, CookieJarFetch, resetLoopbackRateLimits } from
 import { createApp } from '../src/server/app.js';
 import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
-import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
+import { getDefaultExecutor } from '../src/server/db/index.js';
 import { RateLimitStore } from '../src/server/security/rateLimitStore.js';
 import { errorHandler } from '../src/server/http/errorHandler.js';
 import { Server } from 'http';
@@ -318,7 +318,7 @@ async function runTests() {
   process.exit(exitCode);
 }
 
-runTests().finally(async () => { await closeAllExecutors(); }).catch((err) => {
+runTests().catch((err) => {
   console.error('Test execution error:', err);
   process.exit(1);
 });

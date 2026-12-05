@@ -12,9 +12,61 @@ export * from './TenantDatabaseResolver.js';
 export * from './tenantContext.js';
 export { PostgresqlAdapter, PostgresExecutor } from './adapters/PostgresqlAdapter.js';
 
+/**
+ * Connection-pool tuning is an explicit choice, not a default.
+ *
+ * The long-lived server is the only thing that benefits from a floor of warm connections: it serves
+ * requests back to back and would otherwise pay a full handshake (TCP + TLS + auth) after every idle
+ * gap. One-shot scripts and tests do the opposite - they run, finish, and must let their process exit -
+ * so they keep the historical defaults (no floor, 30s idle timeout) and never inherit the server's.
+ */
+export interface PoolTuning {
+  min: number;
+  idleTimeoutMillis: number;
+  keepAlive: boolean;
+  keepAliveInitialDelayMillis: number;
+}
+
+/** Defaults for anything that does not ask for tuning: no warm floor, connections close after 30s idle. */
+export const DEFAULT_POOL_TUNING: PoolTuning = {
+  min: 0,
+  idleTimeoutMillis: 30_000,
+  keepAlive: false,
+  keepAliveInitialDelayMillis: 0,
+};
+
+/** The server's tuning: two warm connections kept alive, idle window of five minutes. */
+export const SERVER_POOL_TUNING: PoolTuning = {
+  min: 2,
+  idleTimeoutMillis: 300_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+};
+
+function readInt(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * Tuning for the server process. The values are adjustable per deployment (DB_POOL_MIN,
+ * DB_POOL_IDLE_TIMEOUT_MS) but always resolve to a real number, and the floor is never below one
+ * because a floor of zero is exactly the behaviour the server is trying to avoid.
+ */
+export function resolveServerPoolTuning(env: NodeJS.ProcessEnv = process.env): PoolTuning {
+  const min = Math.max(1, readInt(env.DB_POOL_MIN, SERVER_POOL_TUNING.min));
+  const idle = readInt(env.DB_POOL_IDLE_TIMEOUT_MS, SERVER_POOL_TUNING.idleTimeoutMillis);
+  return {
+    ...SERVER_POOL_TUNING,
+    min,
+    idleTimeoutMillis: idle >= 1_000 ? idle : SERVER_POOL_TUNING.idleTimeoutMillis,
+  };
+}
+
 const executorPromiseCache: Map<string, Promise<DbExecutor>> = new Map();
 
-async function createGuardedExecutor(config: { connectionString: string }): Promise<DbExecutor> {
+async function createGuardedExecutor(config: Record<string, string>): Promise<DbExecutor> {
   const adapter = new PostgresqlAdapter();
   const executor = await adapter.connect(config);
   try {
@@ -39,7 +91,7 @@ async function createGuardedExecutor(config: { connectionString: string }): Prom
  * Returns null if DATABASE_URL is not configured in non-production mode.
  * Throws DB_UNAVAILABLE in production if DATABASE_URL is missing or fails to connect/guard.
  */
-export async function getDefaultExecutor(): Promise<DbExecutor | null> {
+export async function getDefaultExecutor(tuning?: PoolTuning): Promise<DbExecutor | null> {
   const isProd = process.env.NODE_ENV === 'production';
   const databaseUrl = process.env.DATABASE_URL;
 
@@ -60,9 +112,15 @@ export async function getDefaultExecutor(): Promise<DbExecutor | null> {
   }
 
   const rawConfig = defaultRegistry.get('default') || { connectionString: databaseUrl };
-  const config = {
+  const config: Record<string, string> = {
     connectionString: rawConfig.connectionString || (rawConfig as any).url || databaseUrl,
   };
+  if (tuning) {
+    config.min = String(tuning.min);
+    config.idleTimeoutMillis = String(tuning.idleTimeoutMillis);
+    config.keepAlive = String(tuning.keepAlive);
+    config.keepAliveInitialDelayMillis = String(tuning.keepAliveInitialDelayMillis);
+  }
 
   const promise = createGuardedExecutor(config).catch((err) => {
     executorPromiseCache.delete(cacheKey);
