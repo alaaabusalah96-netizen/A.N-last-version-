@@ -301,3 +301,53 @@ describe('RbacService access cache hardening', () => {
     expect(await svc.hasPermission(user, 'ACCOUNTING_ACCOUNTS_READ' as any, 'c1')).toBe(true);
   });
 });
+
+// An empty aggregated answer is a negative answer: it must not live for the full 30s, or a user whose first
+// membership was just granted keeps reading an empty /me on this instance.
+describe('RbacService effective access negative answer', () => {
+  function harness(memberships: any[]) {
+    const stats = { listByUser: 0, runs: 0 };
+    const roleRepo: any = {
+      findById: async (_c: string, roleId: string) => ({ id: roleId, isActive: true, permissions: ['ACCOUNTING_ACCOUNTS_READ'] }),
+      listPermissions: async () => ['ACCOUNTING_ACCOUNTS_READ'],
+    };
+    const run: any = async (_c: string, fn: (tx: any) => Promise<any>) => { stats.runs += 1; return fn({}); };
+    const membershipStore: any = { listByUser: async () => { stats.listByUser += 1; return memberships; } };
+    const svc = new RbacService(membershipStore, roleRepo, run);
+    return { svc, stats };
+  }
+
+  it('an empty /me answer expires in about ten seconds, not in thirty', async () => {
+    const { svc, stats } = harness([]);
+    const user: any = { id: 'u-empty', role: 'accountant' };
+    const first = await svc.resolveEffectiveAccessForUser(user);
+    expect(first.memberships).toEqual([]);
+    expect(first.permissions).toEqual([]);
+    expect(stats.listByUser).toBe(1);
+
+    const realNow = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(realNow + 12_000);
+    try {
+      await svc.resolveEffectiveAccessForUser(user);
+      expect(stats.listByUser).toBe(2); // the empty answer was gone after 12s
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a non-empty /me answer still lives for the full thirty seconds', async () => {
+    const { svc, stats } = harness([{ companyId: 'c1', userId: 'u1', roleId: 'role-a', role: 'viewer', isActive: true }]);
+    const user: any = { id: 'u1', role: 'accountant' };
+    await svc.resolveEffectiveAccessForUser(user);
+    expect(stats.listByUser).toBe(1);
+    const realNow = Date.now();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(realNow + 12_000);
+    try {
+      const again = await svc.resolveEffectiveAccessForUser(user);
+      expect(again.memberships.map((m) => m.companyId)).toEqual(['c1']);
+      expect(stats.listByUser).toBe(1); // still cached
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

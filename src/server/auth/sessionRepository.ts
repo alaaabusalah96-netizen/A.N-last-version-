@@ -70,26 +70,42 @@ export class SessionRepository {
     };
   }
 
+  /**
+   * Refreshes last_seen_at at most once a minute, and decides that in code from the value the session lookup just
+   * returned. Sending the UPDATE on every authenticated request cost a second round trip per request even when the
+   * row was not due, and it is a write on the session row: concurrent requests on the same session contended on it.
+   * The SQL predicate stays as the last line of defence for clock skew between instances.
+   */
+  private async touchLastSeen(sessionId: string, lastSeenAt: Date | string | null, executor: DbExecutor): Promise<void> {
+    const lastSeenMs = lastSeenAt ? new Date(lastSeenAt).getTime() : 0;
+    if (lastSeenMs && Date.now() - lastSeenMs <= 60_000) {
+      return;
+    }
+    await executor.query(
+      `UPDATE user_sessions SET last_seen_at = NOW() WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '1 minute'`,
+      [sessionId]
+    );
+  }
+
   async getSessionByToken(rawToken: string): Promise<{ id: string; userId: string; expiresAt: Date } | null> {
     if (!rawToken) return null;
     const executor = await this.getExecutor();
     const tokenHash = this.hashToken(rawToken);
 
     const sql = `
-      SELECT id, user_id as "userId", expires_at as "expiresAt"
+      SELECT id, user_id as "userId", expires_at as "expiresAt", last_seen_at as "lastSeenAt"
       FROM user_sessions
       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
         AND ($2::int <= 0 OR last_seen_at > NOW() - make_interval(mins => $2::int));
     `;
 
-    const res = await executor.query<{ id: string; userId: string; expiresAt: Date }>(sql, [tokenHash, this.getIdleMinutes()]);
+    const res = await executor.query<{ id: string; userId: string; expiresAt: Date; lastSeenAt: Date | null }>(sql, [
+      tokenHash,
+      this.getIdleMinutes(),
+    ]);
     if (!res.rows[0]) return null;
 
-    // Refresh last_seen_at at most once a minute so every API request keeps an active session alive without a write per request.
-    await executor.query(
-      `UPDATE user_sessions SET last_seen_at = NOW() WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '1 minute'`,
-      [res.rows[0].id]
-    );
+    await this.touchLastSeen(res.rows[0].id, res.rows[0].lastSeenAt, executor);
 
     return {
       id: res.rows[0].id,
@@ -135,11 +151,7 @@ export class SessionRepository {
     const row = res.rows[0];
     if (!row) return null;
 
-    // Refresh last_seen_at at most once a minute so an active session stays alive without a write per request.
-    await executor.query(
-      `UPDATE user_sessions SET last_seen_at = NOW() WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '1 minute'`,
-      [row.sessionId]
-    );
+    await this.touchLastSeen(row.sessionId, row.lastSeenAt, executor);
 
     return {
       session: {

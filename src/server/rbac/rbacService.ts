@@ -96,8 +96,11 @@ export class RbacService {
 
   private rememberEffectiveAccess(userId: string, value: EffectiveAccess): void {
     const now = Date.now();
+    // An empty answer means the user holds no active membership at all: that is a negative answer, so it gets the
+    // short TTL too. Otherwise a user whose first membership was just granted keeps seeing an empty /me for 30s.
+    const ttlMs = value.memberships.length === 0 ? NEGATIVE_ACCESS_TTL_MS : this.ttlMs;
     this.effectiveAccessCache.delete(userId);
-    this.effectiveAccessCache.set(userId, { value: cloneAccess(value), expiresAt: now + this.ttlMs });
+    this.effectiveAccessCache.set(userId, { value: cloneAccess(value), expiresAt: now + ttlMs });
     if (this.effectiveAccessCache.size <= EFFECTIVE_ACCESS_MAX_ENTRIES) return;
     for (const [k, entry] of this.effectiveAccessCache) {
       if (entry.expiresAt <= now) this.effectiveAccessCache.delete(k);

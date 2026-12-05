@@ -121,3 +121,44 @@ describe('SessionRepository.getSessionUserByToken — one SQL statement', () => 
     expect(query).not.toHaveBeenCalled();
   });
 });
+
+describe('SessionRepository — last_seen_at is written once a minute, not once a request', () => {
+  const rowFor = (lastSeenAt: Date) => ({
+    rows: [{
+      sessionId: 's1', sessionUserId: 'u1', expiresAt: new Date(Date.now() + 3600_000), lastSeenAt,
+      userId: 'u1', username: 'tester', role: 'user', createdAt: '2026-01-01', isActive: true,
+    }],
+  });
+
+  it('a session seen seconds ago costs one round trip and no write at all', async () => {
+    const repo = new SessionRepository();
+    const query = vi.fn().mockResolvedValueOnce(rowFor(new Date()));
+    await repo.getSessionUserByToken('raw-token', { query } as any);
+    const statements = query.mock.calls.map((c: any[]) => String(c[0]));
+    expect(statements).toHaveLength(1); // the joined lookup only
+    expect(statements.some((q) => q.includes('UPDATE user_sessions'))).toBe(false);
+  });
+
+  it('two requests in a row on the same session still write nothing', async () => {
+    const repo = new SessionRepository();
+    const query = vi.fn()
+      .mockResolvedValueOnce(rowFor(new Date()))
+      .mockResolvedValueOnce(rowFor(new Date()));
+    await repo.getSessionUserByToken('raw-token', { query } as any);
+    await repo.getSessionUserByToken('raw-token', { query } as any);
+    const statements = query.mock.calls.map((c: any[]) => String(c[0]));
+    expect(statements).toHaveLength(2); // one lookup per request
+    expect(statements.filter((q) => q.includes('UPDATE user_sessions'))).toHaveLength(0);
+  });
+
+  it('a session last seen two minutes ago is touched exactly once', async () => {
+    const repo = new SessionRepository();
+    const query = vi.fn()
+      .mockResolvedValueOnce(rowFor(new Date(Date.now() - 120_000)))
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 });
+    await repo.getSessionUserByToken('raw-token', { query } as any);
+    const statements = query.mock.calls.map((c: any[]) => String(c[0]));
+    expect(statements).toHaveLength(2);
+    expect(statements.filter((q) => q.includes('UPDATE user_sessions'))).toHaveLength(1);
+  });
+});
