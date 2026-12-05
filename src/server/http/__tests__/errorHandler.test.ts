@@ -77,6 +77,26 @@ describe('errorHandler', () => {
     );
   });
 
+  it.each(['40001', '40P01'])(
+    'answers a transient transaction failure (%s) with 409 CONFLICT_RETRY and raises no ops alert',
+    async (pgCode) => {
+      await withServer(
+        async (baseUrl) => {
+          const res = await postJson(`${baseUrl}/__probe`, '{}');
+          expect(res.status).toBe(409);
+          expect(res.body).toEqual({ error: 'Conflict', code: 'CONFLICT_RETRY' });
+          // a lost race is not a server fault: no critical alert, unlike a genuine 500
+          expect(alerts).toEqual([]);
+        },
+        (app) => {
+          app.post('/__probe', () => {
+            throw Object.assign(new Error('could not serialize access'), { code: pgCode });
+          });
+        },
+      );
+    },
+  );
+
   it('still reports an unexpected failure as 500 INTERNAL with one critical alert', async () => {
     await withServer(
       async (baseUrl) => {

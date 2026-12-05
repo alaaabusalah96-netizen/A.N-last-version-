@@ -1,4 +1,5 @@
 import type { DbExecutor } from '../db/types.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
 
 /**
  * Next draft reference (for example DRF-SINV-000007) from a global per-doc-type
@@ -19,15 +20,10 @@ export async function allocateDraftNo(executor: DbExecutor, companyId: string, d
     // 42P01 = sequence not created yet (migration 143 not applied). Fall back to the
     // atomic accounting_sequences counter (migration 013) so drafts never fail on deploy order.
     if (err?.code !== '42P01') throw err;
-    const res = await executor.query<{ allocated: string }>(
-      `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-       VALUES ($1, $2, $3, 2, NOW())
-       ON CONFLICT (company_id, doc_type) DO UPDATE
-       SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-       RETURNING next_value - 1 AS allocated`,
-      [companyId, `draft:${docType}`, prefix]
-    );
-    value = String(res.rows[0].allocated);
+    // Fall back through the shared allocator: one implementation of the counter insert, so the seed and the
+    // pre-increment value cannot drift from the policy path.
+    const allocated = await allocateDocumentNumber(executor, companyId, `draft:${docType}`, prefix);
+    value = String(allocated.allocated);
   }
   return `${prefix}-${value.padStart(6, '0')}`;
 }

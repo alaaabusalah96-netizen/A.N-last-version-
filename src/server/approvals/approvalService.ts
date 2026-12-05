@@ -4,6 +4,7 @@ import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { ForbiddenError, NotFoundError, ValidationError, SeparationOfDutiesError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
 
 /**
  * Generic approval engine (C1-a).
@@ -86,15 +87,9 @@ export class ApprovalService {
     const normalized = normalizeSteps(steps);
     return await withTenantTransaction(companyId, async (tx) => {
       // Atomic version allocation; uq_approval_policies_version still guarantees uniqueness.
-      const seqRes = await tx.query<{ allocated: string }>(
-        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, $2, NULL, 2, NOW())
-         ON CONFLICT (company_id, doc_type) DO UPDATE
-         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-         RETURNING next_value - 1 AS allocated`,
-        [companyId, `approval_policy:${docType}`]
-      );
-      const version = parseInt(seqRes.rows[0].allocated, 10);
+      // Version numbers come from the shared allocator like every other document type, not from a second
+      // hand-written copy of the counter SQL.
+      const version = (await allocateDocumentNumber(tx, companyId, `approval_policy:${docType}`)).allocated;
       const ins = await tx.query<{ id: string }>(
         `INSERT INTO approval_policies (company_id, document_type, version, steps, created_by)
          VALUES ($1,$2,$3,$4::jsonb,$5) RETURNING id`,

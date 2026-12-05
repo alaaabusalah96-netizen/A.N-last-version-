@@ -145,7 +145,10 @@ export class FleetTripService {
           [companyId, seq, tripNo, orgUnitId, input.vehicleId, input.driverId, purpose, plannedStart, plannedEnd, actorId, notes]
         )).rows[0];
       } catch (err) {
-        rethrowAsConflict(err, 'رقم المشوار مستخدم بالفعل؛ أعد المحاولة');
+        rethrowAsConflict(err, 'رقم المشوار مستخدم بالفعل؛ أعد المحاولة', [
+          'uq_fleet_trips_company_no',
+          'uq_fleet_trips_company_seq',
+        ]);
       }
       for (const s of stops) {
         await tx.query(`INSERT INTO fleet_trip_stops (company_id, trip_id, stop_no, place_name) VALUES ($1,$2,$3,$4)`, [companyId, row.id, s.stopNo, s.placeName]);

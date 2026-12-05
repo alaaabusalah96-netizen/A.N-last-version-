@@ -251,7 +251,10 @@ export class FleetExpenseService {
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
           [companyId, seq, expenseNo, orgUnitId, input.vehicleId, tripId, expLines[0].categoryId, expenseDate, amount, description, referenceNo, odometerKm, actorId])).rows[0];
       } catch (err) {
-        rethrowAsConflict(err, 'رقم المصروف مستخدم بالفعل؛ أعد المحاولة');
+        rethrowAsConflict(err, 'رقم المصروف مستخدم بالفعل؛ أعد المحاولة', [
+          'uq_fleet_expenses_company_no',
+          'uq_fleet_expenses_company_seq',
+        ]);
       }
       await tx.query(
         `INSERT INTO fleet_expense_lines (company_id, expense_id, line_no, category_id, amount, description)

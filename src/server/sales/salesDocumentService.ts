@@ -133,7 +133,10 @@ async function insertDocument(
     );
   } catch (err) {
     // uq_sales_documents_no / idx_sales_documents_company_type_no: the number is taken. Saying so beats a bare 409.
-    rethrowAsConflict(err, 'رقم المستند مستخدم بالفعل؛ أعد المحاولة');
+    rethrowAsConflict(err, 'رقم المستند مستخدم بالفعل؛ أعد المحاولة', [
+      'uq_sales_documents_no',
+      'idx_sales_documents_company_type_no',
+    ]);
   }
   const id = res.rows[0].id as string;
   for (const l of lines) {

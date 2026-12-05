@@ -382,6 +382,7 @@ const scripts = [
   'scripts/verifyCompanyRolesPg1.ts',
   'scripts/verifyFillRolesPg1.ts',
   'scripts/verifyGroupReadScopePg1.ts',
+  'scripts/verifyOutboxRetentionPg1.ts',
 ];
 
 export interface BatteryItemReport {

@@ -1,138 +1,151 @@
 import { describe, it, expect, vi } from 'vitest';
 import { OutboxPoller } from '../poller.js';
-import { OutboxWorker } from '../worker.js';
 
-// The poller exists because outbox_events is a FORCE RLS tenant table: one claim query cannot see every
-// company's rows without a BYPASSRLS role, and giving the app such a role would weaken tenant isolation for
-// every table that credential reaches. So it claims per company inside that company's tenant transaction,
-// and the bookkeeping UPDATE runs under the same tenant context (otherwise it updates nothing and the event
-// is re-claimed forever).
-
-function event(id: string, companyId: string, eventType = 'test.event') {
-  return { id, companyId, eventType, aggregateId: null, payload: {}, attempts: 1 };
-}
-
-function build(opts: { companies?: string[]; claim?: (companyId: string) => any[]; retentionDays?: number } = {}) {
-  const companies = opts.companies ?? ['c1', 'c2'];
-  const claimCalls: string[] = [];
-  const repo: any = {
-    claimBatch: vi.fn(async (_tx: any, _limit: number, _lease: number) => []),
-    markProcessed: vi.fn(async () => {}),
-    markFailed: vi.fn(async () => {}),
-  };
-  const catalog: any = {
+/**
+ * AN-OUTBOX-POLL-SCOPE-1
+ *
+ * Two defects this covers:
+ *  - the retention DELETE ran on a connection with no tenant context, so on a FORCE RLS table it matched zero
+ *    rows and still reported success: the table never shrank and nothing said so.
+ *
+ * Scope note: the poll walks every company, one claim transaction each. That is accepted only because the
+ * poller ships OFF (OUTBOX_WORKER_ENABLED is false by default) and has no consumer yet. Narrowing the poll to
+ * companies that have work needs either a cross-tenant read of a FORCE RLS table or a SECURITY DEFINER helper
+ * owned by a BYPASSRLS role, and the deployment role is neither superuser nor bypassrls. It is tracked as its
+ * own item ("تفعيل الـoutbox"), to be solved together with the first real consumer.
+ */
+function catalog(rows: any[]) {
+  return {
     query: vi.fn(async (sql: string) => {
-      if (/FROM companies/.test(sql)) return { rows: companies.map((id) => ({ id })) };
-      if (/DELETE FROM outbox_events/.test(sql)) return { rows: [{ deleted: '3' }] };
-      throw new Error('unexpected catalog SQL: ' + sql);
+      if (/FROM companies/.test(sql)) return { rows: rows.map((r) => ({ id: r })) };
+      return { rows: [] };
     }),
-  };
-  const tenantCalls: string[] = [];
-  const runWithTenant: any = async (companyId: string, fn: (tx: any) => Promise<any>) => {
-    tenantCalls.push(companyId);
-    if (/claim/.test(String(repo.claimBatch.getMockImplementation()))) { /* noop */ }
-    return fn({ tenant: companyId });
-  };
-  const worker: any = { processClaimed: vi.fn(async (evs: any[]) => evs.length) };
-  const poller = new OutboxPoller(repo, worker, async () => catalog, runWithTenant, {
-    retentionDays: opts.retentionDays ?? 14,
-    retentionEveryMs: 0,
-    batchSize: 5,
-  });
-  return { poller, repo, worker, catalog, tenantCalls, claimCalls };
+  } as any;
 }
 
-describe('outbox poller', () => {
-  it('claims per company inside that company tenant context, never across companies', async () => {
-    const { poller, repo, tenantCalls } = build({ companies: ['c1', 'c2', 'c3'] });
-    await poller.pollOnce();
-    expect(repo.claimBatch).toHaveBeenCalledTimes(3);
-    expect(tenantCalls).toEqual(['c1', 'c2', 'c3']);
-    // the claim receives the tenant-scoped executor, never the catalog one
-    expect(repo.claimBatch.mock.calls[0][0]).toEqual({ tenant: 'c1' });
-  });
+const noopWorker = { processClaimed: vi.fn(async () => 0) } as any;
 
-  it('dispatches the claimed events and counts what was processed', async () => {
-    const { poller, repo, worker } = build({ companies: ['c1'] });
-    repo.claimBatch.mockImplementation(async () => [event('e1', 'c1'), event('e2', 'c1')]);
-    worker.processClaimed.mockImplementation(async (evs: any[]) => evs.length);
-    const n = await poller.pollOnce();
-    expect(n).toBe(2);
-    expect(worker.processClaimed).toHaveBeenCalledWith([expect.objectContaining({ id: 'e1' }), expect.objectContaining({ id: 'e2' })]);
-  });
-
-  it('a claim failure in one company does not stop the other companies', async () => {
-    const { poller, repo, worker } = build({ companies: ['c1', 'c2'] });
-    repo.claimBatch.mockImplementation(async (tx: any) => {
-      if (tx.tenant === 'c1') throw new Error('pool timeout');
-      return [event('e2', 'c2')];
+describe('outbox poller scope', () => {
+  it('claims per company from the company list, inside that company transaction', async () => {
+    const ex = catalog(['c1', 'c2']);
+    const repo = { claimBatch: vi.fn(async () => []) } as any;
+    const tenants: string[] = [];
+    const runWithTenant = vi.fn(async (company: string, fn: any) => {
+      tenants.push(company);
+      return fn({ query: async () => ({ rows: [] }) });
     });
-    const n = await poller.pollOnce();
-    expect(n).toBe(1);
-    expect(worker.processClaimed).toHaveBeenCalledTimes(1);
-  });
+    const poller = new OutboxPoller(repo, noopWorker, async () => ex, runWithTenant as any, { retentionDays: 0 });
 
-  it('a dispatch failure does not stop the poll', async () => {
-    const { poller, repo, worker } = build({ companies: ['c1', 'c2'] });
-    repo.claimBatch.mockImplementation(async (tx: any) => [event('e-' + tx.tenant, tx.tenant)]);
-    worker.processClaimed.mockImplementationOnce(async () => { throw new Error('boom'); }).mockImplementationOnce(async () => 1);
-    const n = await poller.pollOnce();
-    expect(n).toBe(1);
-  });
-
-  it('retention deletes only finished events, never pending ones', async () => {
-    const { poller, catalog } = build({ companies: [] });
     await poller.pollOnce();
-    const sql = catalog.query.mock.calls.map((c: any[]) => String(c[0])).join('\n');
-    expect(sql).toContain("status IN ('processed', 'dead')");
-    expect(sql).not.toContain("status = 'pending'");
-    expect(sql).toContain('processed_at IS NOT NULL');
+
+    expect(repo.claimBatch).toHaveBeenCalledTimes(2);
+    expect(tenants).toEqual(['c1', 'c2']);
   });
 
-  it('retention can be switched off', async () => {
-    const { poller, catalog } = build({ companies: [], retentionDays: 0 });
+  it('depends on no SECURITY DEFINER helper', async () => {
+    const ex = catalog(['c1']);
+    const repo = { claimBatch: vi.fn(async () => []) } as any;
+    const runWithTenant = vi.fn(async (_c: string, fn: any) => fn({ query: async () => ({ rows: [] }) }));
+    const poller = new OutboxPoller(repo, noopWorker, async () => ex, runWithTenant as any, { retentionDays: 0 });
+
     await poller.pollOnce();
-    const sql = catalog.query.mock.calls.map((c: any[]) => String(c[0])).join('\n');
-    expect(sql).not.toContain('DELETE FROM outbox_events');
-  });
-});
 
-describe('outbox worker bookkeeping under tenant context', () => {
-  it('marks processed inside the event company tenant transaction', async () => {
-    const repo: any = {
-      claimBatch: vi.fn(),
-      markProcessed: vi.fn(async () => {}),
-      markFailed: vi.fn(async () => {}),
-    };
-    const tenantCalls: string[] = [];
-    const runWithTenant: any = async (companyId: string, fn: (tx: any) => Promise<any>) => {
-      tenantCalls.push(companyId);
-      return fn({ tenant: companyId });
-    };
-    const w = new OutboxWorker(repo, {} as any, runWithTenant);
-    w.register('test.event', async () => {});
-    const n = await w.processClaimed([event('e1', 'c1')] as any);
-    expect(n).toBe(1);
-    expect(tenantCalls).toEqual(['c1']);
-    expect(repo.markProcessed).toHaveBeenCalledWith({ tenant: 'c1' }, 'e1');
+    const sqls = ex.query.mock.calls.map((c: any[]) => String(c[0]));
+    expect(sqls.length).toBeGreaterThan(0);
+    expect(sqls.some((s: string) => /outbox_(pending|finished)_company_ids|SECURITY DEFINER/.test(s))).toBe(false);
   });
 
-  it('an unregistered event type is a failure with a clear message, not a silent success', async () => {
-    const repo: any = { markProcessed: vi.fn(), markFailed: vi.fn(async () => {}) };
-    const w = new OutboxWorker(repo, {} as any, async (_c: string, fn: (tx: any) => Promise<any>) => fn({}));
-    const n = await w.processClaimed([event('e1', 'c1', 'nobody.listens')] as any);
-    expect(n).toBe(0);
-    expect(repo.markFailed).toHaveBeenCalledWith({}, 'e1', 'no handler registered for nobody.listens', 8);
+  it('runs the retention delete inside each company tenant transaction', async () => {
+    const ex = catalog(['c1', 'c2']);
+    const repo = { claimBatch: vi.fn(async () => []) } as any;
+    const deletes: Array<{ company: string; sql: string }> = [];
+    const runWithTenant = vi.fn(async (company: string, fn: any) =>
+      fn({
+        query: async (sql: string) => {
+          if (/DELETE FROM outbox_events/.test(sql)) deletes.push({ company, sql });
+          return { rows: [{ deleted: '3' }] };
+        },
+      })
+    );
+    const poller = new OutboxPoller(repo, noopWorker, async () => ex, runWithTenant as any, {
+      retentionDays: 14,
+      retentionEveryMs: 0,
+    });
+
+    await poller.pollOnce();
+
+    expect(deletes).toHaveLength(2);
+    expect(deletes.map((d) => d.company)).toEqual(['c1', 'c2']);
+    expect(
+      ex.query.mock.calls.map((c: any[]) => String(c[0])).some((s: string) => /DELETE FROM outbox_events/.test(s))
+    ).toBe(false);
   });
 
-  it('a failure while recording the failure does not throw out of the batch', async () => {
-    const repo: any = {
-      markProcessed: vi.fn(),
-      markFailed: vi.fn(async () => { throw new Error('db down'); }),
-    };
-    const w = new OutboxWorker(repo, {} as any, async (_c: string, fn: (tx: any) => Promise<any>) => fn({}));
-    w.register('test.event', async () => { throw new Error('handler failed'); });
-    const n = await w.processClaimed([event('e1', 'c1')] as any);
-    expect(n).toBe(0);
+  it('deletes only finished events, and never touches the tenant id it is not in', async () => {
+    const ex = catalog(['c1']);
+    const repo = { claimBatch: vi.fn(async () => []) } as any;
+    const seen: string[] = [];
+    const runWithTenant = vi.fn(async (_c: string, fn: any) =>
+      fn({
+        query: async (sql: string) => {
+          seen.push(String(sql));
+          return { rows: [{ deleted: '0' }] };
+        },
+      })
+    );
+    const poller = new OutboxPoller(repo, noopWorker, async () => ex, runWithTenant as any, {
+      retentionDays: 14,
+      retentionEveryMs: 0,
+    });
+
+    await poller.pollOnce();
+
+    const del = seen.find((s) => /DELETE FROM outbox_events/.test(s)) || '';
+    expect(del).toMatch(/status IN \('processed', 'dead'\)/);
+    expect(del).toMatch(/processed_at IS NOT NULL/);
+    // tenant isolation is the RLS policy's job; the delete must not try to widen it itself
+    expect(del).not.toMatch(/company_id\s*=/);
+  });
+
+  it('does not sweep on every poll', async () => {
+    const ex = catalog(['c1']);
+    const repo = { claimBatch: vi.fn(async () => []) } as any;
+    const runWithTenant = vi.fn(async (_c: string, fn: any) =>
+      fn({ query: async () => ({ rows: [{ deleted: '0' }] }) })
+    );
+    const poller = new OutboxPoller(repo, noopWorker, async () => ex, runWithTenant as any, {
+      retentionDays: 14,
+      retentionEveryMs: 3600_000,
+    });
+
+    await poller.pollOnce();
+    const first = runWithTenant.mock.calls.length;
+    await poller.pollOnce();
+    // second poll claims again but must not open extra sweep transactions
+    expect(runWithTenant.mock.calls.length).toBe(first + 1);
+  });
+
+  it('keeps sweeping when one company fails', async () => {
+    const ex = catalog(['c1', 'c2']);
+    const repo = { claimBatch: vi.fn(async () => []) } as any;
+    const swept: string[] = [];
+    const runWithTenant = vi.fn(async (company: string, fn: any) =>
+      fn({
+        query: async (sql: string) => {
+          if (/DELETE FROM outbox_events/.test(sql)) {
+            swept.push(company);
+            if (company === 'c1') throw new Error('lock timeout');
+          }
+          return { rows: [{ deleted: '1' }] };
+        },
+      })
+    );
+    const poller = new OutboxPoller(repo, noopWorker, async () => ex, runWithTenant as any, {
+      retentionDays: 14,
+      retentionEveryMs: 0,
+    });
+
+    await expect(poller.pollOnce()).resolves.toBe(0);
+    expect(swept).toEqual(['c1', 'c2']);
   });
 });

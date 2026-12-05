@@ -145,13 +145,23 @@ export async function resolveDocumentNumberingPolicy(
   const cached = policyCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return copyPolicy(cached.value);
 
-  const res = await executor.query<any>(
-    `SELECT mode, prefix, number_width, allocation_point, fiscal_year_reset
-     FROM document_numbering_policies
-     WHERE company_id = $1 AND doc_type = $2`,
-    [companyId, docType]
-  );
-  const policy = toPolicy(docType, res.rows[0], callerPrefix);
+  let row: any | undefined;
+  try {
+    const res = await executor.query<any>(
+      `SELECT mode, prefix, number_width, allocation_point, fiscal_year_reset
+       FROM document_numbering_policies
+       WHERE company_id = $1 AND doc_type = $2`,
+      [companyId, docType]
+    );
+    row = res.rows[0];
+  } catch (err: any) {
+    // 42P01 = document_numbering_policies not created yet (deploy order: code before migration 143). The code
+    // defaults are exactly the policy a company without a row gets, so allocation keeps working instead of
+    // failing the request with a 500. Same tolerance fiscalYearStart already has for company_settings.
+    if (err?.code !== '42P01') throw err;
+    row = undefined;
+  }
+  const policy = toPolicy(docType, row, callerPrefix);
   policyCache.set(key, { value: policy, expiresAt: Date.now() + POLICY_TTL_MS });
   return copyPolicy(policy);
 }

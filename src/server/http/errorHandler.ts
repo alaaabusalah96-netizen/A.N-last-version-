@@ -134,6 +134,18 @@ export async function errorHandler(
     return;
   }
 
+  // Postgres transient transaction failures: serialization_failure (40001) and deadlock_detected (40P01).
+  // Postgres aborted the statement because it lost a race and expects the client to try again, so this is
+  // not a server fault and must not read as 500. The client gets 409 with a retryable code; the tenant
+  // transaction runner already retries these once on the server side.
+  if (code === '40001' || code === '40P01') {
+    res.status(409).json({
+      error: 'Conflict',
+      code: 'CONFLICT_RETRY',
+    });
+    return;
+  }
+
   // Postgres invalid UUID representation
   if (code === '22P02') {
     res.status(400).json({

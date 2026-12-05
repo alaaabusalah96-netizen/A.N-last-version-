@@ -3,6 +3,7 @@ import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { rethrowAsConflict } from '../http/pgErrors.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
 
 export type StocktakeStatus = 'counting' | 'closed' | 'cancelled';
 
@@ -136,15 +137,11 @@ export class StocktakeService {
       }
       // Atomic allocation; the partial unique index uq_inv_stocktakes_open_warehouse
       // enforces one open stocktake per warehouse without a company-wide lock.
-      const seqRes = await tx.query<{ allocated: string }>(
-        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, 'stocktake', 'STK', 2, NOW())
-         ON CONFLICT (company_id, doc_type) DO UPDATE
-         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-         RETURNING next_value - 1 AS allocated`,
-        [companyId]
-      );
-      const next = { rows: [{ no: parseInt(seqRes.rows[0].allocated, 10) }] } as any;
+      // One allocator for every document type. The counter row, its seed and the pre-increment value all come
+      // from allocateDocumentNumber, so this path gets the same atomicity guarantee and the company's numbering
+      // policy instead of a hand-written copy of the SQL that drifts from it.
+      const stocktakeNo = (await allocateDocumentNumber(tx, companyId, 'stocktake', 'STK')).allocated;
+      const next = { rows: [{ no: stocktakeNo }] } as any;
       let head: any;
       try {
         head = await tx.query<any>(
@@ -156,7 +153,11 @@ export class StocktakeService {
       } catch (err) {
         // the pre-check above loses the race when two users open a count for the same warehouse at once;
         // uq_inv_stocktakes_open_warehouse is what actually holds the invariant, so name it for the user
-        rethrowAsConflict(err, 'يوجد كشف جرد مفتوح لهذا المستودع بالفعل؛ أغلقه أو ألغِه أولاً');
+        rethrowAsConflict(
+          err,
+          'يوجد كشف جرد مفتوح لهذا المستودع بالفعل؛ أغلقه أو ألغِه أولاً',
+          'uq_inv_stocktakes_open_warehouse'
+        );
       }
       const stocktakeId = head.rows[0].id as string;
       await tx.query(

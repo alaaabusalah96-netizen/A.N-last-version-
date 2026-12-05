@@ -4,6 +4,20 @@ import type { OutboxWorker } from './worker.js';
 
 export type TenantRunner = <T>(companyId: string, fn: (ex: DbExecutor) => Promise<T>) => Promise<T>;
 
+/**
+ * The retention sweep, as one statement. It carries no company predicate on purpose: outbox_events is FORCE RLS,
+ * so the tenant transaction it runs inside is what limits it to that company's rows. Exported so the PG check runs
+ * exactly this SQL rather than a copy of it.
+ */
+export const OUTBOX_RETENTION_DELETE_SQL = `WITH gone AS (
+  DELETE FROM outbox_events
+  WHERE status IN ('processed', 'dead')
+    AND processed_at IS NOT NULL
+    AND processed_at < now() - ($1 || ' days')::interval
+  RETURNING 1
+)
+SELECT count(*)::text AS deleted FROM gone`;
+
 export type OutboxPollerOptions = {
   /** claims per company per poll */
   batchSize?: number;
@@ -49,13 +63,18 @@ export class OutboxPoller {
     this.retentionEveryMs = options.retentionEveryMs ?? 3600_000;
   }
 
-  /** Company ids to poll. companies is a global catalog table, readable without a tenant context. */
+  /**
+   * Company ids to poll. companies is a global catalog table, readable without a tenant context.
+   *
+   * This is O(companies) on purpose, and it is why the poller is off by default (OUTBOX_WORKER_ENABLED): the
+   * worker has no consumer yet. A cross-tenant query of outbox_events cannot replace it — outbox_events is FORCE
+   * RLS, and a SECURITY DEFINER helper needs a BYPASSRLS owner, which the deployment role is not. Narrowing the
+   * poll to companies that actually have work is tracked separately, together with the first real consumer.
+   */
   async listCompanyIds(): Promise<string[]> {
     const executor = await this.catalogExecutor();
     if (!executor) return [];
-    const res = await executor.query<{ id: string }>(
-      `SELECT id FROM companies ORDER BY created_at`
-    );
+    const res = await executor.query<{ id: string }>(`SELECT id FROM companies ORDER BY created_at`);
     return (res.rows || []).map((r) => String(r.id));
   }
 
@@ -65,7 +84,8 @@ export class OutboxPoller {
    */
   async pollOnce(): Promise<number> {
     let processed = 0;
-    for (const companyId of await this.listCompanyIds()) {
+    const companyIds = await this.listCompanyIds();
+    for (const companyId of companyIds) {
       let claimed: OutboxEvent[] = [];
       try {
         claimed = await this.runWithTenant(companyId, (tx) =>
@@ -82,36 +102,41 @@ export class OutboxPoller {
         console.error(`[outbox] dispatch failed for company ${companyId}:`, err instanceof Error ? err.message : err);
       }
     }
-    await this.maybeSweep();
+    await this.maybeSweep(companyIds);
     return processed;
   }
 
-  /** Retention: processed and dead events are deleted after retentionDays; pending events never are. */
-  private async maybeSweep(): Promise<void> {
+  /**
+   * Retention: processed and dead events are deleted after retentionDays; pending events never are.
+   *
+   * The delete runs INSIDE each company's tenant transaction. It used to run once on the catalog executor,
+   * which has no app.current_tenant_id: outbox_events is FORCE RLS, so the predicate matched no row, the
+   * statement reported success and the table never shrank. A sweep that deletes nothing is worse than no sweep,
+   * because it looks like it works.
+   */
+  private async maybeSweep(companyIds: string[]): Promise<void> {
     if (this.retentionDays <= 0) return;
     const now = Date.now();
     if (now - this.lastRetentionAt < this.retentionEveryMs) return;
     this.lastRetentionAt = now;
-    try {
-      const executor = await this.catalogExecutor();
-      if (!executor) return;
-      const res = await executor.query<{ deleted: string }>(
-        `WITH gone AS (
-           DELETE FROM outbox_events
-           WHERE status IN ('processed', 'dead')
-             AND processed_at IS NOT NULL
-             AND processed_at < now() - ($1 || ' days')::interval
-           RETURNING 1
-         )
-         SELECT count(*)::text AS deleted FROM gone`,
-        [String(this.retentionDays)]
-      );
-      const n = Number(res.rows?.[0]?.deleted || 0);
-      if (n > 0) console.log(`[outbox] retention removed ${n} finished events`);
-    } catch (err) {
-      // a sweep that fails (permissions, lock timeout) must never stop event processing
-      console.error('[outbox] retention sweep failed:', err instanceof Error ? err.message : err);
+    let removed = 0;
+    for (const companyId of companyIds) {
+      try {
+        removed += await this.runWithTenant(companyId, async (tx) => {
+          const res = await tx.query<{ deleted: string }>(OUTBOX_RETENTION_DELETE_SQL, [
+            String(this.retentionDays),
+          ]);
+          return Number(res.rows?.[0]?.deleted || 0);
+        });
+      } catch (err) {
+        // a sweep that fails for one company (permissions, lock timeout) must never stop the others
+        console.error(
+          `[outbox] retention sweep failed for company ${companyId}:`,
+          err instanceof Error ? err.message : err
+        );
+      }
     }
+    if (removed > 0) console.log(`[outbox] retention removed ${removed} finished events`);
   }
 
   /** Long-running loop; stops on the signal. */

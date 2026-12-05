@@ -8,6 +8,7 @@ import { assertSafeDbRole } from './src/server/db/roleGuard.js';
 import { assertValidNodeEnv } from './src/server/config/env.js';
 import { withTenantTransaction } from './src/server/db/transactionManager.js';
 import { OutboxRepository } from './src/server/outbox/outboxRepository.js';
+import { registerOutboxHandlers } from './src/server/outbox/handlers.js';
 import { OutboxWorker } from './src/server/outbox/worker.js';
 import { OutboxPoller } from './src/server/outbox/poller.js';
 
@@ -99,20 +100,32 @@ async function startServer() {
   }
 
   // 3b. Durable post-commit work: the transactional outbox poller.
-  // Every instance may poll; claims use FOR UPDATE SKIP LOCKED per company, so two instances never take the
-  // same event. OUTBOX_WORKER_ENABLED=false turns it off (for example when a dedicated worker runs it).
+  // OFF by default. The platform has no outbox consumer yet, and a poller with no registered handler claims real
+  // events, finds no handler and marks each one failed until it is dead: it burns events and hides that nothing
+  // consumes them. Set OUTBOX_WORKER_ENABLED=true only once registerOutboxHandlers() registers a real consumer.
+  // Every instance may poll; claims use FOR UPDATE SKIP LOCKED per company, so two instances never take the same
+  // event.
   const outboxAbort = new AbortController();
-  if ((process.env.OUTBOX_WORKER_ENABLED || 'true').trim().toLowerCase() !== 'false') {
+  const outboxEnabled = (process.env.OUTBOX_WORKER_ENABLED || 'false').trim().toLowerCase() === 'true';
+  if (outboxEnabled) {
     try {
       const outboxRepo = new OutboxRepository();
       const claimExecutor = await getDefaultExecutor();
       if (claimExecutor) {
         const outboxWorker = new OutboxWorker(outboxRepo, claimExecutor, withTenantTransaction);
-        const poller = new OutboxPoller(outboxRepo, outboxWorker, () => getDefaultExecutor(), withTenantTransaction);
-        void poller.run(outboxAbort.signal).catch((err) => {
-          console.error('[outbox] poller stopped unexpectedly:', err instanceof Error ? err.message : err);
-        });
-        console.log('[an-erp-platform] Outbox poller started.');
+        const registeredTypes = registerOutboxHandlers(outboxWorker);
+        if (registeredTypes.length === 0) {
+          // Refuse rather than burn events: an empty registry means every event would go straight to dead.
+          console.warn(
+            '[outbox] poller not started: OUTBOX_WORKER_ENABLED is true but no handler is registered (see src/server/outbox/handlers.ts).'
+          );
+        } else {
+          const poller = new OutboxPoller(outboxRepo, outboxWorker, () => getDefaultExecutor(), withTenantTransaction);
+          void poller.run(outboxAbort.signal).catch((err) => {
+            console.error('[outbox] poller stopped unexpectedly:', err instanceof Error ? err.message : err);
+          });
+          console.log(`[an-erp-platform] Outbox poller started (${registeredTypes.length} handler(s)).`);
+        }
       } else {
         console.warn('[outbox] poller not started: no database executor.');
       }

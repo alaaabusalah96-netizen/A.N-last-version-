@@ -11,7 +11,20 @@ export function isUniqueViolation(err: unknown): boolean {
   return !!err && typeof err === 'object' && (err as { code?: string }).code === '23505';
 }
 
-export function rethrowAsConflict(err: unknown, messageAr: string): never {
-  if (isUniqueViolation(err)) throw new ConflictError(messageAr);
-  throw err;
+/**
+ * Turn a unique violation into a ConflictError that names what collided, but only when the violation is the
+ * one the caller meant. Postgres reports the offending index/constraint in `err.constraint`; a 23505 from any
+ * other constraint is a different problem (another unique column, another table) and mapping it to this
+ * message would tell the user to retry something that will never succeed.
+ */
+export function rethrowAsConflict(
+  err: unknown,
+  messageAr: string,
+  expectedConstraints: string | readonly string[]
+): never {
+  if (!isUniqueViolation(err)) throw err;
+  const expected = typeof expectedConstraints === 'string' ? [expectedConstraints] : expectedConstraints;
+  const actual = (err as { constraint?: string }).constraint;
+  if (!actual || !expected.includes(actual)) throw err;
+  throw new ConflictError(messageAr);
 }
