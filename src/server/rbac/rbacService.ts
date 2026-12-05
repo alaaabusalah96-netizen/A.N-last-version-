@@ -7,6 +7,7 @@ import { defaultRoleRepository, RoleRepository } from './roleRepository.js';
 import { ROLE_PERMISSIONS, RoleName } from './roles.js';
 import { RbacUnavailableError } from '../http/errors.js';
 import { tenantContextStorage } from '../db/tenantContext.js';
+import { onRbacInvalidate } from './rbacInvalidation.js';
 
 export type TenantRunner = <T>(companyId: string, fn: (ex: DbExecutor) => Promise<T>) => Promise<T>;
 
@@ -357,3 +358,7 @@ export class RbacService {
 }
 
 export const defaultRbacService = new RbacService();
+
+// Every membership write in this process drops the cached access for that (company, user), so a permission check
+// made immediately after the write sees it instead of a cached answer.
+onRbacInvalidate((companyId, userId) => defaultRbacService.invalidate(companyId, userId));

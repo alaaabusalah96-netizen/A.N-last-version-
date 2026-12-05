@@ -351,3 +351,28 @@ describe('RbacService effective access negative answer', () => {
     }
   });
 });
+
+// A membership write must drop the cached access for that (company, user): a check made right after a deactivation
+// or a fresh grant must see the change, not a cached answer.
+describe('RbacService cache invalidation from membership writes', () => {
+  it('a notified membership change clears the cached company access', async () => {
+    const stats = { runs: 0 };
+    const roleRepo: any = {
+      findById: async (_c: string, roleId: string) => ({ id: roleId, isActive: true, permissions: ['ACCOUNTING_ACCOUNTS_READ'] }),
+      listPermissions: async () => ['ACCOUNTING_ACCOUNTS_READ'],
+    };
+    const run: any = async (_c: string, fn: (tx: any) => Promise<any>) => { stats.runs += 1; return fn({}); };
+    const membershipStore: any = {
+      getMembership: async (_u: string, companyId: string) => ({ companyId, userId: 'u1', roleId: 'role-a', role: 'viewer', isActive: true }),
+    };
+    const svc = new RbacService(membershipStore, roleRepo, run);
+    const { onRbacInvalidate, notifyRbacInvalidate } = await import('../rbacInvalidation.js');
+    onRbacInvalidate((companyId?: string, userId?: string) => svc.invalidate(companyId, userId));
+    const user: any = { id: 'u1', role: 'accountant' };
+    expect(await svc.hasPermission(user, 'ACCOUNTING_ACCOUNTS_READ' as any, 'c1')).toBe(true);
+    expect(stats.runs).toBe(1);
+    notifyRbacInvalidate('c1', 'u1');
+    expect(await svc.hasPermission(user, 'ACCOUNTING_ACCOUNTS_READ' as any, 'c1')).toBe(true);
+    expect(stats.runs).toBe(2); // re-read after the invalidation, not served from the cache
+  });
+});

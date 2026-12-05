@@ -160,8 +160,13 @@ async function run() {
   const usersWsSrc = fs.readFileSync(path.join(root, 'src/components/users/UsersAdminWorkspace.tsx'), 'utf8');
 
   await check(
-    'W4-ME: authRoutes /me delegates active membership permissions to rbacService.resolveMembershipPermissions',
-    authRoutesSrc.includes('resolveMembershipPermissions')
+    'W4-ME: authRoutes /me delegates active membership permissions to the RBAC service and never assembles them locally',
+    // The delegation moved from a local loop over resolveMembershipPermissions into the service method that runs the
+    // per-company reads concurrently and caches the assembled answer. The contract this guards is unchanged: /me gets
+    // its permissions from the RBAC service, and authRoutes itself never maps roles to permissions.
+    (authRoutesSrc.includes('resolveEffectiveAccessForUser') || authRoutesSrc.includes('resolveMembershipPermissions')) &&
+      !authRoutesSrc.includes('ROLE_PERMISSIONS') &&
+      !/new Set<PermissionCode>/.test(authRoutesSrc)
   );
 
   await check(

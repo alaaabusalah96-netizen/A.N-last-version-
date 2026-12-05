@@ -3,6 +3,7 @@ import { tenantContextStorage } from '../db/tenantContext.js';
 import { DbExecutor } from '../db/types.js';
 import { CompanyMembership } from './membershipStore.js';
 import { RoleName } from '../rbac/roles.js';
+import { notifyRbacInvalidate } from '../rbac/rbacInvalidation.js';
 
 export interface CompanyMemberRoleView {
   membershipId: string;
@@ -56,6 +57,8 @@ export class MembershipRepository {
     `;
 
     const res = await executor.query<CompanyMembership>(sql, [userId, companyId, role, roleId, isActive]);
+    // the cached permissions of this (company, user) are stale from this moment on
+    notifyRbacInvalidate(companyId, userId);
     return res.rows[0];
   }
 
@@ -141,6 +144,9 @@ export class MembershipRepository {
       RETURNING id::text, user_id as "userId", company_id as "companyId", role, role_id as "roleId", is_active as "isActive", created_at as "createdAt";
     `;
     const res = await executor.query<CompanyMembership>(sql, params);
+    if (res.rows[0]) {
+      notifyRbacInvalidate(companyId, userId);
+    }
     return res.rows[0] || null;
   }
 
@@ -158,6 +164,9 @@ export class MembershipRepository {
       RETURNING id::text, user_id as "userId", company_id as "companyId", role, role_id as "roleId", is_active as "isActive", created_at as "createdAt";
     `;
     const res = await executor.query<CompanyMembership>(sql, [membershipId, roleId, companyId]);
+    if (res.rows[0]) {
+      notifyRbacInvalidate(companyId, res.rows[0].userId);
+    }
     return res.rows[0] || null;
   }
 
@@ -212,7 +221,11 @@ export class MembershipRepository {
     }
 
     const res = await executor.query(sql, params);
-    return (res.rowCount ?? 0) > 0;
+    const changed = (res.rowCount ?? 0) > 0;
+    if (changed) {
+      notifyRbacInvalidate(companyId, userId);
+    }
+    return changed;
   }
 
   async setMembershipStatus(
@@ -228,7 +241,11 @@ export class MembershipRepository {
       WHERE user_id = $1 AND company_id = $2;
     `;
     const res = await executor.query(sql, [userId, companyId, isActive]);
-    return (res.rowCount ?? 0) > 0;
+    const changed = (res.rowCount ?? 0) > 0;
+    if (changed) {
+      notifyRbacInvalidate(companyId, userId);
+    }
+    return changed;
   }
 }
 
