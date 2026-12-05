@@ -12,7 +12,7 @@ import { RbacService } from '../src/server/rbac/rbacService.js';
 import { RoleRepository } from '../src/server/rbac/roleRepository.js';
 import { RoleService } from '../src/server/rbac/roleService.js';
 import { getTargetSystemRoleCodeForLegacyMembership, LEGACY_ROLE_TO_SYSTEM_CODE, ROLE_PERMISSIONS } from '../src/server/rbac/roles.js';
-import { ValidationError } from '../src/server/http/errors.js';
+import { RbacUnavailableError, ValidationError } from '../src/server/http/errors.js';
 
 class RollbackTestSentinel extends Error {
   constructor() {
@@ -81,23 +81,77 @@ async function run() {
     createdAt: new Date().toISOString(),
   };
 
-  let r7NoThrow = true;
-  let r7CompanyRead = true;
-  let r7RolesWrite = true;
-  let r7ResolvedPermsLen = -1;
+  // R7: an infrastructure failure inside the role read must never turn into a silent false, because that reaches
+  // the user as a false 403 "you have no permission". It surfaces as RbacUnavailableError (503). A membership that
+  // is simply inactive still answers false — that is a real denial, not an outage. And it must never fall back to
+  // the legacy membership role: the fixture below IS company_admin, so a fallback would answer true for ROLES_WRITE.
+  const legacyRoleWouldGrantRolesWrite = ROLE_PERMISSIONS.company_admin.includes(PERMISSIONS.ROLES_WRITE);
+  await check(
+    'R7-pre: the fixture role (company_admin) really does carry ROLES_WRITE, so a fallback would be visible',
+    legacyRoleWouldGrantRolesWrite
+  );
+
+  let r7CompanyReadThrew = false;
+  let r7RolesWriteThrew = false;
+  let r7ResolveThrew = false;
+  let r7ErrorStatus = 0;
   try {
-    r7CompanyRead = await isolatedRbac.hasPermission(unitUser, PERMISSIONS.COMPANY_READ, fakeCompanyId);
-    r7RolesWrite = await isolatedRbac.hasPermission(unitUser, PERMISSIONS.ROLES_WRITE, fakeCompanyId);
-    const directPerms = await isolatedRbac.resolveMembershipPermissions(unitUser.id, failingMembership);
-    r7ResolvedPermsLen = directPerms.length;
+    await isolatedRbac.hasPermission(unitUser, PERMISSIONS.COMPANY_READ, fakeCompanyId);
   } catch (err) {
-    r7NoThrow = false;
-    console.error('R7 unexpected exception:', err);
+    r7CompanyReadThrew = err instanceof RbacUnavailableError;
+    r7ErrorStatus = (err as RbacUnavailableError).statusCode;
+    if (!r7CompanyReadThrew) console.error('R7 unexpected exception type from hasPermission(COMPANY_READ):', err);
+  }
+  try {
+    await isolatedRbac.hasPermission(unitUser, PERMISSIONS.ROLES_WRITE, fakeCompanyId);
+  } catch (err) {
+    r7RolesWriteThrew = err instanceof RbacUnavailableError;
+    if (!r7RolesWriteThrew) console.error('R7 unexpected exception type from hasPermission(ROLES_WRITE):', err);
+  }
+  try {
+    await isolatedRbac.resolveMembershipPermissions(unitUser.id, failingMembership);
+  } catch (err) {
+    r7ResolveThrew = err instanceof RbacUnavailableError;
+    if (!r7ResolveThrew) console.error('R7 unexpected exception type from resolveMembershipPermissions:', err);
+  }
+
+  const inactiveMembership: CompanyMembership = { ...failingMembership, isActive: false };
+  const healthyRoleRepo = {
+    async findById(_cid: string, roleId: string) {
+      return { id: roleId, isActive: true };
+    },
+    async listPermissions() {
+      return [PERMISSIONS.COMPANY_READ, PERMISSIONS.ROLES_WRITE];
+    },
+  };
+  const inactiveStore = {
+    async getMembership(uid: string, cid: string) {
+      return uid === fakeUserId && cid === fakeCompanyId ? inactiveMembership : null;
+    },
+    async listByUser() {
+      return [inactiveMembership];
+    },
+  };
+  const inactiveRbac = new RbacService(
+    inactiveStore as unknown as MembershipStore,
+    healthyRoleRepo as unknown as RoleRepository,
+    async <T>(_cid: string, fn: (ex: DbExecutor) => Promise<T>) => fn(unitTx)
+  );
+  let r7InactiveIsFalse = false;
+  try {
+    r7InactiveIsFalse = (await inactiveRbac.hasPermission(unitUser, PERMISSIONS.COMPANY_READ, fakeCompanyId)) === false;
+  } catch (err) {
+    console.error('R7 inactive membership must answer false, not throw:', err);
   }
 
   await check(
-    'R7: Direct unit isolation — role_id present + failing role lookup returns [] / hasPermission=false (fail-closed, zero throw, no static fallback)',
-    r7NoThrow && !r7CompanyRead && !r7RolesWrite && r7ResolvedPermsLen === 0
+    'R7: Direct unit isolation — a failing role lookup surfaces RbacUnavailableError (503) for both COMPANY_READ and ROLES_WRITE, never a silent false/[] and never a fallback to the legacy role; an inactive membership still answers false',
+    r7CompanyReadThrew &&
+      r7RolesWriteThrew &&
+      r7ResolveThrew &&
+      r7ErrorStatus === 503 &&
+      legacyRoleWouldGrantRolesWrite &&
+      r7InactiveIsFalse
   );
 
   // ---- Static wiring checks for WP-4 (/me route), WP-5 (API + UI), WP-6 (conversion map) ----

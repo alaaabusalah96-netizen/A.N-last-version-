@@ -356,8 +356,11 @@ export interface AllocatedDocumentNumber {
 
 /**
  * Allocate the next number for a document type, honouring the company's policy.
- * One INSERT .. ON CONFLICT .. RETURNING statement: the row lock is taken and released by the statement itself,
- * so two concurrent allocations of the same (company, docType) can never read the same counter value.
+ * One INSERT .. ON CONFLICT .. RETURNING statement, so two concurrent allocations of the same (company, docType)
+ * can never read the same counter value. The row lock it takes is held until COMMIT, not released with the
+ * statement: PostgreSQL keeps row locks to the end of the transaction, so an allocation made inside a document
+ * transaction keeps that counter serialized for the rest of that transaction. That is what makes posted numbers
+ * gapless, and it is why callers must pass the document's own executor.
  * `callerPrefix` is the prefix the calling service used before policies existed; it is only a fallback.
  */
 export async function allocateDocumentNumber(
