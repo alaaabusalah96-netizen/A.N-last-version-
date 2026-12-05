@@ -7,6 +7,74 @@ export { resolveSslConfig };
 
 const { Pool } = pg;
 
+/**
+ * A pool that holds no idle client pays a full connection setup (TCP + TLS + auth, several round trips)
+ * on the next request. Against a database that is far away that setup dominates the request: a single
+ * SELECT and three SELECTs cost the same, because the queries are free next to the handshake.
+ *
+ * Two things keep connections ready:
+ *   - poolConfig.min leaves pg-pool's idle timer armed only while the pool holds more than `min`
+ *     clients, so the floor is never closed as idle;
+ *   - a prewarm tick tops the pool back up after an error, a server-side close or a restart, and each
+ *     touch keeps a warm client well inside the idle window.
+ * A tick never competes with real traffic and never runs twice at once. A failed touch is released with
+ * its error, so the pool destroys the dead client instead of handing it to the next request.
+ */
+const prewarmStoppers = new WeakMap<pg.Pool, () => Promise<void>>();
+
+function startPrewarm(pool: pg.Pool, min: number, maxClients: number, idleTimeoutMillis: number): void {
+  if (!Number.isFinite(min) || min <= 0) return;
+
+  const interval = Math.max(5_000, Math.min(60_000, Math.floor(idleTimeoutMillis / 3)));
+  let running = false;
+  let stopped = false;
+  let last: Promise<void> = Promise.resolve();
+
+  const touch = async (): Promise<void> => {
+    for (let i = 0; i < min; i++) {
+      if (stopped) return;
+      // real traffic first: never hold a client that a request is waiting for
+      if (pool.waitingCount > 0) return;
+      // never push the pool past its cap; a busy pool needs no help
+      if (pool.totalCount - pool.idleCount >= maxClients) return;
+
+      let client: pg.PoolClient | undefined;
+      try {
+        client = await pool.connect();
+        await client.query('SELECT 1');
+        client.release();
+        client = undefined;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn('[db] pool prewarm ping failed:', message);
+        if (client) {
+          // release WITH the error: pg-pool destroys the client instead of returning a dead one
+          client.release(err instanceof Error ? err : new Error(message));
+          client = undefined;
+        }
+      }
+    }
+  };
+
+  const tick = (): void => {
+    if (stopped || running) return; // one tick at a time: a slow tick never stacks up behind itself
+    running = true;
+    last = touch().finally(() => {
+      running = false;
+    });
+  };
+
+  tick();
+  const timer = setInterval(tick, interval);
+  if (typeof timer.unref === 'function') timer.unref();
+
+  prewarmStoppers.set(pool, async () => {
+    stopped = true;
+    clearInterval(timer);
+    await last;
+  });
+}
+
 export class PostgresExecutor implements DbExecutor {
   private pool: pg.Pool;
 
@@ -75,6 +143,11 @@ export class PostgresExecutor implements DbExecutor {
   }
 
   async close(): Promise<void> {
+    const stopPrewarm = prewarmStoppers.get(this.pool);
+    if (stopPrewarm) {
+      prewarmStoppers.delete(this.pool);
+      await stopPrewarm(); // let an in-flight prewarm settle before the pool is ended
+    }
     await this.pool.end();
   }
 }
@@ -98,6 +171,27 @@ export class PostgresqlAdapter implements DatabaseEngine {
 
     const pgConfig = buildPgConfig(connectionString, process.env);
 
+    const readEnvInt = (raw: string | undefined): number | null => {
+      if (raw === undefined) return null;
+      const trimmed = raw.trim();
+      if (trimmed === '') return null;
+      const parsed = Number.parseInt(trimmed, 10);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+
+    const configuredMax = readEnvInt(config.max ?? process.env.DB_POOL_MAX);
+    const maxClients = configuredMax !== null && configuredMax > 0 ? configuredMax : 10;
+
+    // Ready connections kept warm: 2 by default, an explicit 0 turns prewarming off, never above the cap.
+    const configuredMin = readEnvInt(process.env.DB_POOL_MIN);
+    const poolMin = Math.min(configuredMin === null ? 2 : Math.max(0, configuredMin), maxClients);
+
+    // 5 minutes by default: long enough to survive the gaps in bursty traffic, short enough that an idle
+    // deployment does not sit on server connections forever. Anything under a second is ignored.
+    const configuredIdle = readEnvInt(process.env.DB_POOL_IDLE_TIMEOUT_MS);
+    const idleTimeoutMillis =
+      configuredIdle !== null && configuredIdle >= 1_000 ? configuredIdle : 300_000;
+
     const poolConfig: pg.PoolConfig = {
       ...pgConfig,
       // Connection budget, measured 2026-12-05 against the production database:
@@ -109,14 +203,21 @@ export class PostgresqlAdapter implements DatabaseEngine {
       // server-side pool and this per-instance cap is a client-side queue, not a server connection each.
       // 10 per instance x at most 4 instances = 40 client slots, which stays under the ~30 server budget
       // once the pooler folds them. Raising this needs a new measurement, not a guess.
-      max: config.max ? parseInt(config.max, 10) : parseInt(process.env.DB_POOL_MAX || '10', 10),
+      max: maxClients,
+      min: poolMin,
       connectionTimeoutMillis: 5000,
-      idleTimeoutMillis: 30000,
+      // Idle clients used to be closed after 30s, which on bursty traffic meant a brand-new connection
+      // (and its handshake) for almost every request. Five minutes keeps them across ordinary gaps; the
+      // keep-alive below touches them well inside that window. Both values are adjustable per deployment.
+      idleTimeoutMillis,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
       statement_timeout: 15000,
       application_name: 'an-erp-platform',
     };
 
     const pool = this.poolFactory ? this.poolFactory(poolConfig) : new Pool(poolConfig);
+    startPrewarm(pool, poolMin, maxClients, idleTimeoutMillis);
 
     pool.on('error', (err: any) => {
       console.error('[db] Idle client error on pool:', err instanceof Error ? err.message : String(err));
