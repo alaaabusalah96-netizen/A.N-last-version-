@@ -1,5 +1,11 @@
 import crypto from 'crypto';
 import { getDefaultExecutor } from '../db/index.js';
+import { DbExecutor } from '../db/types.js';
+
+export interface SessionUserRecord {
+  session: { id: string; userId: string; expiresAt: Date };
+  user: { id: string; username: string; role: 'platform_admin' | 'user'; createdAt: string; isActive?: boolean };
+}
 
 export interface SessionRecord {
   id: string;
@@ -89,6 +95,65 @@ export class SessionRepository {
       id: res.rows[0].id,
       userId: res.rows[0].userId,
       expiresAt: new Date(res.rows[0].expiresAt),
+    };
+  }
+
+  /**
+   * Resolves a session and its user in a single round trip.
+   * Same validity rules as getSessionByToken, plus the platform_users join,
+   * so an authenticated request no longer pays for two separate queries.
+   */
+  async getSessionUserByToken(
+    rawToken: string,
+    customExecutor?: DbExecutor
+  ): Promise<SessionUserRecord | null> {
+    if (!rawToken) return null;
+    const executor = customExecutor ?? (await this.getExecutor());
+    const tokenHash = this.hashToken(rawToken);
+
+    const sql = `
+      SELECT s.id AS "sessionId", s.user_id AS "sessionUserId", s.expires_at AS "expiresAt", s.last_seen_at AS "lastSeenAt",
+             u.id AS "userId", u.username, u.role, u.created_at AS "createdAt", u.is_active AS "isActive"
+      FROM user_sessions s
+      JOIN platform_users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()
+        AND ($2::int <= 0 OR s.last_seen_at > NOW() - make_interval(mins => $2::int));
+    `;
+
+    const res = await executor.query<{
+      sessionId: string;
+      sessionUserId: string;
+      expiresAt: Date;
+      lastSeenAt: Date;
+      userId: string;
+      username: string;
+      role: 'platform_admin' | 'user';
+      createdAt: string;
+      isActive: boolean;
+    }>(sql, [tokenHash, this.getIdleMinutes()]);
+
+    const row = res.rows[0];
+    if (!row) return null;
+
+    // Refresh last_seen_at at most once a minute so an active session stays alive without a write per request.
+    await executor.query(
+      `UPDATE user_sessions SET last_seen_at = NOW() WHERE id = $1 AND last_seen_at < NOW() - INTERVAL '1 minute'`,
+      [row.sessionId]
+    );
+
+    return {
+      session: {
+        id: row.sessionId,
+        userId: row.sessionUserId,
+        expiresAt: new Date(row.expiresAt),
+      },
+      user: {
+        id: row.userId,
+        username: row.username,
+        role: row.role,
+        createdAt: row.createdAt,
+        isActive: row.isActive,
+      },
     };
   }
 

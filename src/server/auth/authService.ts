@@ -133,14 +133,11 @@ export class AuthService {
   }
 
   async getSessionUser(sessionId: string): Promise<Omit<User, 'passwordHash'> | null> {
-    const session = await this.sessionStore.getSession(sessionId);
-    if (!session) return null;
+    // One joined query resolves the session and its user (previously two round trips).
+    const resolved = await this.sessionStore.getSessionWithUser(sessionId);
+    if (!resolved) return null;
 
-    const user = await this.userStore.findById(session.userId);
-    if (!user) return null;
-
-    const { passwordHash: _, ...safeUser } = user;
-    return safeUser;
+    return resolved.user;
   }
 
   /**

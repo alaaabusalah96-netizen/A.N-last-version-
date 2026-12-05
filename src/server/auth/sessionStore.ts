@@ -1,4 +1,5 @@
-import { defaultSessionRepository, SessionRepository } from './sessionRepository.js';
+import { defaultSessionRepository, SessionRepository, SessionUserRecord } from './sessionRepository.js';
+import type { User } from './userStore.js';
 
 export interface Session {
   id: string;
@@ -31,6 +32,24 @@ export class SessionStore {
       userId: rec.userId,
       expiresAt: rec.expiresAt,
       createdAt: new Date(),
+    };
+  }
+
+  /**
+   * Session + user in one database round trip (single joined query).
+   * Used by the authenticated request path so it no longer costs two queries.
+   */
+  async getSessionWithUser(rawToken: string): Promise<{ session: Session; user: Omit<User, 'passwordHash'> } | null> {
+    const rec: SessionUserRecord | null = await this.repo.getSessionUserByToken(rawToken);
+    if (!rec) return null;
+    return {
+      session: {
+        id: rec.session.id,
+        userId: rec.session.userId,
+        expiresAt: rec.session.expiresAt,
+        createdAt: new Date(),
+      },
+      user: rec.user,
     };
   }
 
