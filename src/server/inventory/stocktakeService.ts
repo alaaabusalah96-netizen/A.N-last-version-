@@ -126,7 +126,6 @@ export class StocktakeService {
       if (wh.rows.length === 0) throw new NotFoundError('المستودع المحدد غير موجود');
       if (!wh.rows[0].isActive) throw new ValidationError('المستودع المحدد غير نشط');
 
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`stocktake:${companyId}`]);
       const open = await tx.query<any>(
         `SELECT stocktake_no as "no" FROM inv_stocktakes WHERE company_id = $1 AND warehouse_id = $2 AND status = 'counting' LIMIT 1`,
         [companyId, input.warehouseId]
@@ -134,10 +133,17 @@ export class StocktakeService {
       if (open.rows.length > 0) {
         throw new ValidationError(`يوجد كشف جرد مفتوح لهذا المستودع (رقم ${open.rows[0].no})؛ أغلقه أو ألغِه أولاً`);
       }
-      const next = await tx.query<any>(
-        `SELECT COALESCE(MAX(stocktake_no), 0) + 1 as "no" FROM inv_stocktakes WHERE company_id = $1`,
+      // Atomic allocation; the partial unique index uq_inv_stocktakes_open_warehouse
+      // enforces one open stocktake per warehouse without a company-wide lock.
+      const seqRes = await tx.query<{ allocated: string }>(
+        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
+         VALUES ($1, 'stocktake', 'STK', 2, NOW())
+         ON CONFLICT (company_id, doc_type) DO UPDATE
+         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
+         RETURNING next_value - 1 AS allocated`,
         [companyId]
       );
+      const next = { rows: [{ no: parseInt(seqRes.rows[0].allocated, 10) }] } as any;
       const head = await tx.query<any>(
         `INSERT INTO inv_stocktakes (company_id, stocktake_no, warehouse_id, count_date, memo, created_by)
          VALUES ($1, $2, $3, COALESCE(NULLIF($4, '')::date, CURRENT_DATE), $5, $6)

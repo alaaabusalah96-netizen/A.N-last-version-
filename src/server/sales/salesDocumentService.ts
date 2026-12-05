@@ -114,9 +114,18 @@ async function insertDocument(
   ex: DbExecutor, companyId: string, docType: SalesDocType, input: SalesDocumentInput & { sourceId?: string }, userId?: string
 ): Promise<string> {
   const lines = await validateDocumentInput(ex, companyId, input);
-  await ex.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`sales_documents:${companyId}:${docType}`]);
-  const cnt = await ex.query<any>(`SELECT COUNT(*)::int AS n FROM sales_documents WHERE company_id = $1 AND doc_type = $2`, [companyId, docType]);
-  const docNo = `${PREFIX[docType]}-${String(Number(cnt.rows[0].n) + 1).padStart(6, '0')}`;
+  // Atomic allocation: one INSERT .. ON CONFLICT DO UPDATE .. RETURNING statement
+  // (row lock held for microseconds) replaces the per-(company,docType) advisory
+  // lock + COUNT(*)+1, which serialized every document creation of a type.
+  const seqRes = await ex.query<{ prefix: string | null; allocated: string }>(
+    `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
+     VALUES ($1, $2, $3, 2, NOW())
+     ON CONFLICT (company_id, doc_type) DO UPDATE
+     SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
+     RETURNING prefix, next_value - 1 AS allocated`,
+    [companyId, `sales_document:${docType}`, PREFIX[docType]]
+  );
+  const docNo = `${seqRes.rows[0].prefix || PREFIX[docType]}-${String(parseInt(seqRes.rows[0].allocated, 10)).padStart(6, '0')}`;
   const total = computeDocumentTotal(lines);
   const res = await ex.query<any>(
     `INSERT INTO sales_documents (company_id, doc_type, doc_no, customer_id, doc_date, valid_until, status, memo, total_amount, source_id, created_by)

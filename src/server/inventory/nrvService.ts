@@ -65,10 +65,11 @@ export class NrvService {
     const basis = String(input?.basis ?? '').trim();
     if (!basis) throw new ValidationError('أساس تقدير صافي القيمة البيعية مطلوب (مثلاً: آخر سعر بيع، أو قائمة الأسعار، مع المرجع)');
     return withTenantTransaction(companyId, async (tx) => {
-      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, ['inv_nrv:' + companyId + ':' + input.warehouseId + ':' + input.itemId]);
+      // No company-wide lock: the balance row for this (warehouse, item) is locked
+      // with FOR UPDATE below, so concurrent NRV assessments serialize per item only.
       await this.checkAccount(companyId, input.lossAccountId, ['expense'], 'حساب خسارة تخفيض المخزون', tx, NRV_LOSS_EXTRA_ROLES);
       await this.checkAccount(companyId, input.allowanceAccountId, ['asset'], 'حساب مخصص تخفيض المخزون', tx);
-      const b = (await tx.query<any>(`SELECT quantity::float8 as q, total_cost::float8 as cost FROM inv_valuation_balances WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3`,
+      const b = (await tx.query<any>(`SELECT quantity::float8 as q, total_cost::float8 as cost FROM inv_valuation_balances WHERE company_id = $1 AND warehouse_id = $2 AND item_id = $3 FOR UPDATE`,
         [companyId, input.warehouseId, input.itemId])).rows[0];
       if (!b || b.q <= 0) throw new NotFoundError('لا يوجد رصيد لهذا الصنف في هذا المخزن');
       const allow = (await tx.query<{ a: number }>(

@@ -168,9 +168,19 @@ export class StockDocumentService {
         }
       }
 
-      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`stockdoc:${companyId}`]);
-      const cnt = await tx.query<any>('SELECT count(*)::int AS n FROM inv_stock_documents WHERE company_id = $1', [companyId]);
-      const docNo = `${PREFIX[input.docType]}-${String((cnt.rows[0]?.n ?? 0) + 1).padStart(6, '0')}`;
+      // Atomic allocation (one statement, microsecond row lock) replaces the
+      // company-wide advisory lock + COUNT(*)+1. Stock balance rows are still
+      // locked per (warehouse, item) by stockRepository, so item-level
+      // concurrency stays safe and a movement on item A never blocks item B.
+      const seqRes = await tx.query<{ prefix: string | null; allocated: string }>(
+        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
+         VALUES ($1, $2, $3, 2, NOW())
+         ON CONFLICT (company_id, doc_type) DO UPDATE
+         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
+         RETURNING prefix, next_value - 1 AS allocated`,
+        [companyId, `stock_document:${input.docType}`, PREFIX[input.docType]]
+      );
+      const docNo = `${seqRes.rows[0].prefix || PREFIX[input.docType]}-${String(parseInt(seqRes.rows[0].allocated, 10)).padStart(6, '0')}`;
       const ins = await tx.query<any>(
         `INSERT INTO inv_stock_documents
            (company_id, doc_no, doc_type, entry_date, warehouse_id, dest_warehouse_id, org_unit_id, reason, memo, line_count, created_by)
