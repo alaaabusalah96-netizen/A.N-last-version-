@@ -643,5 +643,10 @@
     "table": "document_numbering_policies",
     "scope": "tenant",
     "reason": "Per-company document numbering policy (mode, prefix, width, allocation point) keyed by doc_type"
+  },
+  {
+    "table": "outbox_events",
+    "scope": "tenant",
+    "reason": "Per-company transactional outbox events claimed by workers with SKIP LOCKED"
   }
 ]
