@@ -3,11 +3,13 @@ import { withTenantTransaction } from '../db/transactionManager.js';
 import { JournalEntry, JournalLine, CreateJournalLineInput } from './journalTypes.js';
 import { toDecimal } from '../lib/numeric.js';
 import { toCalendarDate } from '../lib/calendarDate.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
 
 export class JournalRepository {
   /**
-   * Allocate the next monotonic sequence number for a document type (e.g. 'journal_entry').
-   * Uses SELECT ... FOR UPDATE within a tenant transaction to prevent race conditions or duplicate numbers.
+   * Allocate the next document number for a document type (e.g. 'journal_entry').
+   * The number is formatted from the company's numbering policy; the counter is a single atomic
+   * INSERT .. ON CONFLICT .. RETURNING, so concurrent callers never read the same value.
    */
   async allocateSequenceNumber(
     companyId: string,
@@ -16,25 +18,13 @@ export class JournalRepository {
     customExecutor?: DbExecutor
   ): Promise<string> {
     const run = async (executor: DbExecutor) => {
-      // Atomic transactional counter: one statement, no SELECT ... FOR UPDATE round trip.
-      // Honest limitation: in PostgreSQL the row lock taken by this UPDATE is held until
-      // COMMIT, so postings of the same (company_id, doc_type) still serialize for the
-      // remaining duration of the posting transaction. That serialization is inherent to
-      // gapless posted numbers; drafts use gap-tolerant sequences instead. The gain here is
-      // removing the extra lock+COUNT round trip and the company-wide advisory lock.
-      const res = await executor.query<{ prefix: string | null; allocated: string }>(
-        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, $2, $3, 2, NOW())
-         ON CONFLICT (company_id, doc_type) DO UPDATE
-         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-         RETURNING prefix, next_value - 1 AS allocated`,
-        [companyId, docType, prefix]
-      );
-
-      const row = res.rows[0];
-      const activePrefix = row.prefix || prefix;
-      const paddedNumber = String(parseInt(row.allocated, 10)).padStart(6, '0');
-      return `${activePrefix}-${paddedNumber}`;
+      // The number comes from the company's numbering policy (document_numbering_policies): its prefix and width,
+      // and its fiscal-year reset when configured. The allocation itself is still one atomic statement, so the
+      // row lock of a (company, docType) counter is held until COMMIT: postings of the same type still serialize
+      // for the rest of the posting transaction. That serialization is inherent to gapless posted numbers; drafts
+      // use gap-tolerant sequences instead.
+      const allocated = await allocateDocumentNumber(executor, companyId, docType, prefix);
+      return allocated.docNo;
     };
 
     if (customExecutor) {

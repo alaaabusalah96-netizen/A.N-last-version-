@@ -5,6 +5,8 @@ import { assertMaxDocumentLines } from '../http/documentLimits.js';
 import { defaultSalesInvoiceService } from './salesInvoiceService.js';
 import { computeSalesInvoiceTotals } from './salesInvoiceRepository.js';
 import { defaultAuditService } from '../audit/auditService.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
+import { rethrowAsConflict } from '../http/pgErrors.js';
 
 export type SalesDocType = 'quotation' | 'order';
 
@@ -117,22 +119,22 @@ async function insertDocument(
   // Atomic allocation: one INSERT .. ON CONFLICT DO UPDATE .. RETURNING statement
   // (row lock held for microseconds) replaces the per-(company,docType) advisory
   // lock + COUNT(*)+1, which serialized every document creation of a type.
-  const seqRes = await ex.query<{ prefix: string | null; allocated: string }>(
-    `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-     VALUES ($1, $2, $3, 2, NOW())
-     ON CONFLICT (company_id, doc_type) DO UPDATE
-     SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-     RETURNING prefix, next_value - 1 AS allocated`,
-    [companyId, `sales_document:${docType}`, PREFIX[docType]]
-  );
-  const docNo = `${seqRes.rows[0].prefix || PREFIX[docType]}-${String(parseInt(seqRes.rows[0].allocated, 10)).padStart(6, '0')}`;
+  // The number comes from the company's numbering policy for this document type (prefix, width,
+  // fiscal-year reset); the caller prefix is only the fallback when no policy is configured.
+  const { docNo } = await allocateDocumentNumber(ex, companyId, `sales_document:${docType}`, PREFIX[docType]);
   const total = computeDocumentTotal(lines);
-  const res = await ex.query<any>(
-    `INSERT INTO sales_documents (company_id, doc_type, doc_no, customer_id, doc_date, valid_until, status, memo, total_amount, source_id, created_by)
-     VALUES ($1, $2, $3, $4, COALESCE($5::date, (now() AT TIME ZONE COALESCE((SELECT timezone FROM company_settings WHERE company_id = $1), 'Africa/Cairo'))::date), $6::date, $7, $8, $9, $10, $11) RETURNING id`,
-    [companyId, docType, docNo, input.customerId, input.docDate || null, input.validUntil || null,
-      docType === 'quotation' ? 'draft' : 'open', input.memo?.trim() || null, total, input.sourceId || null, userId || null]
-  );
+  let res: any;
+  try {
+    res = await ex.query<any>(
+      `INSERT INTO sales_documents (company_id, doc_type, doc_no, customer_id, doc_date, valid_until, status, memo, total_amount, source_id, created_by)
+       VALUES ($1, $2, $3, $4, COALESCE($5::date, (now() AT TIME ZONE COALESCE((SELECT timezone FROM company_settings WHERE company_id = $1), 'Africa/Cairo'))::date), $6::date, $7, $8, $9, $10, $11) RETURNING id`,
+      [companyId, docType, docNo, input.customerId, input.docDate || null, input.validUntil || null,
+        docType === 'quotation' ? 'draft' : 'open', input.memo?.trim() || null, total, input.sourceId || null, userId || null]
+    );
+  } catch (err) {
+    // uq_sales_documents_no / idx_sales_documents_company_type_no: the number is taken. Saying so beats a bare 409.
+    rethrowAsConflict(err, 'رقم المستند مستخدم بالفعل؛ أعد المحاولة');
+  }
   const id = res.rows[0].id as string;
   for (const l of lines) {
     await ex.query(

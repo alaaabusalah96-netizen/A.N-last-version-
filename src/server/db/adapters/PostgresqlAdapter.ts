@@ -100,9 +100,16 @@ export class PostgresqlAdapter implements DatabaseEngine {
 
     const poolConfig: pg.PoolConfig = {
       ...pgConfig,
-      // Connection budget (Supavisor transaction mode): 2 per instance x 50 instances
-      // max = 100 client connections, inside 70% of the pooler limit. Raise only with measurements.
-      max: config.max ? parseInt(config.max, 10) : parseInt(process.env.DB_POOL_MAX || '2', 10),
+      // Connection budget, measured 2026-12-05 against the production database:
+      //   the server ceiling is max_connections = 60; the platform's own services hold ~17 in steady state
+      //   (PostgREST, pg_cron, pg_net, Supavisor auth_query, exporter, idle pooler connections);
+      //   3 are reserved for the superuser and ~10 are kept free for migrations and admin work.
+      //   That leaves ~30 server-side connections for the app.
+      // The app connects through Supavisor in transaction mode, so instances multiplex onto a small
+      // server-side pool and this per-instance cap is a client-side queue, not a server connection each.
+      // 10 per instance x at most 4 instances = 40 client slots, which stays under the ~30 server budget
+      // once the pooler folds them. Raising this needs a new measurement, not a guess.
+      max: config.max ? parseInt(config.max, 10) : parseInt(process.env.DB_POOL_MAX || '10', 10),
       connectionTimeoutMillis: 5000,
       idleTimeoutMillis: 30000,
       statement_timeout: 15000,

@@ -18,6 +18,23 @@ import { isUuid } from '../http/validators.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../http/errors.js';
 import { assertOnlyKnownFields } from '../http/knownFields.js';
 
+/**
+ * Keyset cursor for the invoice list: createdAt + id of the last row of the previous page.
+ * A malformed cursor is the caller's mistake, so it is answered with 400 and a clear message instead of
+ * reaching SQL as an invalid uuid (which used to surface as a generic INVALID_UUID, or worse, as a 500).
+ */
+export function parseSalesInvoiceCursor(query: Record<string, unknown>): { cursorCreatedAt?: string; cursorId?: string } {
+  const cursorCreatedAt = typeof query.cursorCreatedAt === 'string' && query.cursorCreatedAt ? query.cursorCreatedAt : undefined;
+  const cursorId = typeof query.cursorId === 'string' && query.cursorId ? query.cursorId : undefined;
+  if (cursorId !== undefined && !isUuid(cursorId)) {
+    throw new ValidationError('مؤشر ترقيم الصفحات غير صالح');
+  }
+  if (cursorCreatedAt !== undefined && Number.isNaN(Date.parse(cursorCreatedAt))) {
+    throw new ValidationError('مؤشر ترقيم الصفحات غير صالح');
+  }
+  return { cursorCreatedAt, cursorId };
+}
+
 export const salesRoutes = Router();
 
 async function assertSalesPermission(
@@ -219,8 +236,7 @@ salesRoutes.get(
     const rawLimit = Number(req.query.limit);
     const page = {
       limit: Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : undefined,
-      cursorCreatedAt: (req.query.cursorCreatedAt as string) || undefined,
-      cursorId: (req.query.cursorId as string) || undefined,
+      ...parseSalesInvoiceCursor(req.query as Record<string, unknown>),
     };
     const invoices = await defaultSalesInvoiceService.listInvoices(companyId, page);
     return res.status(200).json({ status: 'ok', invoices });

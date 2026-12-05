@@ -1,5 +1,5 @@
 import type { DbExecutor } from '../db/types.js';
-import { OutboxRepository } from './outboxRepository.js';
+import { OutboxRepository, type OutboxEvent } from './outboxRepository.js';
 
 export type OutboxHandler = (event: {
   id: string;
@@ -29,7 +29,10 @@ export class OutboxWorker {
   constructor(
     private readonly repo: OutboxRepository,
     private readonly claimExecutor: DbExecutor,
-    private readonly executorForCompany: (companyId: string) => Promise<DbExecutor>,
+    /** runs the bookkeeping UPDATE under the event's tenant context: outbox_events is a FORCE RLS table,
+     *  so marking a row processed on a connection without app.current_tenant_id silently updates nothing
+     *  and the event would be claimed again forever. */
+    private readonly runWithTenant: <T>(companyId: string, fn: (tx: DbExecutor) => Promise<T>) => Promise<T>,
     private readonly options: OutboxWorkerOptions = {}
   ) {}
 
@@ -43,17 +46,31 @@ export class OutboxWorker {
       this.options.batchSize ?? 20,
       this.options.leaseSeconds ?? 120
     );
+    return await this.processClaimed(claimed);
+  }
+
+  /**
+   * Dispatch events another caller has already claimed (the poller claims per company inside a tenant
+   * transaction, then hands them here). Each event is isolated: one failing handler never stops the batch.
+   */
+  async processClaimed(claimed: OutboxEvent[]): Promise<number> {
     let processed = 0;
     for (const event of claimed) {
-      const executor = await this.executorForCompany(event.companyId);
       try {
         const handler = this.handlers.get(event.eventType);
         if (!handler) throw new Error(`no handler registered for ${event.eventType}`);
         await handler(event);
-        await this.repo.markProcessed(executor, event.id);
+        await this.runWithTenant(event.companyId, (tx) => this.repo.markProcessed(tx, event.id));
         processed += 1;
       } catch (err: any) {
-        await this.repo.markFailed(executor, event.id, String(err?.message ?? err), this.options.maxAttempts ?? 8);
+        try {
+          await this.runWithTenant(event.companyId, (tx) =>
+            this.repo.markFailed(tx, event.id, String(err?.message ?? err), this.options.maxAttempts ?? 8)
+          );
+        } catch (markErr) {
+          // the row stays leased until locked_until expires and another instance retries it
+          console.error(`[outbox] could not record the failure of event ${event.id}:`, markErr instanceof Error ? markErr.message : markErr);
+        }
       }
     }
     return processed;

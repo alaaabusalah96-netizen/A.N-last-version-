@@ -5,6 +5,8 @@ import { CompanyMembership, defaultMembershipStore, MembershipStore } from '../o
 import { PermissionCode } from './permissions.js';
 import { defaultRoleRepository, RoleRepository } from './roleRepository.js';
 import { ROLE_PERMISSIONS, RoleName } from './roles.js';
+import { RbacUnavailableError } from '../http/errors.js';
+import { tenantContextStorage } from '../db/tenantContext.js';
 
 export type TenantRunner = <T>(companyId: string, fn: (ex: DbExecutor) => Promise<T>) => Promise<T>;
 
@@ -49,11 +51,22 @@ export class RbacService {
    * - If `membership.roleId` is NULL: documented legacy compatibility path -> static ROLE_PERMISSIONS[membership.role].
    * - If `membership.roleId` is present: STRICT FAIL-CLOSED dynamic contract:
    *   - Returns permissions of active DB role in the same company.
-   *   - Returns [] if role is missing, inactive, or any DB/lookup failure occurs (never falls back to ROLE_PERMISSIONS).
+   *   - Returns [] if role is missing or inactive (never falls back to ROLE_PERMISSIONS).
+   *   - THROWS RbacUnavailableError (503) if the lookup itself fails. A pool timeout or connection reset is an
+   *     infrastructure fault, not a verdict about the user: turning it into [] makes the route answer 403
+   *     "not allowed in this company" to a user who is allowed, and records a false permission-denied
+   *     security event, while no 5xx ever reaches monitoring.
    */
   async resolveMembershipPermissions(
     userId: string,
-    membership: CompanyMembership
+    membership: CompanyMembership,
+    // When the caller already holds a tenant-scoped executor, the permission read must reuse it: opening a
+    // second transaction would take a second pool connection for the same request.
+    ex?: DbExecutor,
+    // Cache only what came from a transaction we opened ourselves. When the executor belongs to a transaction
+    // the caller already had open, the rows it reads are NOT committed yet: caching them for 30s would keep
+    // permissions that a later rollback removes. (See the ambient-context branch in hasPermission.)
+    cacheable: boolean = true
   ): Promise<PermissionCode[]> {
     // Documented backward-compatible path ONLY when membership.role_id is NULL
     if (!membership.roleId) {
@@ -62,29 +75,37 @@ export class RbacService {
 
     // the role id is part of the key: a user moved to another role (here or on another instance) never reads the old role's permissions
     const cacheKey = `${membership.companyId}:${userId}:${membership.roleId}`;
-    const cached = this.cache.get(cacheKey);
+    const cached = cacheable ? this.cache.get(cacheKey) : undefined;
     if (cached && cached.expiresAt > Date.now()) {
-      return cached.permissions;
+      // a copy: a caller that sorts or splices the returned array must never reorder the cached set
+      return [...cached.permissions];
     }
 
-    try {
-      const perms = await this.runWithTenant(membership.companyId, async (tx) => {
-        const role = await this.roleRepo.findById(membership.companyId, membership.roleId!, tx);
-        if (!role || role.isActive === false) {
-          return [] as PermissionCode[];
-        }
-        return await this.roleRepo.listPermissions(membership.roleId!, tx);
-      });
+    const readPermissions = async (tx: DbExecutor): Promise<PermissionCode[]> => {
+      const role = await this.roleRepo.findById(membership.companyId, membership.roleId!, tx);
+      if (!role || role.isActive === false) {
+        return [];
+      }
+      return await this.roleRepo.listPermissions(membership.roleId!, tx);
+    };
 
-      this.cache.set(cacheKey, {
-        permissions: perms,
-        expiresAt: Date.now() + this.ttlMs,
-      });
-      return perms;
+    try {
+      const perms = ex
+        ? await readPermissions(ex)
+        : await this.runWithTenant(membership.companyId, readPermissions);
+
+      if (cacheable) {
+        this.cache.set(cacheKey, {
+          permissions: [...perms],
+          expiresAt: Date.now() + this.ttlMs,
+        });
+      }
+      return [...perms];
     } catch (err) {
-      // STRICT FAIL-CLOSED: When role_id is assigned and lookup fails, deny all permissions (never fall back to static map)
-      console.error('[rbacService] Fail-closed: dynamic role lookup failed for assigned role_id; denying permissions:', err);
-      return [];
+      // STRICT FAIL-CLOSED still holds: never fall back to the static map and never cache the failure.
+      // But the caller is told the truth: the permission store is unavailable (503), not that the user lacks the right.
+      console.error('[rbacService] Permission lookup failed (infrastructure); answering 503 instead of a false 403:', err);
+      throw new RbacUnavailableError(err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -116,20 +137,34 @@ export class RbacService {
 
     // Explicit companyId provided
     if (companyId) {
-      // Resolve membership through the injected tenant runner so the read
-      // happens on the same tenant-scoped executor as the permission lookup.
-      // A direct membershipStore call without an executor falls through to
-      // getDefaultExecutor() (a separate connection) which cannot observe
-      // rows created inside the caller's transaction — producing null/stale
-      // membership and false permission denials (R3/R4/R8 class of failure).
-      const membership = await this.runWithTenant(companyId, (tx) =>
-        this.membershipStore.getMembership(user.id, companyId, tx)
-      );
-      if (!membership || membership.isActive === false) {
+      // ONE tenant transaction per check: the membership read and the permission read share one connection.
+      // Two transactions took two pool connections for a single request, which is what put the pool under
+      // pressure in the first place; and reading membership on a different executor than the permissions
+      // cannot observe rows created inside the caller's transaction (the R3/R4/R8 class of false denials).
+      // A failure of either read is an infrastructure fault, not a denial: it surfaces as 503, never as false.
+      // Inside a transaction the caller already has open for this company, runWithTenant reuses it instead of
+      // opening a new one, so the rows read here may be uncommitted. Answer from them (the caller must see its
+      // own uncommitted membership change) but never cache them: a rollback afterwards would leave the cache
+      // holding permissions that no longer exist.
+      const ambient = tenantContextStorage.getCurrent();
+      const insideCallerTransaction = Boolean(ambient && ambient.executor && ambient.companyId === companyId);
+      let rolePerms: PermissionCode[] | null;
+      try {
+        rolePerms = await this.runWithTenant(companyId, async (tx) => {
+          const membership = await this.membershipStore.getMembership(user.id, companyId, tx);
+          if (!membership || membership.isActive === false) {
+            return null;
+          }
+          return await this.resolveMembershipPermissions(user.id, membership, tx, !insideCallerTransaction);
+        });
+      } catch (err) {
+        if (err instanceof RbacUnavailableError) throw err;
+        console.error('[rbacService] Membership/permission read failed (infrastructure); answering 503:', err);
+        throw new RbacUnavailableError(err instanceof Error ? err.message : String(err));
+      }
+      if (!rolePerms) {
         return false;
       }
-
-      const rolePerms = await this.resolveMembershipPermissions(user.id, membership);
       return rolePerms.includes(permission);
     }
 

@@ -8,6 +8,8 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError, Separati
 import { defaultCustodyVoucherService } from '../cash/custodyVoucherService.js';
 import { isUuid } from '../http/validators.js';
 import { assertMaxDocumentLines } from '../http/documentLimits.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
+import { rethrowAsConflict } from '../http/pgErrors.js';
 
 export const EXPENSE_STATUSES = ['draft', 'approved', 'rejected', 'posted', 'reversed'] as const;
 export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
@@ -239,20 +241,18 @@ export class FleetExpenseService {
       }
       // Atomic allocation replaces the company-wide advisory lock; UNIQUE (company_id, seq)
       // on fleet_expenses still guarantees no duplicate number.
-      const seqRes = await tx.query<{ allocated: string }>(
-        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, 'fleet_expense', 'FEX', 2, NOW())
-         ON CONFLICT (company_id, doc_type) DO UPDATE
-         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-         RETURNING next_value - 1 AS allocated`,
-        [companyId]
-      );
-      const seq = Number(seqRes.rows[0].allocated);
-      const expenseNo = 'FEX-' + String(seq).padStart(5, '0');
-      const row = (await tx.query<any>(
-        `INSERT INTO fleet_expenses (company_id, seq, expense_no, org_unit_id, vehicle_id, trip_id, category_id, expense_date, amount, description, reference_no, odometer_km, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-        [companyId, seq, expenseNo, orgUnitId, input.vehicleId, tripId, expLines[0].categoryId, expenseDate, amount, description, referenceNo, odometerKm, actorId])).rows[0];
+      const expense = await allocateDocumentNumber(tx, companyId, 'fleet_expense', 'FEX');
+      const seq = expense.allocated;
+      const expenseNo = expense.docNo;
+      let row: any;
+      try {
+        row = (await tx.query<any>(
+          `INSERT INTO fleet_expenses (company_id, seq, expense_no, org_unit_id, vehicle_id, trip_id, category_id, expense_date, amount, description, reference_no, odometer_km, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+          [companyId, seq, expenseNo, orgUnitId, input.vehicleId, tripId, expLines[0].categoryId, expenseDate, amount, description, referenceNo, odometerKm, actorId])).rows[0];
+      } catch (err) {
+        rethrowAsConflict(err, 'رقم المصروف مستخدم بالفعل؛ أعد المحاولة');
+      }
       await tx.query(
         `INSERT INTO fleet_expense_lines (company_id, expense_id, line_no, category_id, amount, description)
          SELECT $1, $2, x.n, x.c, x.a, x.d FROM unnest($3::int[], $4::uuid[], $5::numeric[], $6::text[]) AS x(n, c, a, d)`,

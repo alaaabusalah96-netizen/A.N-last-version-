@@ -9,6 +9,7 @@ import { defaultAuditService } from '../audit/auditService.js';
 import { defaultCompanySettingsRepository } from '../org/companySettingsRepository.js';
 import { defaultOrgUnitRepository } from '../org/orgUnitRepository.js';
 import type { StockAdjustmentKind, StockAdjustmentDirection } from './inventoryTypes.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
 
 export type StockDocumentType = 'receipt' | 'issue' | 'adjustment' | 'transfer';
 
@@ -172,15 +173,7 @@ export class StockDocumentService {
       // company-wide advisory lock + COUNT(*)+1. Stock balance rows are still
       // locked per (warehouse, item) by stockRepository, so item-level
       // concurrency stays safe and a movement on item A never blocks item B.
-      const seqRes = await tx.query<{ prefix: string | null; allocated: string }>(
-        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, $2, $3, 2, NOW())
-         ON CONFLICT (company_id, doc_type) DO UPDATE
-         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-         RETURNING prefix, next_value - 1 AS allocated`,
-        [companyId, `stock_document:${input.docType}`, PREFIX[input.docType]]
-      );
-      const docNo = `${seqRes.rows[0].prefix || PREFIX[input.docType]}-${String(parseInt(seqRes.rows[0].allocated, 10)).padStart(6, '0')}`;
+      const { docNo } = await allocateDocumentNumber(tx, companyId, `stock_document:${input.docType}`, PREFIX[input.docType]);
       const ins = await tx.query<any>(
         `INSERT INTO inv_stock_documents
            (company_id, doc_no, doc_type, entry_date, warehouse_id, dest_warehouse_id, org_unit_id, reason, memo, line_count, created_by)

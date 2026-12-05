@@ -52,3 +52,19 @@ describe('RbacService permission cache', () => {
     expect(calls).toEqual(['role-a', 'role-b']);
   });
 });
+
+describe('RbacService cache hands out copies', () => {
+  it('a caller that mutates the returned array cannot reorder or empty the cached permission set', async () => {
+    const roleRepo: any = {
+      findById: async () => ({ id: 'role-a', isActive: true }),
+      listPermissions: async () => ['A', 'B'],
+    };
+    const run: any = async (_c: string, fn: (tx: any) => Promise<any>) => fn({});
+    const svc = new RbacService({} as any, roleRepo, run);
+    const m: any = { companyId: 'c1', roleId: 'role-a', role: 'viewer', isActive: true };
+    const first = await svc.resolveMembershipPermissions('u1', m);
+    first.length = 0;
+    const second = await svc.resolveMembershipPermissions('u1', m);
+    expect(second).toEqual(['A', 'B']);
+  });
+});

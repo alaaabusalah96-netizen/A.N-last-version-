@@ -6,6 +6,10 @@ import { defaultRateLimitStore } from './src/server/security/rateLimitStore.js';
 import { closeAllExecutors, getDefaultExecutor } from './src/server/db/index.js';
 import { assertSafeDbRole } from './src/server/db/roleGuard.js';
 import { assertValidNodeEnv } from './src/server/config/env.js';
+import { withTenantTransaction } from './src/server/db/transactionManager.js';
+import { OutboxRepository } from './src/server/outbox/outboxRepository.js';
+import { OutboxWorker } from './src/server/outbox/worker.js';
+import { OutboxPoller } from './src/server/outbox/poller.js';
 
 const app = createApp();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -94,6 +98,30 @@ async function startServer() {
     }
   }
 
+  // 3b. Durable post-commit work: the transactional outbox poller.
+  // Every instance may poll; claims use FOR UPDATE SKIP LOCKED per company, so two instances never take the
+  // same event. OUTBOX_WORKER_ENABLED=false turns it off (for example when a dedicated worker runs it).
+  const outboxAbort = new AbortController();
+  if ((process.env.OUTBOX_WORKER_ENABLED || 'true').trim().toLowerCase() !== 'false') {
+    try {
+      const outboxRepo = new OutboxRepository();
+      const claimExecutor = await getDefaultExecutor();
+      if (claimExecutor) {
+        const outboxWorker = new OutboxWorker(outboxRepo, claimExecutor, withTenantTransaction);
+        const poller = new OutboxPoller(outboxRepo, outboxWorker, () => getDefaultExecutor(), withTenantTransaction);
+        void poller.run(outboxAbort.signal).catch((err) => {
+          console.error('[outbox] poller stopped unexpectedly:', err instanceof Error ? err.message : err);
+        });
+        console.log('[an-erp-platform] Outbox poller started.');
+      } else {
+        console.warn('[outbox] poller not started: no database executor.');
+      }
+    } catch (err) {
+      // the outbox must never keep the API from serving
+      console.error('[outbox] poller failed to start:', err instanceof Error ? err.message : err);
+    }
+  }
+
   // 4. Start Express server
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[an-erp-platform] Server running on http://0.0.0.0:${PORT}`);
@@ -109,6 +137,7 @@ async function startServer() {
     }, 10000);
     timeoutTimer.unref();
 
+    outboxAbort.abort();
     server.close(async () => {
       console.log('[server] Express HTTP server closed.');
       try {

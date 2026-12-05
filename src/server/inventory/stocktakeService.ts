@@ -2,6 +2,7 @@ import { withTenantTransaction } from '../db/transactionManager.js';
 import { defaultAuditService, AuditService } from '../audit/auditService.js';
 import { ValidationError, NotFoundError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
+import { rethrowAsConflict } from '../http/pgErrors.js';
 
 export type StocktakeStatus = 'counting' | 'closed' | 'cancelled';
 
@@ -144,12 +145,19 @@ export class StocktakeService {
         [companyId]
       );
       const next = { rows: [{ no: parseInt(seqRes.rows[0].allocated, 10) }] } as any;
-      const head = await tx.query<any>(
-        `INSERT INTO inv_stocktakes (company_id, stocktake_no, warehouse_id, count_date, memo, created_by)
-         VALUES ($1, $2, $3, COALESCE(NULLIF($4, '')::date, CURRENT_DATE), $5, $6)
-         RETURNING id`,
-        [companyId, next.rows[0].no, input.warehouseId, input.countDate || '', input.memo?.trim() || null, actorId || null]
-      );
+      let head: any;
+      try {
+        head = await tx.query<any>(
+          `INSERT INTO inv_stocktakes (company_id, stocktake_no, warehouse_id, count_date, memo, created_by)
+           VALUES ($1, $2, $3, COALESCE(NULLIF($4, '')::date, CURRENT_DATE), $5, $6)
+           RETURNING id`,
+          [companyId, next.rows[0].no, input.warehouseId, input.countDate || '', input.memo?.trim() || null, actorId || null]
+        );
+      } catch (err) {
+        // the pre-check above loses the race when two users open a count for the same warehouse at once;
+        // uq_inv_stocktakes_open_warehouse is what actually holds the invariant, so name it for the user
+        rethrowAsConflict(err, 'يوجد كشف جرد مفتوح لهذا المستودع بالفعل؛ أغلقه أو ألغِه أولاً');
+      }
       const stocktakeId = head.rows[0].id as string;
       await tx.query(
         `INSERT INTO inv_stocktake_lines (company_id, stocktake_id, item_id, system_qty)

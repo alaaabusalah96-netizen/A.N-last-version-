@@ -5,6 +5,11 @@ import { wrap } from '../http/asyncHandler.js';
 import { requirePermission } from '../rbac/requirePermission.js';
 import { PERMISSIONS } from '../rbac/permissions.js';
 import { ValidationError } from '../http/errors.js';
+import { withTenantTransaction } from '../db/transactionManager.js';
+import {
+  listDocumentNumberingPolicies,
+  upsertDocumentNumberingPolicy,
+} from '../numbering/documentNumberingPolicy.js';
 
 // Account-mapping fields: these (and only these) can be saved with accounting.mapping.write.
 export const ACCOUNT_MAPPING_FIELDS = [
@@ -81,5 +86,39 @@ companySettingsRoutes.put('/settings/mapping',
     }
     const settings = await defaultCompanySettingsService.upsertSettings(actorId, companyId, body);
     return res.status(200).json({ status: 'ok', settings });
+  })
+);
+
+// Per-company document numbering (table document_numbering_policies): the prefix, width, mode,
+// allocation point and fiscal-year reset of every document type's number.
+const NUMBERING_POLICY_FIELDS = new Set(['mode', 'prefix', 'numberWidth', 'allocationPoint', 'fiscalYearReset']);
+
+// GET /api/companies/:companyId/settings/numbering
+// Every document type the allocator knows, with the company's policy merged over the code defaults.
+companySettingsRoutes.get('/settings/numbering',
+  requireAuth,
+  requirePermission(PERMISSIONS.COMPANY_SETTINGS_READ),
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const { companyId } = req.params;
+    const policies = await withTenantTransaction(companyId, (tx) => listDocumentNumberingPolicies(tx, companyId));
+    return res.status(200).json({ status: 'ok', policies });
+  })
+);
+
+// PUT /api/companies/:companyId/settings/numbering/:docType
+companySettingsRoutes.put('/settings/numbering/:docType',
+  requireAuth,
+  requirePermission(PERMISSIONS.COMPANY_SETTINGS_WRITE),
+  wrap(async (req: AuthenticatedRequest, res: Response) => {
+    const { companyId } = req.params;
+    const docType = decodeURIComponent(req.params.docType || '');
+    const actorId = req.user!.id;
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const extra = Object.keys(body).filter((k) => !NUMBERING_POLICY_FIELDS.has(k));
+    if (extra.length > 0) {
+      throw new ValidationError(`هذا المسار يقبل حقول الترقيم فقط. حقول غير مسموحة: ${extra.join(', ')}`);
+    }
+    const policy = await upsertDocumentNumberingPolicy(companyId, docType, body, actorId);
+    return res.status(200).json({ status: 'ok', policy });
   })
 );

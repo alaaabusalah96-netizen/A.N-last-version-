@@ -54,6 +54,15 @@ export class AuditUnavailableError extends AppError {
   }
 }
 
+/** The permission store itself could not be read (pool exhaustion, statement timeout, connection reset).
+ *  This is an infrastructure fault, never a verdict about the caller: answering it as a permission denial
+ *  tells the user they lack access when they do not, and hides the real fault from monitoring. */
+export class RbacUnavailableError extends AppError {
+  constructor(internalDetail?: string) {
+    super(503, 'Permission store unavailable', 'RBAC_UNAVAILABLE', internalDetail);
+  }
+}
+
 export class UnauthorizedError extends AppError {
   constructor(message = 'Authentication required') {
     super(401, message, 'UNAUTHORIZED');

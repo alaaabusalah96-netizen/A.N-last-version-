@@ -4,9 +4,9 @@
 
 ## Summary
 
-- **Total Mounted Endpoints**: 384
+- **Total Mounted Endpoints**: 386
 - **Mounted Route Modules Parsed**: 22
-- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 363
+- **RBAC Permission-Guarded (`PERMISSIONS.*`)**: 365
 - **Platform Admin-Only (`requirePlatformAdmin`)**: 8
 - **Authenticated Self-Service (`requireAuth` only)**: 10
 - **Public Endpoints (`requireAuth: false`)**: 3 (`GET /api/auth/csrf`, `POST /api/auth/login`, `POST /api/auth/logout`)
@@ -156,6 +156,8 @@
 | `/api/companies/:companyId` | `PUT` | `/api/companies/:companyId/settings` | `true` | `PERMISSIONS.COMPANY_SETTINGS_WRITE` | `src/server/routes/companySettingsRoutes.ts` |
 | `/api/companies/:companyId` | `GET` | `/api/companies/:companyId/settings/mapping` | `true` | `PERMISSIONS.ACCOUNTING_MAPPING_WRITE` | `src/server/routes/companySettingsRoutes.ts` |
 | `/api/companies/:companyId` | `PUT` | `/api/companies/:companyId/settings/mapping` | `true` | `PERMISSIONS.ACCOUNTING_MAPPING_WRITE` | `src/server/routes/companySettingsRoutes.ts` |
+| `/api/companies/:companyId` | `GET` | `/api/companies/:companyId/settings/numbering` | `true` | `PERMISSIONS.COMPANY_SETTINGS_READ` | `src/server/routes/companySettingsRoutes.ts` |
+| `/api/companies/:companyId` | `PUT` | `/api/companies/:companyId/settings/numbering/:docType` | `true` | `PERMISSIONS.COMPANY_SETTINGS_WRITE` | `src/server/routes/companySettingsRoutes.ts` |
 | `/api/companies/:companyId` | `GET` | `/api/companies/:companyId/users/:userId/scopes` | `true` | `PERMISSIONS.ORG_UNITS_READ` | `src/server/routes/orgUnitRoutes.ts` |
 | `/api/companies/:companyId` | `PUT` | `/api/companies/:companyId/users/:userId/scopes` | `true` | `PERMISSIONS.ORG_UNITS_WRITE` | `src/server/routes/orgUnitRoutes.ts` |
 | `/api/companies` | `GET` | `/api/companies/:id` | `true` | `PERMISSIONS.COMPANY_READ` | `src/server/routes/companyRoutes.ts` |

@@ -39,7 +39,7 @@ describe('outbox', () => {
       markProcessed: vi.fn(async () => {}),
       markFailed: vi.fn(async () => {}),
     } as any;
-    const w = new OutboxWorker(repo, {} as any, async () => ({} as any));
+    const w = new OutboxWorker(repo, {} as any, async (_c: string, fn: (tx: any) => Promise<any>) => fn({}));
     w.register('ok', async () => {});
     w.register('bad', async () => { throw new Error('x'); });
     const n = await w.runOnce();

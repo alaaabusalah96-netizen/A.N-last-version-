@@ -5,6 +5,8 @@ import { defaultOrgUnitRepository, OrgUnitRepository } from '../org/orgUnitRepos
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, SeparationOfDutiesError } from '../http/errors.js';
 import { isUuid } from '../http/validators.js';
 import { vehicleAssignable, driverAssignable } from './fleetService.js';
+import { allocateDocumentNumber } from '../numbering/documentNumberingPolicy.js';
+import { rethrowAsConflict } from '../http/pgErrors.js';
 
 export const TRIP_STATUSES = ['draft', 'approved', 'rejected', 'dispatched', 'in_progress', 'completed', 'cancelled'] as const;
 export type TripStatus = (typeof TRIP_STATUSES)[number];
@@ -132,21 +134,19 @@ export class FleetTripService {
       if (!d) throw new NotFoundError('السائق غير موجود في هذه الشركة');
       // Atomic allocation replaces the company-wide advisory lock; UNIQUE (company_id, seq)
       // on fleet_trips still guarantees no duplicate number.
-      const seqRes = await tx.query<{ allocated: string }>(
-        `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, 'fleet_trip', 'TRP', 2, NOW())
-         ON CONFLICT (company_id, doc_type) DO UPDATE
-         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
-         RETURNING next_value - 1 AS allocated`,
-        [companyId]
-      );
-      const seq = Number(seqRes.rows[0].allocated);
-      const tripNo = 'TRP-' + String(seq).padStart(5, '0');
-      const row = (await tx.query<any>(
-        `INSERT INTO fleet_trips (company_id, seq, trip_no, org_unit_id, vehicle_id, driver_id, purpose, planned_start, planned_end, requested_by, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [companyId, seq, tripNo, orgUnitId, input.vehicleId, input.driverId, purpose, plannedStart, plannedEnd, actorId, notes]
-      )).rows[0];
+      const trip = await allocateDocumentNumber(tx, companyId, 'fleet_trip', 'TRP');
+      const seq = trip.allocated;
+      const tripNo = trip.docNo;
+      let row: any;
+      try {
+        row = (await tx.query<any>(
+          `INSERT INTO fleet_trips (company_id, seq, trip_no, org_unit_id, vehicle_id, driver_id, purpose, planned_start, planned_end, requested_by, notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+          [companyId, seq, tripNo, orgUnitId, input.vehicleId, input.driverId, purpose, plannedStart, plannedEnd, actorId, notes]
+        )).rows[0];
+      } catch (err) {
+        rethrowAsConflict(err, 'رقم المشوار مستخدم بالفعل؛ أعد المحاولة');
+      }
       for (const s of stops) {
         await tx.query(`INSERT INTO fleet_trip_stops (company_id, trip_id, stop_no, place_name) VALUES ($1,$2,$3,$4)`, [companyId, row.id, s.stopNo, s.placeName]);
       }
