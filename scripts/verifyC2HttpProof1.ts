@@ -7,7 +7,7 @@ import { defaultUserRepository } from '../src/server/auth/userRepository.js';
 import { defaultCompanyRepository } from '../src/server/org/companyRepository.js';
 import { defaultMembershipRepository } from '../src/server/org/membershipRepository.js';
 import { hashPassword } from '../src/server/auth/passwordHash.js';
-import { getDefaultExecutor } from '../src/server/db/index.js';
+import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 
 console.log('=== RUNNING AN-C2-HTTP-PROOF-1 (USER ADMIN RBAC BOUNDARIES PROOF) ===\n');
@@ -415,7 +415,7 @@ async function runProof() {
   process.exit(exitCode);
 }
 
-runProof().catch((err) => {
+runProof().finally(async () => { await closeAllExecutors(); }).catch((err) => {
   console.error('Unhandled error in verifyC2HttpProof1:', err);
   process.exit(1);
 });

@@ -1,5 +1,5 @@
 import { check, blocked, summary } from './lib/testkit.js';
-import { getDefaultExecutor } from '../src/server/db/index.js';
+import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { withTenantTransaction } from '../src/server/db/transactionManager.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
 import { UserRepository } from '../src/server/auth/userRepository.js';
@@ -62,4 +62,4 @@ async function main() {
   await check('FI-15 scrap after impairment: carrying = 12000 - (9000 + 200 depreciation) - 2400 impairment = 400, loss 400', (d as any).carryingAmount === 400 && (d as any).gainLoss === -400, JSON.stringify(d));
   process.exit(summary().exitCode);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().finally(async () => { await closeAllExecutors(); }).catch((e) => { console.error(e); process.exit(1); });

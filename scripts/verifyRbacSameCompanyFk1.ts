@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { check, blocked, summary } from './lib/testkit.js';
-import { getDefaultExecutor } from '../src/server/db/index.js';
+import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { DbExecutor } from '../src/server/db/types.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
 
@@ -334,7 +334,7 @@ async function run() {
   process.exit(exitCode);
 }
 
-run().catch((err) => {
+run().finally(async () => { await closeAllExecutors(); }).catch((err) => {
   console.error('Fatal verification error:', err);
   process.exit(1);
 });

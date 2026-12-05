@@ -1,5 +1,5 @@
 import { check, blocked, summary } from './lib/testkit.js';
-import { getDefaultExecutor } from '../src/server/db/index.js';
+import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 import { CompanyRepository } from '../src/server/org/companyRepository.js';
 import { UserRepository } from '../src/server/auth/userRepository.js';
 import { defaultStandardsService as svc, ELECTION_KEYS } from '../src/server/standards/standardsService.js';
@@ -66,4 +66,4 @@ async function main() {
   check('E12: update and delete blocked (append-only)', !!upd && !!del);
   process.exit(summary().exitCode);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().finally(async () => { await closeAllExecutors(); }).catch((e) => { console.error(e); process.exit(1); });

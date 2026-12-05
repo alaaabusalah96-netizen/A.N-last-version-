@@ -3,7 +3,7 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import pg from 'pg';
 import { check, blocked, summary } from './lib/testkit.js';
-import { getDefaultExecutor } from '../src/server/db/index.js';
+import { getDefaultExecutor, closeAllExecutors } from '../src/server/db/index.js';
 
 console.log('--- Running Migrations Verification (S9.3) ---');
 
@@ -160,7 +160,7 @@ async function runTests() {
   process.exit(exitCode);
 }
 
-runTests().catch((err) => {
+runTests().finally(async () => { await closeAllExecutors(); }).catch((err) => {
   console.error('Test execution error:', err);
   process.exit(1);
 });
