@@ -16,37 +16,24 @@ export class JournalRepository {
     customExecutor?: DbExecutor
   ): Promise<string> {
     const run = async (executor: DbExecutor) => {
-      // Ensure row exists
-      await executor.query(
+      // Atomic transactional counter: one statement, no SELECT ... FOR UPDATE round trip.
+      // Honest limitation: in PostgreSQL the row lock taken by this UPDATE is held until
+      // COMMIT, so postings of the same (company_id, doc_type) still serialize for the
+      // remaining duration of the posting transaction. That serialization is inherent to
+      // gapless posted numbers; drafts use gap-tolerant sequences instead. The gain here is
+      // removing the extra lock+COUNT round trip and the company-wide advisory lock.
+      const res = await executor.query<{ prefix: string | null; allocated: string }>(
         `INSERT INTO accounting_sequences (company_id, doc_type, prefix, next_value, updated_at)
-         VALUES ($1, $2, $3, 1, NOW())
-         ON CONFLICT (company_id, doc_type) DO NOTHING`,
+         VALUES ($1, $2, $3, 2, NOW())
+         ON CONFLICT (company_id, doc_type) DO UPDATE
+         SET next_value = accounting_sequences.next_value + 1, updated_at = NOW()
+         RETURNING prefix, next_value - 1 AS allocated`,
         [companyId, docType, prefix]
       );
 
-      // Lock row and fetch next value
-      const res = await executor.query<{ prefix: string | null; next_value: string }>(
-        `SELECT prefix, next_value
-         FROM accounting_sequences
-         WHERE company_id = $1 AND doc_type = $2
-         FOR UPDATE`,
-        [companyId, docType]
-      );
-
       const row = res.rows[0];
-      const currentVal = parseInt(row.next_value, 10);
-      const nextVal = currentVal + 1;
-
-      // Update next value
-      await executor.query(
-        `UPDATE accounting_sequences
-         SET next_value = $3, updated_at = NOW()
-         WHERE company_id = $1 AND doc_type = $2`,
-        [companyId, docType, nextVal]
-      );
-
       const activePrefix = row.prefix || prefix;
-      const paddedNumber = String(currentVal).padStart(6, '0');
+      const paddedNumber = String(parseInt(row.allocated, 10)).padStart(6, '0');
       return `${activePrefix}-${paddedNumber}`;
     };
 
@@ -239,7 +226,8 @@ export class JournalRepository {
     limit: number = 50,
     offset: number = 0,
     orgUnitId?: string,
-    customExecutor?: DbExecutor
+    customExecutor?: DbExecutor,
+    cursor?: { createdAt: string; id: string } | null
   ): Promise<JournalEntry[]> {
     const run = async (executor: DbExecutor) => {
       const sql = `
@@ -264,10 +252,18 @@ export class JournalRepository {
         FROM journal_entries e
         LEFT JOIN org_units o ON e.org_unit_id = o.id
         WHERE e.company_id = $1 AND ($4::uuid IS NULL OR e.org_unit_id = $4::uuid)
-        ORDER BY e.created_at DESC
+          AND ($5::timestamptz IS NULL OR (e.created_at, e.id) < ($5::timestamptz, $6::uuid))
+        ORDER BY e.created_at DESC, e.id DESC
         LIMIT $2 OFFSET $3
       `;
-      const res = await executor.query<JournalEntry>(sql, [companyId, limit, offset, orgUnitId || null]);
+      const res = await executor.query<JournalEntry>(sql, [
+        companyId,
+        limit,
+        cursor ? 0 : offset,
+        orgUnitId || null,
+        cursor?.createdAt ?? null,
+        cursor?.id ?? null,
+      ]);
       return res.rows.map((r) => ({
         ...r,
         entryDate: toCalendarDate(r.entryDate),
