@@ -22,7 +22,7 @@ const { Pool } = pg;
  */
 const prewarmStoppers = new WeakMap<pg.Pool, () => Promise<void>>();
 
-function startPrewarm(pool: pg.Pool, min: number, maxClients: number, idleTimeoutMillis: number): void {
+export function startPrewarm(pool: pg.Pool, min: number, maxClients: number, idleTimeoutMillis: number): void {
   if (!Number.isFinite(min) || min <= 0) return;
 
   const interval = Math.max(5_000, Math.min(60_000, Math.floor(idleTimeoutMillis / 3)));
@@ -31,27 +31,32 @@ function startPrewarm(pool: pg.Pool, min: number, maxClients: number, idleTimeou
   let last: Promise<void> = Promise.resolve();
 
   const touch = async (): Promise<void> => {
-    for (let i = 0; i < min; i++) {
-      if (stopped) return;
-      // real traffic first: never hold a client that a request is waiting for
-      if (pool.waitingCount > 0) return;
-      // never push the pool past its cap; a busy pool needs no help
-      if (pool.totalCount - pool.idleCount >= maxClients) return;
+    // Take the whole floor at once. pg-pool hands idle clients back LIFO, so connecting one at a time
+    // would return the client we just released and leave the rest of the floor untouched; holding all
+    // of them at the same moment guarantees `min` different connections get the ping.
+    const held: pg.PoolClient[] = [];
+    try {
+      for (let i = 0; i < min; i++) {
+        if (stopped) break;
+        // real traffic first: never hold a client that a request is waiting for
+        if (pool.waitingCount > 0) break;
+        // never push the pool past its cap; a busy pool needs no help
+        if (pool.totalCount - pool.idleCount >= maxClients) break;
+        held.push(await pool.connect());
+      }
+    } catch (err) {
+      console.warn('[db] pool prewarm connect failed:', err instanceof Error ? err.message : String(err));
+    }
 
-      let client: pg.PoolClient | undefined;
+    for (const client of held) {
       try {
-        client = await pool.connect();
         await client.query('SELECT 1');
         client.release();
-        client = undefined;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.warn('[db] pool prewarm ping failed:', message);
-        if (client) {
-          // release WITH the error: pg-pool destroys the client instead of returning a dead one
-          client.release(err instanceof Error ? err : new Error(message));
-          client = undefined;
-        }
+        // release WITH the error: pg-pool destroys the client instead of returning a dead one
+        client.release(err instanceof Error ? err : new Error(message));
       }
     }
   };
@@ -184,6 +189,8 @@ export class PostgresqlAdapter implements DatabaseEngine {
     const configuredMax = readConfigInt(config.max);
     const maxClients = configuredMax !== null && configuredMax > 0 ? configuredMax : 10;
 
+    const configuredMaxLifetime = readConfigInt(config.maxLifetimeSeconds);
+
     const configuredMin = readConfigInt(config.min);
     const poolMin = Math.min(Math.max(0, configuredMin ?? 0), maxClients);
 
@@ -213,6 +220,10 @@ export class PostgresqlAdapter implements DatabaseEngine {
       idleTimeoutMillis,
       keepAlive,
       ...(keepAliveInitialDelayMillis !== null ? { keepAliveInitialDelayMillis } : {}),
+      // Recycle connections periodically so a failover cannot leave every client pinned to a dead node.
+      ...(configuredMaxLifetime !== null && configuredMaxLifetime > 0
+        ? { maxLifetimeSeconds: configuredMaxLifetime }
+        : {}),
       statement_timeout: 15000,
       application_name: 'an-erp-platform',
     };

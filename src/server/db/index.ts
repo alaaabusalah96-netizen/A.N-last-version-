@@ -22,25 +22,31 @@ export { PostgresqlAdapter, PostgresExecutor } from './adapters/PostgresqlAdapte
  */
 export interface PoolTuning {
   min: number;
+  max: number;
   idleTimeoutMillis: number;
   keepAlive: boolean;
   keepAliveInitialDelayMillis: number;
+  maxLifetimeSeconds: number;
 }
 
 /** Defaults for anything that does not ask for tuning: no warm floor, connections close after 30s idle. */
 export const DEFAULT_POOL_TUNING: PoolTuning = {
   min: 0,
+  max: 10,
   idleTimeoutMillis: 30_000,
   keepAlive: false,
   keepAliveInitialDelayMillis: 0,
+  maxLifetimeSeconds: 0,
 };
 
 /** The server's tuning: two warm connections kept alive, idle window of five minutes. */
 export const SERVER_POOL_TUNING: PoolTuning = {
   min: 2,
+  max: 10,
   idleTimeoutMillis: 300_000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10_000,
+  maxLifetimeSeconds: 1_800,
 };
 
 function readInt(raw: string | undefined, fallback: number): number {
@@ -56,10 +62,12 @@ function readInt(raw: string | undefined, fallback: number): number {
  */
 export function resolveServerPoolTuning(env: NodeJS.ProcessEnv = process.env): PoolTuning {
   const min = Math.max(1, readInt(env.DB_POOL_MIN, SERVER_POOL_TUNING.min));
+  const max = Math.max(min, readInt(env.DB_POOL_MAX, SERVER_POOL_TUNING.max));
   const idle = readInt(env.DB_POOL_IDLE_TIMEOUT_MS, SERVER_POOL_TUNING.idleTimeoutMillis);
   return {
     ...SERVER_POOL_TUNING,
     min,
+    max,
     idleTimeoutMillis: idle >= 1_000 ? idle : SERVER_POOL_TUNING.idleTimeoutMillis,
   };
 }
@@ -117,9 +125,11 @@ export async function getDefaultExecutor(tuning?: PoolTuning): Promise<DbExecuto
   };
   if (tuning) {
     config.min = String(tuning.min);
+    config.max = String(tuning.max);
     config.idleTimeoutMillis = String(tuning.idleTimeoutMillis);
     config.keepAlive = String(tuning.keepAlive);
     config.keepAliveInitialDelayMillis = String(tuning.keepAliveInitialDelayMillis);
+    config.maxLifetimeSeconds = String(tuning.maxLifetimeSeconds);
   }
 
   const promise = createGuardedExecutor(config).catch((err) => {

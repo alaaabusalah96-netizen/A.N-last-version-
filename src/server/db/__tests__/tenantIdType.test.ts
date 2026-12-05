@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { withTenantTransaction } from '../transactionManager.js';
 import { DEFAULT_POOL_TUNING, getExecutorForCompany, resolveServerPoolTuning } from '../index.js';
-import { PostgresqlAdapter } from '../adapters/PostgresqlAdapter.js';
+import { PostgresqlAdapter, startPrewarm } from '../adapters/PostgresqlAdapter.js';
 import { ValidationError } from '../../http/errors.js';
 import { TaxCodeService } from '../../sales/taxCodeService.js';
 
@@ -90,5 +90,57 @@ describe('pool tuning: server bootstrap vs defaults', () => {
     expect(captured.config?.idleTimeoutMillis).toBe(300_000);
     expect(captured.config?.keepAlive).toBe(true);
     expect(captured.config?.keepAliveInitialDelayMillis).toBe(10_000);
+  });
+
+  it('reads DB_POOL_MAX for the server and never lets it fall below the floor', () => {
+    const tuned = resolveServerPoolTuning({ DB_POOL_MAX: '25' } as unknown as NodeJS.ProcessEnv);
+    expect(tuned.max).toBe(25);
+    const guarded = resolveServerPoolTuning({ DB_POOL_MAX: '1', DB_POOL_MIN: '4' } as unknown as NodeJS.ProcessEnv);
+    expect(guarded.max).toBeGreaterThanOrEqual(guarded.min);
+    expect(DEFAULT_POOL_TUNING.max).toBe(10);
+  });
+
+  it('passes DB_POOL_MAX through to the adapter and recycles long-lived connections', async () => {
+    const { captured, factory } = fakePoolFactory();
+    const adapter = new PostgresqlAdapter(factory as never);
+    const tuning = resolveServerPoolTuning({ DB_POOL_MAX: '25' } as unknown as NodeJS.ProcessEnv);
+    await adapter.connect({
+      connectionString: CONNECTION_STRING,
+      min: String(tuning.min),
+      max: String(tuning.max),
+      idleTimeoutMillis: String(tuning.idleTimeoutMillis),
+      keepAlive: String(tuning.keepAlive),
+      keepAliveInitialDelayMillis: String(tuning.keepAliveInitialDelayMillis),
+      maxLifetimeSeconds: String(tuning.maxLifetimeSeconds),
+    });
+    expect(captured.config?.max).toBe(25);
+    expect(captured.config?.maxLifetimeSeconds).toBe(1_800);
+    expect(DEFAULT_POOL_TUNING.maxLifetimeSeconds).toBe(0);
+  });
+
+  it('prewarms every connection in the floor, not the same one twice', async () => {
+    const pinged: string[] = [];
+    let created = 0;
+    const pool = {
+      on() {},
+      query: async () => ({ rows: [], rowCount: 0 }),
+      connect: async () => {
+        const id = `client-${++created}`;
+        return {
+          query: async () => {
+            pinged.push(id);
+            return { rows: [], rowCount: 0 };
+          },
+          release() {},
+        };
+      },
+      end: async () => {},
+      totalCount: 0,
+      idleCount: 0,
+      waitingCount: 0,
+    };
+    startPrewarm(pool as never, 2, 10, 300_000);
+    await new Promise((r) => setTimeout(r, 25));
+    expect(new Set(pinged).size).toBe(2);
   });
 });
